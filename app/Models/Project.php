@@ -6,6 +6,7 @@ use App\Traits\Filterable;
 use App\Traits\HasFormOptions;
 use App\Traits\LogsModelActivity;
 use App\Traits\Sortable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -95,6 +96,17 @@ class Project extends Model
         } while ($exists);
 
         return $candidate;
+    }
+
+    public function scopeForCustomer(Builder $query, Customer|int $customer): Builder
+    {
+        $customerId = $customer instanceof Customer ? $customer->getKey() : $customer;
+
+        return $query
+            ->whereNotNull('projects.customer_id')
+            ->where('projects.customer_id', $customerId)
+            ->where('projects.is_system', false)
+            ->where('projects.is_active', true);
     }
 
     public function scopeAccessibleBy($query, $user, bool $includeSystem = false)

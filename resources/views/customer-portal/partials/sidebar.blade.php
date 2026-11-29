@@ -1,6 +1,7 @@
 @php
     $portalCustomer = Auth::guard(config('customer_portal.authentication.guard', 'customer'))->user();
     $isDashboardActive = request()->routeIs('customer.dashboard');
+    $isProjectsActive = request()->routeIs('customer.projects.*');
     $sidebarItemActiveClass = 'text-success-400 dark:text-success-300';
     $sidebarItemInactiveClass = 'text-bgray-900 dark:text-white';
 @endphp
@@ -42,6 +43,20 @@
                                         </svg>
                                     </span>
                                     <span class="item-text text-base font-medium leading-none {{ $isDashboardActive ? $sidebarItemActiveClass : '' }}">Dashboard</span>
+                                </div>
+                            </div>
+                        </a>
+                    </li>
+                    <li class="item py-[8px] {{ $isProjectsActive ? $sidebarItemActiveClass : $sidebarItemInactiveClass }}">
+                        <a href="{{ route('customer.projects.index') }}">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center">
+                                    <span class="item-ico mr-3 scale-90 inline-flex items-center justify-center">
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
+                                        </svg>
+                                    </span>
+                                    <span class="item-text text-base font-medium leading-none {{ $isProjectsActive ? $sidebarItemActiveClass : '' }}">Projects</span>
                                 </div>
                             </div>
                         </a>

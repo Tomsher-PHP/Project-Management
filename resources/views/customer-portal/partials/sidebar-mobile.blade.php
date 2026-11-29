@@ -1,5 +1,6 @@
 @php
     $isDashboardActive = request()->routeIs('customer.dashboard');
+    $isProjectsActive = request()->routeIs('customer.projects.*');
     $sidebarItemActiveClass = 'text-success-400 dark:text-success-300';
     $sidebarItemInactiveClass = 'text-bgray-900 dark:text-white';
 @endphp
@@ -23,6 +24,15 @@
                                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                                             <path d="M3 9.75L12 3l9 6.75V21a1 1 0 01-1 1H4a1 1 0 01-1-1V9.75z" />
                                             <path d="M9 22V12h6v10" />
+                                        </svg>
+                                    </span>
+                                </a>
+                            </li>
+                            <li class="item px-[43px] py-[11px] {{ $isProjectsActive ? $sidebarItemActiveClass : $sidebarItemInactiveClass }}">
+                                <a href="{{ route('customer.projects.index') }}" title="Projects">
+                                    <span class="item-ico">
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
                                         </svg>
                                     </span>
                                 </a>

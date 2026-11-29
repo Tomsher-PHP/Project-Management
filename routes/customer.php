@@ -5,6 +5,7 @@ use App\Http\Controllers\CustomerPortal\Auth\LoginController;
 use App\Http\Controllers\CustomerPortal\Auth\OtpVerificationController;
 use App\Http\Controllers\CustomerPortal\Auth\ResetPasswordController;
 use App\Http\Controllers\CustomerPortal\DashboardController;
+use App\Http\Controllers\CustomerPortal\ProjectController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -39,6 +40,7 @@ Route::middleware('customer.guest')->group(function () {
 
 Route::middleware(['customer.auth', 'customer.access'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/projects', [ProjectController::class, 'index'])->name('projects.index');
 });
 
 Route::post('/logout', [LoginController::class, 'destroy'])->middleware('customer.auth')->name('logout');
