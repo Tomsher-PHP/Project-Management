@@ -9,8 +9,20 @@
         'Segoe UI Symbol', 'Noto Color Emoji';
 }
 
+.ts-wrapper,
 .ts-wrapper.tom-select,
-.ts-wrapper.tom-select-no-search {
-    width: 100%;
-    min-width: 0;
+.ts-wrapper.tom-select-no-search,
+.ts-wrapper.tom-select-multiple {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+}
+
+.ts-wrapper .ts-control {
+    width: 100% !important;
+}
+
+.ts-wrapper.single.plugin-dropdown_input.dropdown-active .ts-control .items-placeholder {
+    display: inline-block !important;
+    opacity: 0.65;
 }
