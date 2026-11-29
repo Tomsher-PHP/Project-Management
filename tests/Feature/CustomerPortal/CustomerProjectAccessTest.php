@@ -342,6 +342,21 @@ class CustomerProjectAccessTest extends TestCase
         }
     }
 
+    public function test_disallowed_internal_sort_columns_are_rejected(): void
+    {
+        $customer = $this->createEligibleCustomer(['username' => 'cust_sort_guard']);
+        $jar = $this->signInCustomerWithJar($customer);
+
+        foreach (['end_date', 'deleted_at', 'customer.name', 'estimated_time_seconds'] as $disallowedColumn) {
+            $res = $this->sendWithJar('GET', route('customer.projects.index', [
+                'sort_by' => $disallowedColumn,
+                'sort_dir' => 'asc',
+            ], false), $jar);
+
+            $res->assertRedirect();
+        }
+    }
+
     private function createEligibleCustomer(array $overrides = []): Customer
     {
         return Customer::factory()->create(array_merge([

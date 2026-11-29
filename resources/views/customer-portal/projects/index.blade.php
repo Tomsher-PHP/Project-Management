@@ -38,6 +38,7 @@
         @include('customer-portal.projects.partials.list', [
             'projects' => $projects,
             'hasAnyProjects' => $hasAnyProjects,
+            'filters' => $filters,
         ])
     </div>
 @endsection

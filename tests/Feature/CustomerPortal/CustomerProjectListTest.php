@@ -181,8 +181,24 @@ class CustomerProjectListTest extends TestCase
         $page1->assertOk();
         $page1->assertSeeText('Paginated Project 12');
         $page1->assertDontSeeText('Paginated Project 01');
+        $page1->assertSeeText('Showing 1 to 10 of 12 results');
+        $page1->assertSee('tom-select', false);
+        $page1->assertSee('sort_by=name', false);
+        $page1->assertSee('sort_by=customer_end_date', false);
+        $page1->assertSee('Project Flow:', false);
         $page1->assertSee('page=2', false);
         $page1->assertSee('search=Paginated', false);
+
+        // Sortable column asc/desc
+        $sortedAsc = $this->sendWithJar('GET', route('customer.projects.index', [
+            'search' => 'Paginated Project',
+            'sort_by' => 'name',
+            'sort_dir' => 'asc',
+            'per_page' => 10,
+        ], false), $jar);
+        $sortedAsc->assertOk();
+        $sortedAsc->assertSeeText('Paginated Project 01');
+        $sortedAsc->assertDontSeeText('Paginated Project 12');
 
         $page2 = $this->sendWithJar('GET', route('customer.projects.index', [
             'search' => 'Paginated Project',

@@ -33,6 +33,8 @@ class ProjectFilterRequest extends FormRequest
             'project_stage_id' => ['nullable', 'integer', 'min:1'],
             'service_type_id' => ['nullable', 'integer', 'min:1'],
             'category_id' => ['nullable', 'integer', 'min:1'],
+            'sort_by' => ['nullable', 'string', Rule::in(ProjectService::ALLOWED_SORT_COLUMNS)],
+            'sort_dir' => ['nullable', 'string', Rule::in(['asc', 'desc'])],
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', Rule::in(ProjectService::ALLOWED_PER_PAGE)],
         ];
@@ -53,6 +55,8 @@ class ProjectFilterRequest extends FormRequest
             'project_stage_id' => isset($validated['project_stage_id']) ? (int) $validated['project_stage_id'] : null,
             'service_type_id' => isset($validated['service_type_id']) ? (int) $validated['service_type_id'] : null,
             'category_id' => isset($validated['category_id']) ? (int) $validated['category_id'] : null,
+            'sort_by' => $validated['sort_by'] ?? null,
+            'sort_dir' => $validated['sort_dir'] ?? 'asc',
             'per_page' => isset($validated['per_page']) ? (int) $validated['per_page'] : ProjectService::DEFAULT_PER_PAGE,
         ];
     }

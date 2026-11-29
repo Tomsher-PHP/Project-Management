@@ -17,7 +17,9 @@ class ProjectService
 {
     public const DEFAULT_PER_PAGE = 10;
 
-    public const ALLOWED_PER_PAGE = [10, 25, 50];
+    public const ALLOWED_PER_PAGE = [5, 10, 15, 20, 25, 30, 50, 100];
+
+    public const ALLOWED_SORT_COLUMNS = ['name', 'customer_end_date', 'start_date'];
 
     /**
      * Reusable ownership and visibility query foundation for Customer Portal projects.
@@ -54,8 +56,10 @@ class ProjectService
                 'projects.id',
                 'projects.project_code',
                 'projects.name',
+                'projects.project_flow',
                 'projects.status_id',
                 'projects.project_stage_id',
+                'projects.start_date',
                 'projects.customer_end_date',
                 'projects.created_at',
             ])
@@ -67,9 +71,19 @@ class ProjectService
 
         $this->applyFilters($query, $filters);
 
+        $sortBy = $filters['sort_by'] ?? null;
+        $sortDir = $filters['sort_dir'] ?? 'asc';
+        if ($sortBy && in_array($sortBy, self::ALLOWED_SORT_COLUMNS, true)) {
+            $query->sort([
+                'sort_by' => $sortBy,
+                'sort_dir' => $sortDir,
+            ])->orderByDesc('projects.id');
+        } else {
+            $query->orderByDesc('projects.created_at')
+                ->orderByDesc('projects.id');
+        }
+
         return $query
-            ->orderByDesc('projects.created_at')
-            ->orderByDesc('projects.id')
             ->paginate($perPage)
             ->withQueryString()
             ->through(fn (Project $project): array => $this->transformProjectListItem($project));
@@ -255,6 +269,7 @@ class ProjectService
             'id' => (int) $project->id,
             'name' => (string) $project->name,
             'project_code' => (string) $project->project_code,
+            'project_flow' => (string) ($project->project_flow ?: 'linear'),
             'status' => $statusData,
             'stage' => $stageData,
             'service_types' => $serviceTypes,

@@ -1,3 +1,11 @@
+import TomSelect from 'tom-select';
+import 'tom-select/dist/css/tom-select.css';
+import { initTomSelect } from '../components/tom-select';
+import { initDatepicker } from '../components/datepicker';
+import { initTimepicker } from '../components/timepicker';
+
+window.TomSelect = TomSelect;
+
 initTheme();
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -5,6 +13,9 @@ document.addEventListener('DOMContentLoaded', () => {
     initThemeToggle();
     initProfileDropdown();
     initCopyEmail();
+    initTomSelect();
+    initDatepicker();
+    initTimepicker();
 });
 
 function initTheme() {
