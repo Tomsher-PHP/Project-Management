@@ -13,14 +13,14 @@
             <input type="hidden" name="per_page" value="{{ (int) $filters['per_page'] }}">
         @endif
 
-        <div class="lg:col-span-2">
+        <div class="min-w-0 lg:col-span-2">
             <label for="cp-project-search" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-bgray-600 dark:text-bgray-300">
                 Search
             </label>
-            <input id="cp-project-search" type="text" name="search" value="{{ $filters['search'] ?? '' }}" maxlength="255" placeholder="Project name or code..." class="w-full rounded-lg border border-bgray-200 bg-white px-3 py-2 text-sm text-bgray-900 placeholder-bgray-400 focus:border-success-300 focus:outline-none focus:ring-0 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white" />
+            <input id="cp-project-search" type="text" name="search" value="{{ $filters['search'] ?? '' }}" maxlength="255" placeholder="Project name or code..." class="h-[42px] w-full rounded-lg border border-bgray-200 bg-white px-3 py-2 text-sm text-bgray-900 placeholder-bgray-400 focus:border-success-300 focus:outline-none focus:ring-0 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white" />
         </div>
 
-        <div>
+        <div class="min-w-0">
             <label for="cp-project-status" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-bgray-600 dark:text-bgray-300">
                 Status
             </label>
@@ -34,7 +34,7 @@
             </select>
         </div>
 
-        <div>
+        <div class="min-w-0">
             <label for="cp-project-stage" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-bgray-600 dark:text-bgray-300">
                 Stage
             </label>
@@ -48,7 +48,7 @@
             </select>
         </div>
 
-        <div>
+        <div class="min-w-0">
             <label for="cp-project-service-type" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-bgray-600 dark:text-bgray-300">
                 Service Type
             </label>

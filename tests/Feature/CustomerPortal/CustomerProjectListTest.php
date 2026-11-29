@@ -121,6 +121,7 @@ class CustomerProjectListTest extends TestCase
         $response->assertSeeText('Design Stage');
         $response->assertSeeText($formattedDeliveryDate);
         $response->assertSeeText('Beta Mobile App');
+        $response->assertSee(route('customer.projects.show', $projectAlpha->id), false);
 
         // Filter dropdowns must not include Customer B's exclusive options
         $response->assertDontSeeText('Other Customer Internal');

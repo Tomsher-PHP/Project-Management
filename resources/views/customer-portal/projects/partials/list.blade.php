@@ -48,12 +48,31 @@
                                     <x-sorting.sortable-column column="customer_end_date" label="Expected Delivery" />
                                 </div>
                             </td>
+                            <td class="px-6 py-2 xl:w-[110px] xl:px-0">
+                                <div class="flex w-full items-center space-x-2.5">
+                                    <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">Action</span>
+                                </div>
+                            </td>
                         </tr>
                     </thead>
                     <tbody>
+                        @php
+                            $backQueryParams = array_filter([
+                                'search' => ($filters['search'] ?? '') !== '' ? $filters['search'] : null,
+                                'status_id' => $filters['status_id'] ?? null,
+                                'project_stage_id' => $filters['project_stage_id'] ?? null,
+                                'service_type_id' => $filters['service_type_id'] ?? null,
+                                'category_id' => $filters['category_id'] ?? null,
+                                'sort_by' => $filters['sort_by'] ?? null,
+                                'sort_dir' => ! empty($filters['sort_by']) ? ($filters['sort_dir'] ?? 'asc') : null,
+                                'per_page' => (int) ($filters['per_page'] ?? 10) !== 10 ? (int) $filters['per_page'] : null,
+                                'page' => $projects->currentPage() > 1 ? $projects->currentPage() : null,
+                            ], fn ($value) => $value !== null);
+                        @endphp
                         @foreach ($projects as $project)
                             @php
                                 $flowLabel = ucfirst($project['project_flow'] ?? 'linear');
+                                $detailsUrl = route('customer.projects.show', array_merge(['project' => $project['id']], $backQueryParams));
                             @endphp
                             <tr class="border-b border-bgray-300 dark:border-darkblack-400 {{ config('assets.classes.table_row_hover') }}">
                                 <td class="px-6 py-5 xl:px-0">
@@ -64,9 +83,11 @@
                                             :title="'Project Flow: ' . $flowLabel"
                                         />
 
-                                        <h4 class="text-lg font-bold text-bgray-900 dark:text-white">
-                                            {{ $project['name'] }}
-                                        </h4>
+                                        <a href="{{ $detailsUrl }}" class="group inline-block">
+                                            <h4 class="text-lg font-bold text-bgray-900 transition group-hover:text-success-400 dark:text-white dark:group-hover:text-success-300">
+                                                {{ $project['name'] }}
+                                            </h4>
+                                        </a>
                                         <p class="text-sm text-bgray-700 dark:text-bgray-300">
                                             Code: {{ $project['project_code'] }}
                                         </p>
@@ -102,6 +123,14 @@
                                             {{ $project['expected_delivery_date'] }}
                                         </span>
                                     </div>
+                                </td>
+                                <td class="px-6 py-5 xl:w-[110px] xl:px-0">
+                                    <a
+                                        href="{{ $detailsUrl }}"
+                                        class="inline-flex items-center gap-1.5 rounded-lg border border-bgray-200 bg-white px-3 py-1.5 text-xs font-semibold text-bgray-700 transition hover:border-success-300 hover:text-success-400 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-200 dark:hover:border-success-300 dark:hover:text-success-300"
+                                    >
+                                        <span>View</span>
+                                    </a>
                                 </td>
                             </tr>
                         @endforeach

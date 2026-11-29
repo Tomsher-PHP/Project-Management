@@ -83,6 +83,17 @@
     "file": "assets/tom-select-0sN9vRSW.js",
     "name": "tom-select"
   },
+  "_tom-select-39c7LKqe.css": {
+    "file": "assets/tom-select-39c7LKqe.css",
+    "src": "_tom-select-39c7LKqe.css"
+  },
+  "_tom-select-6tUuC_Lq.js": {
+    "file": "assets/tom-select-6tUuC_Lq.js",
+    "name": "tom-select",
+    "css": [
+      "assets/tom-select-39c7LKqe.css"
+    ]
+  },
   "_weekpicker-CPVHNp86.js": {
     "file": "assets/weekpicker-CPVHNp86.js",
     "name": "weekpicker",
@@ -91,12 +102,25 @@
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-qqVwN9ah.css",
-    "src": "resources/css/app.css",
+    "file": "assets/app-Oaa0_fum.css",
+    "src": "resources/css/app.css"
+  },
+  "resources/css/customer-portal/app.css": {
+    "file": "assets/app-Dg8XjAQi.css",
+    "src": "resources/css/customer-portal/app.css",
     "isEntry": true,
     "name": "app",
     "names": [
       "app.css"
+    ]
+  },
+  "resources/css/customer-portal/auth.css": {
+    "file": "assets/auth-BysnVf3h.css",
+    "src": "resources/css/customer-portal/auth.css",
+    "isEntry": true,
+    "name": "auth",
+    "names": [
+      "auth.css"
     ]
   },
   "resources/css/modules/kanban.css": {
@@ -127,13 +151,14 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-B7MDeP5T.js",
+    "file": "assets/app-BlNkqKYZ.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
     "imports": [
       "_sweetalert2.esm.all-YZDMVk0e.js",
       "_alert-kNjqpuwD.js",
+      "_tom-select-6tUuC_Lq.js",
       "__commonjsHelpers-Cpj98o6Y.js",
       "_estimated-time-input-CIuy8ceU.js",
       "resources/js/modules/broadcasts/broadcasts-drawer.js",
@@ -146,9 +171,40 @@
       "_flatpickr.min-Cc3t1Oke.js"
     ],
     "css": [
-      "assets/app-CqGrDw4D.css",
+      "assets/app-Bf4bJ6eu.css",
       "assets/task-running-timer-Dq6AJ94f.css"
     ]
+  },
+  "resources/js/customer-portal/app.js": {
+    "file": "assets/app-BPmQfttb.js",
+    "name": "app",
+    "src": "resources/js/customer-portal/app.js",
+    "isEntry": true,
+    "imports": [
+      "_tom-select-6tUuC_Lq.js",
+      "_tom-select-0sN9vRSW.js",
+      "_datepicker-DWdH-Ouy.js",
+      "_timepicker-BgMmsOv3.js",
+      "_flatpickr.min-Cc3t1Oke.js"
+    ]
+  },
+  "resources/js/customer-portal/auth/login.js": {
+    "file": "assets/login-BwE-goxg.js",
+    "name": "login",
+    "src": "resources/js/customer-portal/auth/login.js",
+    "isEntry": true
+  },
+  "resources/js/customer-portal/auth/reset-password.js": {
+    "file": "assets/reset-password-DdaX5MjO.js",
+    "name": "reset-password",
+    "src": "resources/js/customer-portal/auth/reset-password.js",
+    "isEntry": true
+  },
+  "resources/js/customer-portal/auth/verify-otp.js": {
+    "file": "assets/verify-otp-BqjxiROn.js",
+    "name": "verify-otp",
+    "src": "resources/js/customer-portal/auth/verify-otp.js",
+    "isEntry": true
   },
   "resources/js/dashboard.js": {
     "file": "assets/dashboard-BqQpnhbB.js",
@@ -266,7 +322,7 @@
     "isEntry": true
   },
   "resources/js/modules/customer-contact.js": {
-    "file": "assets/customer-contact-B-sL0cMz.js",
+    "file": "assets/customer-contact-OPufMu8z.js",
     "name": "customer-contact",
     "src": "resources/js/modules/customer-contact.js",
     "isEntry": true

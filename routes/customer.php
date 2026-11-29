@@ -41,6 +41,8 @@ Route::middleware('customer.guest')->group(function () {
 Route::middleware(['customer.auth', 'customer.access'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/projects', [ProjectController::class, 'index'])->name('projects.index');
+    Route::get('/projects/{project}', [ProjectController::class, 'show'])->whereNumber('project')->name('projects.show');
+    Route::get('/projects/{project}/tabs/{tab}', [ProjectController::class, 'tab'])->whereNumber('project')->name('projects.tabs.show');
 });
 
 Route::post('/logout', [LoginController::class, 'destroy'])->middleware('customer.auth')->name('logout');
