@@ -30,6 +30,7 @@ class ProjectFilterRequest extends FormRequest
         return [
             'search' => ['nullable', 'string', 'max:255'],
             'status_id' => ['nullable', 'integer', 'min:1'],
+            'status_group' => ['nullable', 'string', Rule::in(['in_progress', 'completed'])],
             'project_stage_id' => ['nullable', 'integer', 'min:1'],
             'service_type_id' => ['nullable', 'integer', 'min:1'],
             'category_id' => ['nullable', 'integer', 'min:1'],
@@ -52,6 +53,7 @@ class ProjectFilterRequest extends FormRequest
         return [
             'search' => $validated['search'] ?? '',
             'status_id' => isset($validated['status_id']) ? (int) $validated['status_id'] : null,
+            'status_group' => $validated['status_group'] ?? null,
             'project_stage_id' => isset($validated['project_stage_id']) ? (int) $validated['project_stage_id'] : null,
             'service_type_id' => isset($validated['service_type_id']) ? (int) $validated['service_type_id'] : null,
             'category_id' => isset($validated['category_id']) ? (int) $validated['category_id'] : null,

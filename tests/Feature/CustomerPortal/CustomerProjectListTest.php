@@ -139,6 +139,24 @@ class CustomerProjectListTest extends TestCase
         $filtered->assertSeeText('Alpha Portal Build');
         $filtered->assertDontSeeText('Beta Mobile App');
 
+        // Summary tile links & filtering by status_group
+        $response->assertSee(route('customer.projects.index', ['status_group' => 'in_progress']), false);
+        $response->assertSee(route('customer.projects.index', ['status_group' => 'completed']), false);
+
+        $inProgressGroup = $this->sendWithJar('GET', route('customer.projects.index', [
+            'status_group' => 'in_progress',
+        ], false), $jar);
+        $inProgressGroup->assertOk();
+        $inProgressGroup->assertSeeText('Alpha Portal Build');
+        $inProgressGroup->assertDontSeeText('Beta Mobile App');
+
+        $completedGroup = $this->sendWithJar('GET', route('customer.projects.index', [
+            'status_group' => 'completed',
+        ], false), $jar);
+        $completedGroup->assertOk();
+        $completedGroup->assertSeeText('Beta Mobile App');
+        $completedGroup->assertDontSeeText('Alpha Portal Build');
+
         // No-match filter shows filtered empty state + Clear Filters
         $emptyFiltered = $this->sendWithJar('GET', route('customer.projects.index', [
             'search' => 'NonExistentKeyword123',

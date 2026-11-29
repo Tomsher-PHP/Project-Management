@@ -266,6 +266,10 @@ class ProjectService
             $safe['sort_dir'] = (isset($query['sort_dir']) && $query['sort_dir'] === 'desc') ? 'desc' : 'asc';
         }
 
+        if (isset($query['status_group']) && is_string($query['status_group']) && in_array($query['status_group'], ['in_progress', 'completed'], true)) {
+            $safe['status_group'] = $query['status_group'];
+        }
+
         return $safe;
     }
 
@@ -369,6 +373,20 @@ class ProjectService
 
         if (! empty($filters['status_id'])) {
             $query->where('projects.status_id', (int) $filters['status_id']);
+        }
+
+        if (($filters['status_group'] ?? null) === 'in_progress') {
+            $query->whereHas('projectStatus', function (Builder $statusQuery) {
+                $statusQuery->where('type', ProjectStatus::TYPE_IN_PROGRESS)
+                    ->where('is_completed', false);
+            });
+        } elseif (($filters['status_group'] ?? null) === 'completed') {
+            $query->whereHas('projectStatus', function (Builder $statusQuery) {
+                $statusQuery->where(function (Builder $q) {
+                    $q->where('is_completed', true)
+                        ->orWhere('type', ProjectStatus::TYPE_COMPLETED);
+                });
+            });
         }
 
         if (! empty($filters['project_stage_id'])) {

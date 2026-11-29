@@ -16,18 +16,10 @@
 
 @section('content')
     <div class="space-y-6">
-        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <h1 class="text-2xl font-bold tracking-tight text-bgray-900 dark:text-white">
-                    Projects
-                </h1>
-                <p class="mt-1 text-sm text-bgray-600 dark:text-bgray-300">
-                    View your account's active and completed projects, current stages, and expected delivery dates.
-                </p>
-            </div>
-        </div>
-
-        @include('customer-portal.projects.partials.summary-cards', ['summary' => $summary])
+        @include('customer-portal.projects.partials.summary-cards', [
+            'summary' => $summary,
+            'filters' => $filters,
+        ])
 
         @include('customer-portal.projects.partials.filters', [
             'filters' => $filters,

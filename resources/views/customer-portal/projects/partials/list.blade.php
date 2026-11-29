@@ -63,6 +63,7 @@
                                 [
                                     'search' => ($filters['search'] ?? '') !== '' ? $filters['search'] : null,
                                     'status_id' => $filters['status_id'] ?? null,
+                                    'status_group' => $filters['status_group'] ?? null,
                                     'project_stage_id' => $filters['project_stage_id'] ?? null,
                                     'service_type_id' => $filters['service_type_id'] ?? null,
                                     'category_id' => $filters['category_id'] ?? null,

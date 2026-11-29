@@ -1,5 +1,5 @@
 @php
-    $hasActiveFilters = ($filters['search'] ?? '') !== '' || !empty($filters['status_id']) || !empty($filters['project_stage_id']) || !empty($filters['service_type_id']) || !empty($filters['category_id']);
+    $hasActiveFilters = ($filters['search'] ?? '') !== '' || !empty($filters['status_id']) || !empty($filters['status_group']) || !empty($filters['project_stage_id']) || !empty($filters['service_type_id']) || !empty($filters['category_id']);
 @endphp
 
 <div class="rounded-lg border border-bgray-200 bg-white p-5 shadow-sm dark:border-darkblack-400 dark:bg-darkblack-600">
