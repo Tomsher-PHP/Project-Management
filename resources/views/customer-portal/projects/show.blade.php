@@ -37,7 +37,7 @@
             <div class="mb-4 flex flex-col gap-3 border-b border-bgray-200 pb-4 dark:border-darkblack-400 xl:flex-row xl:items-center xl:justify-between">
                 <div class="min-w-0 flex-1 overflow-x-auto">
                     <div class="flex min-w-max items-center gap-5">
-                        <button type="button" data-cp-project-tab-trigger="overview" class="border-b-2 border-success-300 pb-2.5 text-[15px] font-semibold text-success-300 transition">
+                        <button type="button" data-cp-project-tab-trigger="overview" class="border-b-2 border-success-300 pb-2.5 text-[15px] font-semibold text-bgray-700 transition dark:text-bgray-300">
                             Overview
                         </button>
 

@@ -10,7 +10,7 @@
 
     <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <div class="rounded-lg border border-bgray-200 bg-bgray-50 p-4 dark:border-darkblack-400 dark:bg-darkblack-500">
-            <dt class="text-xs font-semibold uppercase tracking-wider text-bgray-500 dark:text-bgray-300">
+            <dt class="text-xs font-semibold uppercase tracking-wider text-bgray-700 dark:text-bgray-300">
                 Project Name
             </dt>
             <dd class="mt-1.5 break-words text-sm font-semibold text-bgray-900 dark:text-white">
@@ -19,7 +19,7 @@
         </div>
 
         <div class="rounded-lg border border-bgray-200 bg-bgray-50 p-4 dark:border-darkblack-400 dark:bg-darkblack-500">
-            <dt class="text-xs font-semibold uppercase tracking-wider text-bgray-500 dark:text-bgray-300">
+            <dt class="text-xs font-semibold uppercase tracking-wider text-bgray-700 dark:text-bgray-300">
                 Project Code
             </dt>
             <dd class="mt-1.5 text-sm font-semibold text-bgray-900 dark:text-white">
@@ -28,7 +28,7 @@
         </div>
 
         <div class="rounded-lg border border-bgray-200 bg-bgray-50 p-4 dark:border-darkblack-400 dark:bg-darkblack-500">
-            <dt class="text-xs font-semibold uppercase tracking-wider text-bgray-500 dark:text-bgray-300">
+            <dt class="text-xs font-semibold uppercase tracking-wider text-bgray-700 dark:text-bgray-300">
                 Expected Delivery Date
             </dt>
             <dd class="mt-1.5 text-sm font-semibold text-bgray-900 dark:text-white">
@@ -37,7 +37,7 @@
         </div>
 
         <div class="rounded-lg border border-bgray-200 bg-bgray-50 p-4 dark:border-darkblack-400 dark:bg-darkblack-500">
-            <dt class="text-xs font-semibold uppercase tracking-wider text-bgray-500 dark:text-bgray-300">
+            <dt class="text-xs font-semibold uppercase tracking-wider text-bgray-700 dark:text-bgray-300">
                 Project Status
             </dt>
             <dd class="mt-1.5">
@@ -53,7 +53,7 @@
         </div>
 
         <div class="rounded-lg border border-bgray-200 bg-bgray-50 p-4 dark:border-darkblack-400 dark:bg-darkblack-500">
-            <dt class="text-xs font-semibold uppercase tracking-wider text-bgray-500 dark:text-bgray-300">
+            <dt class="text-xs font-semibold uppercase tracking-wider text-bgray-700 dark:text-bgray-300">
                 Current Stage
             </dt>
             <dd class="mt-1.5">
@@ -69,11 +69,11 @@
         </div>
 
         <div class="rounded-lg border border-bgray-200 bg-bgray-50 p-4 dark:border-darkblack-400 dark:bg-darkblack-500">
-            <dt class="text-xs font-semibold uppercase tracking-wider text-bgray-500 dark:text-bgray-300">
+            <dt class="text-xs font-semibold uppercase tracking-wider text-bgray-700 dark:text-bgray-300">
                 Service Types
             </dt>
             <dd class="mt-1.5">
-                @if (! empty($project['service_types']))
+                @if (!empty($project['service_types']))
                     <div class="flex flex-wrap gap-1.5">
                         @foreach ($project['service_types'] as $serviceType)
                             <span class="inline-flex w-fit items-center gap-1.5 rounded-full border border-bgray-200 bg-white px-2.5 py-1 text-xs font-semibold text-bgray-700 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-200">
