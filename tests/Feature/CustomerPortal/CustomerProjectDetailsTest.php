@@ -177,7 +177,6 @@ class CustomerProjectDetailsTest extends TestCase
         $response->assertSeeText($formattedDeliveryDate);
         $response->assertSeeText('Overview');
         $response->assertSeeText('Project Information');
-        $response->assertSee('Back to Projects', false);
         $response->assertSee(route('customer.projects.index', ['search' => 'Upgrade', 'page' => 2]));
         $response->assertDontSee('evil.example.com', false);
 

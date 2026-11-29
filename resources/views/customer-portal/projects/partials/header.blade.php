@@ -15,12 +15,7 @@
         <div class="min-w-0 flex-1">
             <div class="flex items-center gap-3">
                 <div class="shrink-0">
-                    <a href="{{ $backUrl }}" class="inline-flex h-9 w-9 items-center justify-center rounded-md border border-bgray-200 bg-bgray-50 text-bgray-700 transition duration-200 hover:border-success-300 hover:text-success-400 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-200 dark:hover:border-success-300 dark:hover:text-success-300" title="Back to Projects" aria-label="Back to Projects">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M19 12H5" />
-                            <path d="M12 19l-7-7 7-7" />
-                        </svg>
-                    </a>
+                    <x-back-button :url="$backUrl" />
                 </div>
 
                 <div class="min-w-0">

@@ -186,7 +186,8 @@ class CustomerProjectListTest extends TestCase
         $page1->assertSee('tom-select', false);
         $page1->assertSee('sort_by=name', false);
         $page1->assertSee('sort_by=customer_end_date', false);
-        $page1->assertSee('Project Flow:', false);
+        $page1->assertSee('View project details', false);
+        $page1->assertDontSee('Project Flow:', false);
         $page1->assertSee('page=2', false);
         $page1->assertSee('search=Paginated', false);
 
