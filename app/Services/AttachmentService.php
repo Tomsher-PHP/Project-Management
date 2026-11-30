@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Attachment;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AttachmentService
 {
@@ -65,7 +66,7 @@ class AttachmentService
      *        Returns the created Attachment model instance
      *        or null on failure.
      */
-    public function upload($file, $directory = 'attachments', $attachable, $disk = 'public', $visibility = 'public', $isPrimary = false, $category = null)
+    public function upload($file, $directory = 'attachments', $attachable, $disk = 'public', $visibility = 'public', $isPrimary = false, $category = null, bool $useExplicitAddedBy = false, ?int $addedBy = null)
     {
         // 1. Generate Unique File Name
         $originalName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
@@ -108,7 +109,7 @@ class AttachmentService
         }
 
         // 5. Create Attachment Record
-        return Attachment::create([
+        $attributes = [
             'link_id'       => $attachable->id,
             'link_type'     => get_class($attachable),
             'category'      => $category,
@@ -122,8 +123,28 @@ class AttachmentService
             'disk'          => $actualDisk,
             'visibility'    => $actualVisibility,
             'is_primary'    => $isPrimary ? 1 : 0,
-            'is_active'        => 1,
-        ]);
+            'is_active'     => 1,
+        ];
+
+        if ($useExplicitAddedBy) {
+            $attributes['added_by'] = $addedBy;
+        }
+
+        return Attachment::create($attributes);
+    }
+
+    /**
+     * Stream an authorised attachment download from its configured storage disk.
+     */
+    public function download(Attachment $attachment): StreamedResponse
+    {
+        $disk = $attachment->disk ?? config('filesystems.default');
+        abort_unless($attachment->file_path && Storage::disk($disk)->exists($attachment->file_path), 404);
+
+        return Storage::disk($disk)->download(
+            $attachment->file_path,
+            $attachment->original_name ?: $attachment->file_name
+        );
     }
 
     /**

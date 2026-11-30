@@ -63,6 +63,24 @@
                 <div class="!h-[160px] rounded-lg bg-white text-bgray-900 dark:bg-darkblack-500 dark:text-white" data-cp-ticket-editor></div>
                 <span class="mt-1 hidden text-xs text-red-500 error-text" data-error-for="description"></span>
             </div>
+
+            <div class="md:col-span-2">
+                <label for="cp_ticket_attachments" class="mb-2 block text-sm font-semibold text-bgray-900 dark:text-white">
+                    Attachments
+                </label>
+                <input id="cp_ticket_attachments" name="attachments[]" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx,.txt" data-cp-ticket-attachments-input class="block w-full rounded-lg border border-bgray-300 bg-white px-4 py-3 text-sm text-bgray-800 file:mr-4 file:rounded-md file:border-0 file:bg-success-50 file:px-4 file:py-2 file:font-medium file:text-success-400 hover:file:bg-success-100 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-300" />
+                <p class="mt-2 text-xs text-bgray-600 dark:text-bgray-300">
+                    Up to 5 files. Allowed: jpg, jpeg, png, webp, pdf, doc, docx, xls, xlsx, txt. Max 10 MB each.
+                </p>
+                <div class="mt-3 flex flex-wrap gap-2" data-cp-ticket-selected-files></div>
+                <span class="mt-1 hidden text-xs text-red-500 error-text" data-error-for="attachments"></span>
+                <span class="mt-1 hidden text-xs text-red-500 error-text" data-error-for="attachments.0"></span>
+
+                <div class="mt-4 hidden border-t border-bgray-200 pt-3 dark:border-darkblack-400" data-cp-ticket-existing-attachments-wrap>
+                    <p class="mb-2 text-xs font-semibold text-bgray-800 dark:text-bgray-300">Existing Attachments</p>
+                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2" data-cp-ticket-existing-attachments></div>
+                </div>
+            </div>
         </div>
     </div>
 

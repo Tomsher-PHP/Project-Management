@@ -1,3 +1,4 @@
+import Alert from '../../alert';
 import { initTomSelect } from '../../components/tom-select';
 
 function getCsrfToken() {
@@ -11,28 +12,6 @@ function handleExpiredSession(response) {
     }
 
     return false;
-}
-
-function showToast(message, type = 'success') {
-    if (typeof window.showToast === 'function') {
-        window.showToast(message, type);
-        return;
-    }
-
-    const existing = document.querySelector('[data-cp-ticket-toast]');
-    existing?.remove();
-
-    const toast = document.createElement('div');
-    toast.setAttribute('data-cp-ticket-toast', 'true');
-    toast.className = `fixed right-5 top-5 z-[120] rounded-lg px-4 py-3 text-sm font-semibold text-white shadow-lg ${
-        type === 'error' ? 'bg-red-600' : 'bg-success-300'
-    }`;
-    toast.textContent = message;
-    document.body.appendChild(toast);
-
-    window.setTimeout(() => {
-        toast.remove();
-    }, 3500);
 }
 
 export function initCustomerTicketModal() {
@@ -57,6 +36,10 @@ export function initCustomerTicketModal() {
     const subjectInput = modal.querySelector('#cp_ticket_subject');
     const descriptionInput = modal.querySelector('[data-cp-ticket-description-input]');
     const editorEl = modal.querySelector('[data-cp-ticket-editor]');
+    const attachmentsInput = modal.querySelector('[data-cp-ticket-attachments-input]');
+    const selectedFilesBox = modal.querySelector('[data-cp-ticket-selected-files]');
+    const existingAttachmentsWrap = modal.querySelector('[data-cp-ticket-existing-attachments-wrap]');
+    const existingAttachmentsBox = modal.querySelector('[data-cp-ticket-existing-attachments]');
     const submitBtn = modal.querySelector('[data-cp-ticket-submit]');
     const submitLabel = modal.querySelector('[data-cp-ticket-submit-label]');
 
@@ -68,6 +51,8 @@ export function initCustomerTicketModal() {
     let currentMode = 'create';
     let currentActionUrl = '';
     let isSubmitting = false;
+    let selectedFiles = [];
+    let removedAttachmentIds = new Set();
 
     const ensureQuill = () => {
         if (quill || !window.Quill) {
@@ -110,11 +95,93 @@ export function initCustomerTicketModal() {
 
     const showFieldErrors = (errors = {}) => {
         Object.entries(errors).forEach(([field, messages]) => {
-            const errorEl = form.querySelector(`[data-error-for="${field}"]`);
+            const normalizedField = field.startsWith('attachments.') ? 'attachments.0' : field;
+            const errorEl = form.querySelector(`[data-error-for="${normalizedField}"]`)
+                || form.querySelector(`[data-error-for="${field}"]`);
             if (errorEl) {
                 errorEl.textContent = Array.isArray(messages) ? messages[0] : String(messages);
                 errorEl.classList.remove('hidden');
             }
+        });
+    };
+
+    const renderSelectedFiles = () => {
+        if (!selectedFilesBox) return;
+        selectedFilesBox.innerHTML = '';
+
+        selectedFiles.forEach((file, index) => {
+            const item = document.createElement('span');
+            item.className = 'inline-flex items-center gap-2 rounded-md border border-bgray-200 px-2.5 py-1 text-xs text-bgray-800 dark:border-darkblack-400 dark:text-bgray-300';
+
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'max-w-[200px] truncate';
+            nameSpan.textContent = file.name;
+
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'text-bgray-600 hover:text-red-500 dark:text-bgray-300';
+            removeBtn.textContent = '×';
+            removeBtn.setAttribute('aria-label', `Remove ${file.name}`);
+            removeBtn.addEventListener('click', () => {
+                selectedFiles.splice(index, 1);
+                renderSelectedFiles();
+            });
+
+            item.append(nameSpan, removeBtn);
+            selectedFilesBox.appendChild(item);
+        });
+    };
+
+    const renderExistingAttachments = (attachments = []) => {
+        if (!existingAttachmentsWrap || !existingAttachmentsBox) return;
+        existingAttachmentsBox.innerHTML = '';
+
+        if (!attachments.length) {
+            existingAttachmentsWrap.classList.add('hidden');
+            return;
+        }
+
+        existingAttachmentsWrap.classList.remove('hidden');
+        attachments.forEach((att) => {
+            const row = document.createElement('div');
+            row.className = 'flex items-center justify-between gap-2 rounded-lg border border-bgray-200 px-3 py-2 dark:border-darkblack-400';
+
+            const link = document.createElement('a');
+            link.href = att.download_url;
+            link.className = 'min-w-0 flex-1 text-xs font-medium text-bgray-900 hover:underline dark:text-white';
+
+            const nameEl = document.createElement('p');
+            nameEl.className = 'truncate';
+            nameEl.textContent = att.name;
+
+            const sizeEl = document.createElement('p');
+            sizeEl.className = 'text-[11px] text-bgray-600 dark:text-bgray-300';
+            sizeEl.textContent = att.size_formatted;
+
+            link.append(nameEl, sizeEl);
+
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'rounded p-1 text-xs text-bgray-600 hover:text-red-500 dark:text-bgray-300';
+            removeBtn.textContent = 'Remove';
+            removeBtn.addEventListener('click', async () => {
+                const confirmed = await Alert.confirm({
+                    title: 'Remove Attachment?',
+                    text: `Remove "${att.name}" from this ticket?`,
+                    confirmText: 'Remove',
+                });
+
+                if (confirmed?.isConfirmed) {
+                    removedAttachmentIds.add(att.id);
+                    row.remove();
+                    if (!existingAttachmentsBox.children.length) {
+                        existingAttachmentsWrap.classList.add('hidden');
+                    }
+                }
+            });
+
+            row.append(link, removeBtn);
+            existingAttachmentsBox.appendChild(row);
         });
     };
 
@@ -157,6 +224,13 @@ export function initCustomerTicketModal() {
         form.reset();
         subjectInput.value = '';
         descriptionInput.value = '';
+        selectedFiles = [];
+        removedAttachmentIds = new Set();
+        if (attachmentsInput) {
+            attachmentsInput.value = '';
+        }
+        renderSelectedFiles();
+        renderExistingAttachments([]);
         if (quill) {
             quill.setContents([]);
         }
@@ -192,8 +266,8 @@ export function initCustomerTicketModal() {
     };
 
     const resolveUrls = (triggerEl) => {
-        const contextRoot = triggerEl.closest('[data-cp-tickets-root], [data-cp-project-tickets-tab]')
-            || document.querySelector('[data-cp-tickets-root], [data-cp-project-tickets-tab]');
+        const contextRoot = triggerEl.closest('[data-cp-tickets-root], [data-cp-project-tickets-tab], [data-cp-ticket-detail-root]')
+            || document.querySelector('[data-cp-tickets-root], [data-cp-project-tickets-tab], [data-cp-ticket-detail-root]');
 
         return {
             createUrl: contextRoot?.dataset.createUrl || '/c-portal/tickets/create',
@@ -202,6 +276,17 @@ export function initCustomerTicketModal() {
             updateUrlTemplate: contextRoot?.dataset.updateUrlTemplate || '/c-portal/tickets/__TICKET__',
         };
     };
+
+    if (attachmentsInput) {
+        attachmentsInput.addEventListener('change', () => {
+            const incoming = Array.from(attachmentsInput.files || []);
+            if (incoming.length) {
+                selectedFiles = selectedFiles.concat(incoming).slice(0, 5);
+                renderSelectedFiles();
+            }
+            attachmentsInput.value = '';
+        });
+    }
 
     const openCreateModal = async (triggerEl) => {
         const urls = resolveUrls(triggerEl);
@@ -332,6 +417,7 @@ export function initCustomerTicketModal() {
             });
 
             subjectInput.value = ticket.subject || '';
+            renderExistingAttachments(ticket.attachments || []);
 
             showModalContent();
             if (quill) {
@@ -342,7 +428,7 @@ export function initCustomerTicketModal() {
             subjectInput.focus();
         } catch (error) {
             closeModal();
-            showToast(error.message || 'This ticket can no longer be edited.', 'error');
+            Alert.error(error.message || 'This ticket can no longer be edited.');
         }
     };
 
@@ -356,16 +442,27 @@ export function initCustomerTicketModal() {
         const plainContent = quill ? quill.getText().trim() : '';
         descriptionInput.value = plainContent === '' ? '' : htmlContent;
 
-        const payload = {
-            category_id: categorySelect.value || null,
-            subject: subjectInput.value.trim(),
-            description: descriptionInput.value,
-            priority: prioritySelect.value || null,
-        };
-
-        if (currentMode === 'create') {
-            payload.project_id = projectSelect.value || null;
+        const formData = new FormData();
+        if (currentMode === 'edit') {
+            formData.append('_method', 'PUT');
+            removedAttachmentIds.forEach((id) => {
+                formData.append('removed_attachment_ids[]', String(id));
+            });
+        } else if (projectSelect.value) {
+            formData.append('project_id', projectSelect.value);
         }
+
+        if (categorySelect.value) {
+            formData.append('category_id', categorySelect.value);
+        }
+        formData.append('subject', subjectInput.value.trim());
+        formData.append('description', descriptionInput.value);
+        if (prioritySelect.value) {
+            formData.append('priority', prioritySelect.value);
+        }
+        selectedFiles.forEach((file) => {
+            formData.append('attachments[]', file);
+        });
 
         isSubmitting = true;
         if (submitBtn) submitBtn.disabled = true;
@@ -375,14 +472,13 @@ export function initCustomerTicketModal() {
 
         try {
             const response = await fetch(currentActionUrl, {
-                method: currentMode === 'edit' ? 'PUT' : 'POST',
+                method: 'POST',
                 headers: {
-                    'Content-Type': 'application/json',
                     Accept: 'application/json',
                     'X-Requested-With': 'XMLHttpRequest',
                     'X-CSRF-TOKEN': getCsrfToken(),
                 },
-                body: JSON.stringify(payload),
+                body: formData,
             });
 
             if (handleExpiredSession(response)) return;
@@ -403,7 +499,7 @@ export function initCustomerTicketModal() {
 
             const successMessage = result.message || (currentMode === 'edit' ? 'Ticket updated successfully.' : 'Ticket created successfully.');
             closeModal();
-            showToast(successMessage, 'success');
+            Alert.success(successMessage);
 
             document.dispatchEvent(new CustomEvent('cp:ticket-saved', {
                 detail: { mode: currentMode, data: result.data || {} },

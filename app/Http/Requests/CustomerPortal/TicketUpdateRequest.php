@@ -96,6 +96,24 @@ class TicketUpdateRequest extends FormRequest
                 'string',
                 Rule::in(array_keys(Ticket::priorities())),
             ],
+            'removed_attachment_ids' => [
+                'nullable',
+                'array',
+            ],
+            'removed_attachment_ids.*' => [
+                'integer',
+                'min:1',
+            ],
+            'attachments' => [
+                'nullable',
+                'array',
+                'max:5',
+            ],
+            'attachments.*' => [
+                'file',
+                'mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,txt',
+                'max:10240',
+            ],
         ];
     }
 

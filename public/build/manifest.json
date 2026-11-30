@@ -105,11 +105,11 @@
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-B-uTwDs8.css",
+    "file": "assets/app-QM6rIfp3.css",
     "src": "resources/css/app.css"
   },
   "resources/css/customer-portal/app.css": {
-    "file": "assets/app-CGpBngl-.css",
+    "file": "assets/app-DjRWZD-5.css",
     "src": "resources/css/customer-portal/app.css",
     "isEntry": true,
     "name": "app",
@@ -178,16 +178,18 @@
     ]
   },
   "resources/js/customer-portal/app.js": {
-    "file": "assets/app-JchpG3ot.js",
+    "file": "assets/app-C4WWqBSb.js",
     "name": "app",
     "src": "resources/js/customer-portal/app.js",
     "isEntry": true,
     "imports": [
       "_quill.snow-CMbELDEr.js",
+      "_alert-kNjqpuwD.js",
       "_tom-select-0sN9vRSW.js",
       "_datepicker-DWdH-Ouy.js",
       "_timepicker-BgMmsOv3.js",
       "__commonjsHelpers-Cpj98o6Y.js",
+      "_sweetalert2.esm.all-YZDMVk0e.js",
       "_flatpickr.min-Cc3t1Oke.js"
     ]
   },

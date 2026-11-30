@@ -2,6 +2,7 @@
 
 namespace App\Services\CustomerPortal;
 
+use App\Models\Attachment;
 use App\Models\Customer;
 use App\Models\Project;
 use App\Models\ProjectStatus;
@@ -12,17 +13,23 @@ use App\Models\TicketMessage;
 use App\Models\TicketStatus;
 use App\Models\User;
 use App\Providers\AppServiceProvider;
+use App\Services\AttachmentService;
 use App\Services\TicketActivityService;
 use App\Services\TicketService as CoreTicketService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TicketService
 {
     public const DEFAULT_PER_PAGE = 10;
+
+    public const MAX_ATTACHMENTS = 5;
 
     public const ALLOWED_PER_PAGE = [5, 10, 15, 20, 25, 30, 50, 100];
 
@@ -32,6 +39,37 @@ class TicketService
         'priority',
         'created_at',
         'last_public_activity_at',
+    ];
+
+    /**
+     * Customer-visible activity action allowlist.
+     *
+     * @var array<int, string>
+     */
+    private const CUSTOMER_VISIBLE_ACTIONS = [
+        TicketActivity::ACTION_CREATED,
+        TicketActivity::ACTION_UPDATED,
+        TicketActivity::ACTION_CATEGORY_CHANGED,
+        TicketActivity::ACTION_PRIORITY_CHANGED,
+        TicketActivity::ACTION_CUSTOMER_REPLIED,
+        TicketActivity::ACTION_STAFF_REPLIED,
+        TicketActivity::ACTION_STATUS_CHANGED,
+        TicketActivity::ACTION_RESOLVED,
+        TicketActivity::ACTION_REOPENED,
+        TicketActivity::ACTION_CLOSED,
+        TicketActivity::ACTION_CANCELLED,
+    ];
+
+    /**
+     * Status types where customer replies are permitted.
+     *
+     * @var array<int, string>
+     */
+    private const REPLY_ELIGIBLE_STATUS_TYPES = [
+        TicketStatus::TYPE_OPEN,
+        TicketStatus::TYPE_IN_PROGRESS,
+        TicketStatus::TYPE_AWAITING_CUSTOMER,
+        TicketStatus::TYPE_ON_HOLD,
     ];
 
     /**
@@ -47,7 +85,8 @@ class TicketService
 
     public function __construct(
         protected CoreTicketService $coreTicketService,
-        protected TicketActivityService $ticketActivityService
+        protected TicketActivityService $ticketActivityService,
+        protected AttachmentService $attachmentService
     ) {}
 
     /**
@@ -395,9 +434,9 @@ class TicketService
      * @param  array<string, mixed>  $data
      * @return array{id: int, ticket_number: string, subject: string, created_at: string}
      */
-    public function createTicket(Customer $customer, array $data): array
+    public function createTicket(Customer $customer, array $data, array $attachments = []): array
     {
-        $ticket = $this->coreTicketService->create($customer, $data);
+        $ticket = $this->coreTicketService->create($customer, $data, $attachments);
 
         return [
             'id' => (int) $ticket->getKey(),
@@ -479,6 +518,9 @@ class TicketService
                 'project.projectStatus:id,type,deleted_at',
                 'status:id,name,color,type,deleted_at',
                 'category:id,name,color,is_active,deleted_at',
+                'attachments' => function ($attachmentQuery) {
+                    $attachmentQuery->where('is_active', true)->whereNull('deleted_at')->orderBy('id');
+                },
             ])
             ->where('tickets.id', $ticketId)
             ->firstOrFail();
@@ -528,6 +570,7 @@ class TicketService
                     'name' => (string) $ticket->project->name,
                     'project_code' => (string) $ticket->project->project_code,
                 ],
+                'attachments' => $this->transformAttachments($ticket->attachments, (int) $ticket->id),
             ],
             'categories' => $categories,
             'priorities' => $priorities,
@@ -538,11 +581,544 @@ class TicketService
      * Update an eligible customer-owned ticket inside a row-locked transaction.
      *
      * @param  array<string, mixed>  $data
+     * @param  array<int, \Illuminate\Http\UploadedFile>  $attachments
+     * @param  array<int, int|string>  $removedAttachmentIds
      * @return array<string, mixed>
      */
-    public function updateTicket(Customer $customer, int $ticketId, array $data): array
+    public function updateTicket(Customer $customer, int $ticketId, array $data, array $attachments = [], array $removedAttachmentIds = []): array
     {
-        return DB::transaction(function () use ($customer, $ticketId, $data): array {
+        $uploadedFiles = [];
+        $filesToDeleteAfterCommit = [];
+
+        try {
+            $result = DB::transaction(function () use (
+                $customer,
+                $ticketId,
+                $data,
+                $attachments,
+                $removedAttachmentIds,
+                &$uploadedFiles,
+                &$filesToDeleteAfterCommit
+            ): array {
+                $locked = Ticket::query()
+                    ->forCustomer($customer)
+                    ->whereKey($ticketId)
+                    ->with([
+                        'project:id,name,project_code,customer_id,status_id,is_active,is_system,deleted_at',
+                        'project.projectStatus:id,type,deleted_at',
+                        'status:id,name,color,type,deleted_at',
+                    ])
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if (! $this->canEditTicket($locked, $customer)) {
+                    abort(403, 'This ticket can no longer be edited.');
+                }
+
+                $newCategoryId = (int) $data['category_id'];
+                if ($newCategoryId !== (int) $locked->category_id) {
+                    $validNewCategory = TicketCategory::query()
+                        ->active()
+                        ->whereKey($newCategoryId)
+                        ->exists();
+
+                    if (! $validNewCategory) {
+                        throw ValidationException::withMessages([
+                            'category_id' => ['The selected ticket category is invalid or inactive.'],
+                        ]);
+                    }
+                }
+
+                $newSubject = trim((string) $data['subject']);
+                $newDescription = CoreTicketService::sanitizeHtml((string) $data['description']);
+                if (CoreTicketService::extractPlainText($newDescription) === '') {
+                    throw ValidationException::withMessages([
+                        'description' => ['The ticket description must contain meaningful content.'],
+                    ]);
+                }
+
+                $newPriority = (string) $data['priority'];
+                if (! array_key_exists($newPriority, Ticket::priorities())) {
+                    throw ValidationException::withMessages([
+                        'priority' => ['The selected ticket priority is invalid.'],
+                    ]);
+                }
+
+                $removedIds = collect($removedAttachmentIds)
+                    ->filter(fn ($id) => is_numeric($id) && (int) $id > 0)
+                    ->map(fn ($id) => (int) $id)
+                    ->unique()
+                    ->values()
+                    ->all();
+
+                $existingAttachments = Attachment::query()
+                    ->where('link_type', Ticket::class)
+                    ->where('link_id', $locked->getKey())
+                    ->where('is_active', true)
+                    ->whereNull('deleted_at')
+                    ->get();
+
+                $attachmentsToRemove = empty($removedIds)
+                    ? collect()
+                    : $existingAttachments->whereIn('id', $removedIds);
+
+                $retainedCount = $existingAttachments->count() - $attachmentsToRemove->count();
+                if (($retainedCount + count($attachments)) > self::MAX_ATTACHMENTS) {
+                    throw ValidationException::withMessages([
+                        'attachments' => ['A ticket may have at most ' . self::MAX_ATTACHMENTS . ' initial attachments.'],
+                    ]);
+                }
+
+                $categoryChanged = $newCategoryId !== (int) $locked->category_id;
+                $subjectChanged = $newSubject !== (string) $locked->subject;
+                $descriptionChanged = $newDescription !== (string) $locked->description;
+                $priorityChanged = $newPriority !== (string) $locked->priority;
+                $attachmentsChanged = $attachmentsToRemove->isNotEmpty() || ! empty($attachments);
+
+                if (! $categoryChanged && ! $subjectChanged && ! $descriptionChanged && ! $priorityChanged && ! $attachmentsChanged) {
+                    return [
+                        'id' => (int) $locked->id,
+                        'ticket_number' => (string) $locked->ticket_number,
+                        'subject' => (string) $locked->subject,
+                        'updated' => false,
+                    ];
+                }
+
+                $oldCategoryId = (int) $locked->category_id;
+                $oldSubject = (string) $locked->subject;
+                $oldPriority = (string) $locked->priority;
+                $now = now()->utc();
+
+                $locked->category_id = $newCategoryId;
+                $locked->subject = $newSubject;
+                $locked->description = $newDescription;
+                $locked->priority = $newPriority;
+                $locked->last_public_activity_at = $now;
+                $locked->last_internal_activity_at = $now;
+                $locked->save();
+
+                foreach ($attachmentsToRemove as $attachment) {
+                    if ($attachment->file_path) {
+                        $filesToDeleteAfterCommit[] = [
+                            'disk' => $attachment->disk ?? 'local',
+                            'path' => $attachment->file_path,
+                        ];
+                    }
+                    $attachment->delete();
+                }
+
+                foreach ($attachments as $file) {
+                    $uploaded = $this->attachmentService->upload(
+                        $file,
+                        'tickets/' . $locked->getKey(),
+                        $locked,
+                        'local',
+                        'private',
+                        false,
+                        'ticket_initial',
+                        true,
+                        null
+                    );
+
+                    if (! $uploaded) {
+                        throw new RuntimeException('Failed to store ticket attachment.');
+                    }
+
+                    $uploadedFiles[] = [
+                        'disk' => $uploaded->disk ?? 'local',
+                        'path' => $uploaded->file_path,
+                    ];
+                }
+
+                if ($categoryChanged) {
+                    $this->ticketActivityService->record(
+                        ticket: $locked,
+                        action: TicketActivity::ACTION_CATEGORY_CHANGED,
+                        actor: $customer,
+                        description: 'Ticket category updated',
+                        oldValues: ['category_id' => $oldCategoryId],
+                        newValues: ['category_id' => $newCategoryId],
+                        isInternal: false,
+                        createdAt: $now
+                    );
+                }
+
+                if ($priorityChanged) {
+                    $this->ticketActivityService->record(
+                        ticket: $locked,
+                        action: TicketActivity::ACTION_PRIORITY_CHANGED,
+                        actor: $customer,
+                        description: 'Ticket priority updated',
+                        oldValues: ['priority' => $oldPriority],
+                        newValues: ['priority' => $newPriority],
+                        isInternal: false,
+                        createdAt: $now
+                    );
+                }
+
+                if ($subjectChanged || $descriptionChanged || $attachmentsChanged) {
+                    $oldVals = [];
+                    $newVals = [];
+                    if ($subjectChanged) {
+                        $oldVals['subject'] = $oldSubject;
+                        $newVals['subject'] = $newSubject;
+                    }
+                    if ($descriptionChanged) {
+                        $newVals['description_updated'] = true;
+                    }
+                    if ($attachmentsChanged) {
+                        $newVals['attachments_updated'] = true;
+                    }
+
+                    $this->ticketActivityService->record(
+                        ticket: $locked,
+                        action: TicketActivity::ACTION_UPDATED,
+                        actor: $customer,
+                        description: 'Ticket details updated',
+                        oldValues: ! empty($oldVals) ? $oldVals : null,
+                        newValues: $newVals,
+                        isInternal: false,
+                        createdAt: $now
+                    );
+                }
+
+                return [
+                    'id' => (int) $locked->id,
+                    'ticket_number' => (string) $locked->ticket_number,
+                    'subject' => (string) $locked->subject,
+                    'updated' => true,
+                ];
+            });
+
+            if (! empty($filesToDeleteAfterCommit)) {
+                DB::afterCommit(function () use ($filesToDeleteAfterCommit): void {
+                    foreach ($filesToDeleteAfterCommit as $fileMeta) {
+                        if (! empty($fileMeta['path'])) {
+                            Storage::disk($fileMeta['disk'])->delete($fileMeta['path']);
+                        }
+                    }
+                });
+            }
+
+            return $result;
+        } catch (\Throwable $exception) {
+            foreach ($uploadedFiles as $fileMeta) {
+                if (! empty($fileMeta['path'])) {
+                    Storage::disk($fileMeta['disk'])->delete($fileMeta['path']);
+                }
+            }
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * Retrieve complete customer-safe ticket details, paginated public conversation,
+     * public activities, and unread acknowledgment context.
+     *
+     * @return array<string, mixed>
+     */
+    public function getTicketDetails(Customer $customer, int $ticketId, int $messagesPerPage = 20, int $messagesPage = 1): array
+    {
+        $ticket = $this->baseCustomerQuery($customer)
+            ->with([
+                'project:id,name,project_code,customer_id,status_id,is_active,is_system,deleted_at',
+                'project.projectStatus:id,type,deleted_at',
+                'category:id,name,color,deleted_at',
+                'status:id,name,color,type,deleted_at',
+                'attachments' => function ($attachmentQuery) {
+                    $attachmentQuery->where('is_active', true)->whereNull('deleted_at')->orderBy('id');
+                },
+            ])
+            ->where('tickets.id', $ticketId)
+            ->firstOrFail();
+
+        $perPage = max(1, min(50, $messagesPerPage));
+        $messagesPaginator = $ticket->publicMessages()
+            ->whereIn('ticket_messages.message_type', [TicketMessage::TYPE_CUSTOMER_REPLY, TicketMessage::TYPE_STAFF_REPLY])
+            ->chronological()
+            ->with([
+                'attachments' => function ($attachmentQuery) {
+                    $attachmentQuery->where('is_active', true)->whereNull('deleted_at')->orderBy('id');
+                },
+            ])
+            ->paginate($perPage, ['*'], 'messages_page', max(1, $messagesPage))
+            ->withQueryString();
+
+        $unreadMessageIds = [];
+        $messages = $messagesPaginator->through(function (TicketMessage $message) use ($customer, $ticket, &$unreadMessageIds): array {
+            $isCustomer = $message->message_type === TicketMessage::TYPE_CUSTOMER_REPLY
+                && $message->author_type === Customer::class;
+
+            if (! $isCustomer && $message->message_type === TicketMessage::TYPE_STAFF_REPLY && ! $message->is_read) {
+                $unreadMessageIds[] = (int) $message->id;
+            }
+
+            return [
+                'id' => (int) $message->id,
+                'message_type' => (string) $message->message_type,
+                'is_customer' => $isCustomer,
+                'author_label' => $isCustomer ? ($customer->name ?: 'You') : 'Support Team',
+                'body' => (string) $message->body,
+                'created_at' => AppServiceProvider::formatAppDateTime($message->created_at, '—'),
+                'attachments' => $this->transformAttachments($message->attachments, (int) $ticket->id),
+            ];
+        });
+
+        $activities = $ticket->publicActivities()
+            ->whereIn('ticket_activities.action', self::CUSTOMER_VISIBLE_ACTIONS)
+            ->chronological()
+            ->limit(100)
+            ->get()
+            ->map(fn (TicketActivity $activity): array => $this->transformPublicActivity($activity, $customer))
+            ->values();
+
+        $project = $ticket->project;
+        if ($project && (int) $project->customer_id === (int) $customer->getKey() && ! $project->is_system) {
+            $projectData = [
+                'id' => $project->trashed() ? null : (int) $project->id,
+                'name' => (string) $project->name,
+                'project_code' => (string) $project->project_code,
+                'is_restricted' => (bool) $project->trashed(),
+            ];
+        } else {
+            $projectData = [
+                'id' => null,
+                'name' => 'Archived Project',
+                'project_code' => '—',
+                'is_restricted' => true,
+            ];
+        }
+
+        $unreadInitial = ! $ticket->is_read && $ticket->created_by_type === User::class;
+
+        return [
+            'ticket' => [
+                'id' => (int) $ticket->id,
+                'ticket_number' => (string) $ticket->ticket_number,
+                'subject' => (string) $ticket->subject,
+                'description' => (string) $ticket->description,
+                'project' => $projectData,
+                'category' => $ticket->category ? [
+                    'name' => (string) $ticket->category->name,
+                    'color' => $this->sanitizeColor($ticket->category->color, '#64748B'),
+                ] : null,
+                'status' => $ticket->status ? [
+                    'name' => (string) $ticket->status->name,
+                    'color' => $this->sanitizeColor($ticket->status->color, '#6B7280'),
+                    'type' => (string) $ticket->status->type,
+                ] : null,
+                'priority' => [
+                    'value' => (string) $ticket->priority,
+                    'label' => $ticket->priority_label,
+                    'meta' => $ticket->priority_meta,
+                ],
+                'created_at' => AppServiceProvider::formatAppDateTime($ticket->created_at, '—'),
+                'last_public_activity_at' => AppServiceProvider::formatAppDateTime(
+                    $ticket->last_public_activity_at ?? $ticket->created_at,
+                    '—'
+                ),
+                'attachments' => $this->transformAttachments($ticket->attachments, (int) $ticket->id),
+                'can_edit' => $this->canEditTicket($ticket, $customer),
+                'can_reply' => $this->canReplyTicket($ticket, $customer),
+            ],
+            'messages' => $messages,
+            'activities' => $activities,
+            'unread' => [
+                'has_unread' => $unreadInitial || ! empty($unreadMessageIds),
+                'acknowledge_initial' => $unreadInitial,
+                'message_ids' => $unreadMessageIds,
+            ],
+        ];
+    }
+
+    /**
+     * Determine whether the authenticated customer can post a reply to the ticket.
+     */
+    public function canReplyTicket(Ticket $ticket, Customer $customer): bool
+    {
+        if ($ticket->trashed()) {
+            return false;
+        }
+
+        if ((int) $ticket->customer_id !== (int) $customer->getKey()) {
+            return false;
+        }
+
+        if (! $customer->is_active || ! $customer->login_enabled || $customer->trashed()) {
+            return false;
+        }
+
+        $status = $ticket->status;
+        if (! $status || ! in_array($status->type, self::REPLY_ELIGIBLE_STATUS_TYPES, true)) {
+            return false;
+        }
+
+        $project = $ticket->project;
+        if (
+            ! $project
+            || $project->trashed()
+            || ! $project->is_active
+            || $project->is_system
+            || (int) $project->customer_id !== (int) $customer->getKey()
+        ) {
+            return false;
+        }
+
+        $projectStatus = $project->projectStatus;
+
+        return $projectStatus !== null
+            && ! $projectStatus->trashed()
+            && in_array($projectStatus->type, self::ELIGIBLE_PROJECT_STATUS_TYPES, true);
+    }
+
+    /**
+     * Post a customer reply with optional private attachments inside a locked transaction.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<int, \Illuminate\Http\UploadedFile>  $attachments
+     * @return array<string, mixed>
+     */
+    public function replyToTicket(Customer $customer, int $ticketId, array $data, array $attachments = []): array
+    {
+        $uploadedFiles = [];
+
+        try {
+            return DB::transaction(function () use ($customer, $ticketId, $data, $attachments, &$uploadedFiles): array {
+                $locked = Ticket::query()
+                    ->forCustomer($customer)
+                    ->whereKey($ticketId)
+                    ->with([
+                        'project:id,name,project_code,customer_id,status_id,is_active,is_system,deleted_at',
+                        'project.projectStatus:id,type,deleted_at',
+                        'status:id,name,color,type,deleted_at',
+                    ])
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if (! $this->canReplyTicket($locked, $customer)) {
+                    abort(403, 'You cannot reply to this ticket in its current state.');
+                }
+
+                $sanitizedBody = CoreTicketService::sanitizeHtml((string) ($data['body'] ?? ''));
+                if (CoreTicketService::extractPlainText($sanitizedBody) === '') {
+                    throw ValidationException::withMessages([
+                        'body' => ['Please enter a reply message.'],
+                    ]);
+                }
+
+                if (count($attachments) > self::MAX_ATTACHMENTS) {
+                    throw ValidationException::withMessages([
+                        'attachments' => ['You may upload at most ' . self::MAX_ATTACHMENTS . ' attachments per reply.'],
+                    ]);
+                }
+
+                $now = now()->utc();
+
+                $message = TicketMessage::create([
+                    'ticket_id' => $locked->getKey(),
+                    'author_type' => Customer::class,
+                    'author_id' => $customer->getKey(),
+                    'message_type' => TicketMessage::TYPE_CUSTOMER_REPLY,
+                    'body' => $sanitizedBody,
+                    'is_internal' => false,
+                ]);
+
+                foreach ($attachments as $file) {
+                    $uploaded = $this->attachmentService->upload(
+                        $file,
+                        'tickets/' . $locked->getKey() . '/messages/' . $message->getKey(),
+                        $message,
+                        'local',
+                        'private',
+                        false,
+                        'ticket_reply',
+                        true,
+                        null
+                    );
+
+                    if (! $uploaded) {
+                        throw new RuntimeException('Failed to store reply attachment.');
+                    }
+
+                    $uploadedFiles[] = [
+                        'disk' => $uploaded->disk ?? 'local',
+                        'path' => $uploaded->file_path,
+                    ];
+                }
+
+                $locked->last_customer_reply_at = $now;
+                $locked->last_public_activity_at = $now;
+                $locked->last_internal_activity_at = $now;
+                $locked->save();
+
+                $this->ticketActivityService->record(
+                    ticket: $locked,
+                    action: TicketActivity::ACTION_CUSTOMER_REPLIED,
+                    actor: $customer,
+                    description: 'Customer replied',
+                    meta: ['message_id' => $message->getKey()],
+                    isInternal: false,
+                    createdAt: $now
+                );
+
+                return [
+                    'message_id' => (int) $message->getKey(),
+                ];
+            });
+        } catch (\Throwable $exception) {
+            foreach ($uploadedFiles as $fileMeta) {
+                if (! empty($fileMeta['path'])) {
+                    Storage::disk($fileMeta['disk'])->delete($fileMeta['path']);
+                }
+            }
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * Stream an authorised ticket or public-message attachment download to the customer.
+     */
+    public function downloadCustomerAttachment(Customer $customer, int $ticketId, int $attachmentId): StreamedResponse
+    {
+        $ticket = $this->findCustomerTicketOrFail($customer, $ticketId);
+
+        $attachment = Attachment::query()
+            ->whereKey($attachmentId)
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->firstOrFail();
+
+        $isAuthorized = false;
+
+        if ($attachment->link_type === Ticket::class && (int) $attachment->link_id === (int) $ticket->getKey()) {
+            $isAuthorized = true;
+        } elseif ($attachment->link_type === TicketMessage::class) {
+            $isAuthorized = TicketMessage::query()
+                ->whereKey($attachment->link_id)
+                ->where('ticket_id', $ticket->getKey())
+                ->where('is_internal', false)
+                ->where('message_type', '!=', TicketMessage::TYPE_INTERNAL_NOTE)
+                ->whereNull('deleted_at')
+                ->exists();
+        }
+
+        abort_unless($isAuthorized, 404);
+
+        return $this->attachmentService->download($attachment);
+    }
+
+    /**
+     * Remove an eligible initial ticket attachment while the ticket remains editable.
+     *
+     * @return array{deleted: bool}
+     */
+    public function destroyInitialAttachment(Customer $customer, int $ticketId, int $attachmentId): array
+    {
+        $fileToDelete = null;
+
+        $result = DB::transaction(function () use ($customer, $ticketId, $attachmentId, &$fileToDelete): array {
             $locked = Ticket::query()
                 ->forCustomer($customer)
                 ->whereKey($ticketId)
@@ -555,121 +1131,195 @@ class TicketService
                 ->firstOrFail();
 
             if (! $this->canEditTicket($locked, $customer)) {
-                abort(403, 'This ticket can no longer be edited.');
+                abort(403, 'Attachments can no longer be removed from this ticket.');
             }
 
-            $newCategoryId = (int) $data['category_id'];
-            if ($newCategoryId !== (int) $locked->category_id) {
-                $validNewCategory = TicketCategory::query()
-                    ->active()
-                    ->whereKey($newCategoryId)
-                    ->exists();
+            $attachment = Attachment::query()
+                ->whereKey($attachmentId)
+                ->where('link_type', Ticket::class)
+                ->where('link_id', $locked->getKey())
+                ->where('is_active', true)
+                ->whereNull('deleted_at')
+                ->lockForUpdate()
+                ->firstOrFail();
 
-                if (! $validNewCategory) {
-                    throw ValidationException::withMessages([
-                        'category_id' => ['The selected ticket category is invalid or inactive.'],
-                    ]);
-                }
-            }
-
-            $newSubject = trim((string) $data['subject']);
-            $newDescription = CoreTicketService::sanitizeHtml((string) $data['description']);
-            if (CoreTicketService::extractPlainText($newDescription) === '') {
-                throw ValidationException::withMessages([
-                    'description' => ['The ticket description must contain meaningful content.'],
-                ]);
-            }
-
-            $newPriority = (string) $data['priority'];
-            if (! array_key_exists($newPriority, Ticket::priorities())) {
-                throw ValidationException::withMessages([
-                    'priority' => ['The selected ticket priority is invalid.'],
-                ]);
-            }
-
-            $categoryChanged = $newCategoryId !== (int) $locked->category_id;
-            $subjectChanged = $newSubject !== (string) $locked->subject;
-            $descriptionChanged = $newDescription !== (string) $locked->description;
-            $priorityChanged = $newPriority !== (string) $locked->priority;
-
-            if (! $categoryChanged && ! $subjectChanged && ! $descriptionChanged && ! $priorityChanged) {
-                return [
-                    'id' => (int) $locked->id,
-                    'ticket_number' => (string) $locked->ticket_number,
-                    'subject' => (string) $locked->subject,
-                    'updated' => false,
+            if ($attachment->file_path) {
+                $fileToDelete = [
+                    'disk' => $attachment->disk ?? 'local',
+                    'path' => $attachment->file_path,
                 ];
             }
 
-            $oldCategoryId = (int) $locked->category_id;
-            $oldSubject = (string) $locked->subject;
-            $oldPriority = (string) $locked->priority;
-            $now = now()->utc();
+            $attachment->delete();
 
-            $locked->category_id = $newCategoryId;
-            $locked->subject = $newSubject;
-            $locked->description = $newDescription;
-            $locked->priority = $newPriority;
+            $now = now()->utc();
             $locked->last_public_activity_at = $now;
             $locked->last_internal_activity_at = $now;
             $locked->save();
 
-            if ($categoryChanged) {
-                $this->ticketActivityService->record(
-                    ticket: $locked,
-                    action: TicketActivity::ACTION_CATEGORY_CHANGED,
-                    actor: $customer,
-                    description: 'Ticket category updated',
-                    oldValues: ['category_id' => $oldCategoryId],
-                    newValues: ['category_id' => $newCategoryId],
-                    isInternal: false,
-                    createdAt: $now
-                );
-            }
+            $this->ticketActivityService->record(
+                ticket: $locked,
+                action: TicketActivity::ACTION_UPDATED,
+                actor: $customer,
+                description: 'Ticket attachment removed',
+                newValues: ['attachments_updated' => true],
+                isInternal: false,
+                createdAt: $now
+            );
 
-            if ($priorityChanged) {
-                $this->ticketActivityService->record(
-                    ticket: $locked,
-                    action: TicketActivity::ACTION_PRIORITY_CHANGED,
-                    actor: $customer,
-                    description: 'Ticket priority updated',
-                    oldValues: ['priority' => $oldPriority],
-                    newValues: ['priority' => $newPriority],
-                    isInternal: false,
-                    createdAt: $now
-                );
-            }
-
-            if ($subjectChanged || $descriptionChanged) {
-                $oldVals = [];
-                $newVals = [];
-                if ($subjectChanged) {
-                    $oldVals['subject'] = $oldSubject;
-                    $newVals['subject'] = $newSubject;
-                }
-                if ($descriptionChanged) {
-                    $newVals['description_updated'] = true;
-                }
-
-                $this->ticketActivityService->record(
-                    ticket: $locked,
-                    action: TicketActivity::ACTION_UPDATED,
-                    actor: $customer,
-                    description: 'Ticket details updated',
-                    oldValues: ! empty($oldVals) ? $oldVals : null,
-                    newValues: $newVals,
-                    isInternal: false,
-                    createdAt: $now
-                );
-            }
-
-            return [
-                'id' => (int) $locked->id,
-                'ticket_number' => (string) $locked->ticket_number,
-                'subject' => (string) $locked->subject,
-                'updated' => true,
-            ];
+            return ['deleted' => true];
         });
+
+        if ($fileToDelete && ! empty($fileToDelete['path'])) {
+            DB::afterCommit(function () use ($fileToDelete): void {
+                Storage::disk($fileToDelete['disk'])->delete($fileToDelete['path']);
+            });
+        }
+
+        return $result;
+    }
+
+    /**
+     * Idempotently acknowledge displayed unread customer-facing ticket communication
+     * without mutating activity timestamps or updated_at.
+     *
+     * @param  array<int, int|string>  $messageIds
+     * @return array{unread_count: int, ticket_has_unread: bool}
+     */
+    public function markAsRead(Customer $customer, int $ticketId, array $messageIds = [], bool $acknowledgeInitial = true): array
+    {
+        DB::transaction(function () use ($customer, $ticketId, $messageIds, $acknowledgeInitial): void {
+            $locked = Ticket::query()
+                ->forCustomer($customer)
+                ->whereKey($ticketId)
+                ->whereHas('project', function (Builder $projectQuery) {
+                    $projectQuery->withTrashed()->where('projects.is_system', false);
+                })
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $now = now()->utc();
+
+            if ($acknowledgeInitial && ! $locked->is_read && $locked->created_by_type === User::class) {
+                DB::table('tickets')
+                    ->where('id', $locked->getKey())
+                    ->where('customer_id', $customer->getKey())
+                    ->where('created_by_type', User::class)
+                    ->where('is_read', false)
+                    ->update([
+                        'is_read' => true,
+                        'read_at' => $now,
+                    ]);
+            }
+
+            $validIds = collect($messageIds)
+                ->filter(fn ($id) => is_numeric($id) && (int) $id > 0)
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
+
+            if (! empty($validIds)) {
+                DB::table('ticket_messages')
+                    ->where('ticket_id', $locked->getKey())
+                    ->whereIn('id', $validIds)
+                    ->where('message_type', TicketMessage::TYPE_STAFF_REPLY)
+                    ->where('is_internal', false)
+                    ->where('is_read', false)
+                    ->whereNull('deleted_at')
+                    ->update([
+                        'is_read' => true,
+                        'read_at' => $now,
+                    ]);
+            }
+        });
+
+        $ticketStillUnread = $this->baseCustomerQuery($customer)
+            ->whereKey($ticketId)
+            ->where(function (Builder $q) {
+                $q->where(function (Builder $initial) {
+                    $initial->where('tickets.is_read', false)
+                        ->where('tickets.created_by_type', User::class);
+                })->orWhereHas('messages', function (Builder $m) {
+                    $m->where('ticket_messages.message_type', TicketMessage::TYPE_STAFF_REPLY)
+                        ->where('ticket_messages.is_internal', false)
+                        ->where('ticket_messages.is_read', false);
+                });
+            })
+            ->exists();
+
+        return [
+            'unread_count' => $this->getUnreadTicketCount($customer),
+            'ticket_has_unread' => $ticketStillUnread,
+        ];
+    }
+
+    /**
+     * Map Attachment models to a customer-safe array without exposing raw storage paths or disks.
+     *
+     * @param  Collection<int, Attachment>  $attachments
+     * @return array<int, array<string, mixed>>
+     */
+    protected function transformAttachments(Collection $attachments, int $ticketId): array
+    {
+        return $attachments->map(fn (Attachment $attachment): array => [
+            'id' => (int) $attachment->id,
+            'name' => (string) ($attachment->original_name ?: $attachment->file_name),
+            'size_formatted' => $this->formatFileSize((int) $attachment->file_size),
+            'file_type' => (string) ($attachment->file_type ?? ''),
+            'download_url' => route('customer.tickets.attachments.download', [
+                'ticket' => $ticketId,
+                'attachment' => $attachment->id,
+            ]),
+            'delete_url' => route('customer.tickets.attachments.destroy', [
+                'ticket' => $ticketId,
+                'attachment' => $attachment->id,
+            ]),
+        ])->values()->all();
+    }
+
+    /**
+     * Map a public TicketActivity to a customer-safe timeline entry without raw JSON or staff IDs.
+     *
+     * @return array<string, mixed>
+     */
+    protected function transformPublicActivity(TicketActivity $activity, Customer $customer): array
+    {
+        $actorLabel = $activity->actor_type === Customer::class
+            ? ($customer->name ?: 'You')
+            : ($activity->actor_type === User::class ? 'Support Team' : 'System');
+
+        $label = match ($activity->action) {
+            TicketActivity::ACTION_CREATED => 'Ticket created',
+            TicketActivity::ACTION_UPDATED => 'Ticket details updated',
+            TicketActivity::ACTION_CATEGORY_CHANGED => 'Category updated',
+            TicketActivity::ACTION_PRIORITY_CHANGED => 'Priority updated',
+            TicketActivity::ACTION_CUSTOMER_REPLIED => 'Customer replied',
+            TicketActivity::ACTION_STAFF_REPLIED => 'Support Team replied',
+            TicketActivity::ACTION_STATUS_CHANGED => 'Status updated',
+            TicketActivity::ACTION_RESOLVED => 'Ticket resolved',
+            TicketActivity::ACTION_REOPENED => 'Ticket reopened',
+            TicketActivity::ACTION_CLOSED => 'Ticket closed',
+            TicketActivity::ACTION_CANCELLED => 'Ticket cancelled',
+            default => 'Ticket updated',
+        };
+
+        return [
+            'id' => (int) $activity->id,
+            'action' => (string) $activity->action,
+            'label' => $label,
+            'actor_label' => $actorLabel,
+            'created_at' => AppServiceProvider::formatAppDateTime($activity->created_at, '—'),
+        ];
+    }
+
+    protected function formatFileSize(int $bytes): string
+    {
+        if ($bytes >= 1048576) {
+            return number_format($bytes / 1048576, 1) . ' MB';
+        }
+
+        return number_format(max(1, $bytes) / 1024, 1) . ' KB';
     }
 
     /**

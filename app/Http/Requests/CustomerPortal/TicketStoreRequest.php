@@ -108,6 +108,16 @@ class TicketStoreRequest extends FormRequest
                 'string',
                 Rule::in(array_keys(Ticket::priorities())),
             ],
+            'attachments' => [
+                'nullable',
+                'array',
+                'max:5',
+            ],
+            'attachments.*' => [
+                'file',
+                'mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,txt',
+                'max:10240',
+            ],
         ];
     }
 

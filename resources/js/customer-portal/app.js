@@ -3,15 +3,18 @@ import 'tom-select/dist/css/tom-select.css';
 import Quill from 'quill';
 import 'quill/dist/quill.core.css';
 import 'quill/dist/quill.snow.css';
+import Alert from '../alert';
 import { initTomSelect } from '../components/tom-select';
 import { initDatepicker } from '../components/datepicker';
 import { initTimepicker } from '../components/timepicker';
 import './projects/detail';
 import { initCustomerTicketModal } from './tickets/form';
 import { initCustomerTicketsListing } from './tickets/index';
+import { initCustomerTicketDetail } from './tickets/detail';
 
 window.TomSelect = TomSelect;
 window.Quill = Quill;
+window.Alert = Alert;
 
 initTheme();
 
@@ -25,6 +28,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initTimepicker();
     initCustomerTicketModal();
     initCustomerTicketsListing();
+    initCustomerTicketDetail();
 });
 
 function initTheme() {

@@ -15,8 +15,10 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 class TicketService
 {
@@ -58,7 +60,8 @@ class TicketService
     ];
 
     public function __construct(
-        protected TicketActivityService $ticketActivityService
+        protected TicketActivityService $ticketActivityService,
+        protected AttachmentService $attachmentService
     ) {}
 
     /**
@@ -142,7 +145,7 @@ class TicketService
      * @throws ValidationException
      * @throws AuthorizationException
      */
-    public function create(Model $creator, array $data): Ticket
+    public function create(Model $creator, array $data, array $attachments = []): Ticket
     {
         $project = $this->resolveEligibleProject($creator, (int) ($data['project_id'] ?? 0));
         $customer = $this->resolveEligibleCustomer($project);
@@ -166,83 +169,120 @@ class TicketService
 
         $assignee = $this->resolveInitialAssignee($project);
         $now = now()->utc();
+        $uploadedFiles = [];
 
-        return DB::transaction(function () use (
-            $creator,
-            $project,
-            $customer,
-            $category,
-            $status,
-            $priority,
-            $subject,
-            $sanitizedDescription,
-            $assignee,
-            $now
-        ): Ticket {
-            $ticket = new Ticket();
-            $ticket->ticket_number = $this->generateTemporaryReference();
-            $ticket->customer_id = $customer->getKey();
-            $ticket->project_id = $project->getKey();
-            $ticket->category_id = $category->getKey();
-            $ticket->status_id = $status->getKey();
-            $ticket->subject = $subject;
-            $ticket->description = $sanitizedDescription;
-            $ticket->priority = $priority;
-            $ticket->assigned_to = $assignee?->getKey();
-            $ticket->created_by_type = get_class($creator);
-            $ticket->created_by_id = $creator->getKey();
-            $ticket->is_read = false;
-            $ticket->read_at = null;
-            $ticket->first_staff_response_at = null;
-            $ticket->last_customer_reply_at = null;
-            $ticket->last_staff_reply_at = null;
-            $ticket->last_public_activity_at = $now;
-            $ticket->last_internal_activity_at = $now;
-            $ticket->resolved_at = null;
-            $ticket->closed_at = null;
-            $ticket->cancelled_at = null;
-            $ticket->save();
+        try {
+            return DB::transaction(function () use (
+                $creator,
+                $project,
+                $customer,
+                $category,
+                $status,
+                $priority,
+                $subject,
+                $sanitizedDescription,
+                $assignee,
+                $now,
+                $attachments,
+                &$uploadedFiles
+            ): Ticket {
+                $ticket = new Ticket();
+                $ticket->ticket_number = $this->generateTemporaryReference();
+                $ticket->customer_id = $customer->getKey();
+                $ticket->project_id = $project->getKey();
+                $ticket->category_id = $category->getKey();
+                $ticket->status_id = $status->getKey();
+                $ticket->subject = $subject;
+                $ticket->description = $sanitizedDescription;
+                $ticket->priority = $priority;
+                $ticket->assigned_to = $assignee?->getKey();
+                $ticket->created_by_type = get_class($creator);
+                $ticket->created_by_id = $creator->getKey();
+                $ticket->is_read = false;
+                $ticket->read_at = null;
+                $ticket->first_staff_response_at = null;
+                $ticket->last_customer_reply_at = null;
+                $ticket->last_staff_reply_at = null;
+                $ticket->last_public_activity_at = $now;
+                $ticket->last_internal_activity_at = $now;
+                $ticket->resolved_at = null;
+                $ticket->closed_at = null;
+                $ticket->cancelled_at = null;
+                $ticket->save();
 
-            $ticket->ticket_number = $this->formatTicketNumber((int) $ticket->getKey());
-            $ticket->save();
+                $ticket->ticket_number = $this->formatTicketNumber((int) $ticket->getKey());
+                $ticket->save();
 
-            $this->ticketActivityService->record(
-                ticket: $ticket,
-                action: TicketActivity::ACTION_CREATED,
-                actor: $creator,
-                description: 'Ticket created',
-                newValues: [
-                    'ticket_number' => $ticket->ticket_number,
-                    'category_id' => $category->getKey(),
-                    'status_id' => $status->getKey(),
-                    'priority' => $priority,
-                ],
-                isInternal: false,
-                createdAt: $now
-            );
+                $addedBy = $creator instanceof User ? (int) $creator->getKey() : null;
+                foreach ($attachments as $file) {
+                    $uploaded = $this->attachmentService->upload(
+                        $file,
+                        'tickets/' . $ticket->getKey(),
+                        $ticket,
+                        'local',
+                        'private',
+                        false,
+                        'ticket_initial',
+                        true,
+                        $addedBy
+                    );
 
-            if ($assignee !== null) {
+                    if (! $uploaded) {
+                        throw new RuntimeException('Failed to store ticket attachment.');
+                    }
+
+                    $uploadedFiles[] = [
+                        'disk' => $uploaded->disk ?? 'local',
+                        'path' => $uploaded->file_path,
+                    ];
+                }
+
                 $this->ticketActivityService->record(
                     ticket: $ticket,
-                    action: TicketActivity::ACTION_ASSIGNED,
+                    action: TicketActivity::ACTION_CREATED,
                     actor: $creator,
-                    description: 'Ticket assigned',
+                    description: 'Ticket created',
                     newValues: [
-                        'assigned_to' => $assignee->getKey(),
+                        'ticket_number' => $ticket->ticket_number,
+                        'category_id' => $category->getKey(),
+                        'status_id' => $status->getKey(),
+                        'priority' => $priority,
                     ],
-                    isInternal: true,
+                    isInternal: false,
                     createdAt: $now
                 );
+
+                if ($assignee !== null) {
+                    $this->ticketActivityService->record(
+                        ticket: $ticket,
+                        action: TicketActivity::ACTION_ASSIGNED,
+                        actor: $creator,
+                        description: 'Ticket assigned',
+                        newValues: [
+                            'assigned_to' => $assignee->getKey(),
+                        ],
+                        isInternal: true,
+                        createdAt: $now
+                    );
+                }
+
+                return $ticket->fresh([
+                    'customer:id,name,customer_code',
+                    'project:id,name,project_code,status_id',
+                    'category:id,name,color',
+                    'status:id,name,color,type',
+                    'assignee:id,name',
+                ]);
+            });
+        } catch (\Throwable $exception) {
+            foreach ($uploadedFiles as $fileMeta) {
+                if (! empty($fileMeta['path'])) {
+                    Storage::disk($fileMeta['disk'])->delete($fileMeta['path']);
+                }
             }
 
-            return $ticket->fresh([
-                'customer:id,name,customer_code',
-                'project:id,name,project_code,status_id',
-                'category:id,name,color',
-                'status:id,name,color,type',
-                'assignee:id,name',
-            ]);
-        });
+            throw $exception;
+        }
     }
 
     /**
