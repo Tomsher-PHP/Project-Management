@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Ticket;
 use App\Models\TicketCategory;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -200,6 +201,12 @@ class TicketCategoryService
             if ($locked->is_default) {
                 throw ValidationException::withMessages([
                     'record' => ['The current default ticket category cannot be deleted.'],
+                ]);
+            }
+
+            if (Ticket::withTrashed()->where('category_id', $locked->id)->exists()) {
+                throw ValidationException::withMessages([
+                    'record' => ['This ticket category cannot be deleted because it is associated with existing tickets.'],
                 ]);
             }
 

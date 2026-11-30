@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Ticket;
 use App\Models\TicketStatus;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -136,6 +137,10 @@ class TicketStatusService
                         'type' => ['The type of a system ticket status cannot be modified.'],
                     ]);
                 }
+            } elseif ($targetType !== $locked->type && Ticket::withTrashed()->where('status_id', $locked->id)->exists()) {
+                throw ValidationException::withMessages([
+                    'type' => ['The type of a ticket status associated with existing tickets cannot be modified.'],
+                ]);
             }
 
             if ($locked->is_default && ! $isDefault) {
@@ -230,6 +235,12 @@ class TicketStatusService
             if ($locked->is_default) {
                 throw ValidationException::withMessages([
                     'record' => ['The current default ticket status cannot be deleted.'],
+                ]);
+            }
+
+            if (Ticket::withTrashed()->where('status_id', $locked->id)->exists()) {
+                throw ValidationException::withMessages([
+                    'record' => ['This ticket status cannot be deleted because it is associated with existing tickets.'],
                 ]);
             }
 

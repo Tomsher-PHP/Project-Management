@@ -115,6 +115,14 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
+        \Illuminate\Support\Facades\RateLimiter::for('customer-portal-ticket-create', function (\Illuminate\Http\Request $request) {
+            $guard = (string) config('customer_portal.authentication.guard', 'customer');
+            $customerId = \Illuminate\Support\Facades\Auth::guard($guard)->id();
+
+            return \Illuminate\Cache\RateLimiting\Limit::perMinute(10)
+                ->by('customer-portal-ticket-create:' . ($customerId ?: $request->ip()));
+        });
+
         $dateFormat = config('constants.date_format');
         $timeFormat = config('constants.time_format');
         $timezone = config('constants.timezone');

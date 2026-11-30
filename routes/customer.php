@@ -6,6 +6,7 @@ use App\Http\Controllers\CustomerPortal\Auth\OtpVerificationController;
 use App\Http\Controllers\CustomerPortal\Auth\ResetPasswordController;
 use App\Http\Controllers\CustomerPortal\DashboardController;
 use App\Http\Controllers\CustomerPortal\ProjectController;
+use App\Http\Controllers\CustomerPortal\TicketController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -43,6 +44,10 @@ Route::middleware(['customer.auth', 'customer.access'])->group(function () {
     Route::get('/projects', [ProjectController::class, 'index'])->name('projects.index');
     Route::get('/projects/{project}', [ProjectController::class, 'show'])->whereNumber('project')->name('projects.show');
     Route::get('/projects/{project}/tabs/{tab}', [ProjectController::class, 'tab'])->whereNumber('project')->name('projects.tabs.show');
+
+    Route::get('/tickets', [TicketController::class, 'index'])->name('tickets.index');
+    Route::get('/tickets/create', [TicketController::class, 'create'])->name('tickets.create');
+    Route::post('/tickets', [TicketController::class, 'store'])->middleware('throttle:customer-portal-ticket-create')->name('tickets.store');
 });
 
 Route::post('/logout', [LoginController::class, 'destroy'])->middleware('customer.auth')->name('logout');

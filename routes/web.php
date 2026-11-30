@@ -79,6 +79,7 @@ use App\Http\Controllers\TaskTimeLogChangeRequestController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\TechnologyController;
 use App\Http\Controllers\TicketCategoryController;
+use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TicketStatusController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserHierarchyController;
@@ -1002,6 +1003,11 @@ Route::middleware([
     Route::resource('reimbursements', ReimbursementController::class)->middleware('permission.type:reimbursement.create')->only(['store']);
     Route::resource('reimbursements', ReimbursementController::class)->middleware('permission.type:reimbursement.edit')->only(['edit', 'update']);
     Route::resource('reimbursements', ReimbursementController::class)->middleware('permission.type:reimbursement.delete')->only(['destroy']);
+
+    // Ticket Management Routes
+    Route::get('tickets', [TicketController::class, 'index'])->middleware('permission.type:ticket.view')->name('tickets.index');
+    Route::post('tickets', [TicketController::class, 'store'])->middleware('permission.type:ticket.create')->name('tickets.store');
+    Route::match(['put', 'patch'], 'tickets/{ticket}', [TicketController::class, 'update'])->whereNumber('ticket')->middleware('permission.type:ticket.edit')->name('tickets.update');
 
     /*
     |--------------------------------------------------------------------------

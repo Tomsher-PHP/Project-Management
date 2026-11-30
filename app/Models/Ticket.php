@@ -235,6 +235,43 @@ class Ticket extends Model
         return $query->where('tickets.customer_id', $customerId);
     }
 
+    public function scopeAccessibleBy(Builder $query, User $user): Builder
+    {
+        if (! $user->is_active || $user->delete_status || $user->trashed()) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        // Exclude system project tickets and soft-deleted projects from standard internal access.
+        $query->whereHas('project', function (Builder $projectQuery) {
+            $projectQuery->where('projects.is_system', false);
+        });
+
+        if ($user->is_super_admin) {
+            return $query;
+        }
+
+        if (! $user->can('ticket.view')) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        if ($user->can('project.view_all_projects')) {
+            return $query;
+        }
+
+        return $query->where(function (Builder $accessQuery) use ($user) {
+            $accessQuery
+                ->whereHas('project.activeMembers', function (Builder $memberQuery) use ($user) {
+                    $memberQuery->where('users.id', $user->id);
+                })
+                ->orWhere(function (Builder $assignedQuery) use ($user) {
+                    $assignedQuery->where('tickets.assigned_to', $user->id)
+                        ->whereHas('project.activeMembers', function (Builder $memberQuery) use ($user) {
+                            $memberQuery->where('users.id', $user->id);
+                        });
+                });
+        });
+    }
+
     public function scopeForProject(Builder $query, Project|int $project): Builder
     {
         $projectId = $project instanceof Project ? $project->getKey() : $project;
