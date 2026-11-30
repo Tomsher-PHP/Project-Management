@@ -1,5 +1,7 @@
 @import 'tailwindcss';
 @import '../components/tom-select.css';
+@import '../components/datepicker.css';
+@import '../components/alert.css';
 
 @source '../../views/customer-portal/**/*.blade.php';
 @source '../../js/customer-portal/**/*.js';
@@ -25,4 +27,16 @@
 .ts-wrapper.single.plugin-dropdown_input.dropdown-active .ts-control .items-placeholder {
     display: inline-block !important;
     opacity: 0.65;
+}
+
+/* Quill placeholder - Light theme */
+.ql-editor.ql-blank::before {
+    color: #9ca3af !important;
+    opacity: 1;
+}
+
+/* Quill placeholder - Dark theme */
+.dark .ql-editor.ql-blank::before {
+    color: #9ca3af !important;
+    opacity: 1;
 }

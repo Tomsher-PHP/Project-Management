@@ -3,12 +3,7 @@
         <h3 class="text-base font-semibold text-bgray-900 dark:text-white">Project Tickets</h3>
 
         @if ($canCreateTicket)
-            <button type="button" data-cp-ticket-create-trigger data-project-id="{{ $project['id'] }}" class="inline-flex items-center justify-center gap-2 rounded-lg bg-success-300 px-4 py-2 text-sm font-semibold text-white transition hover:bg-success-400 focus:outline-none focus:ring-2 focus:ring-success-300">
-                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-                </svg>
-                <span>Create Ticket</span>
-            </button>
+            <x-button.create-button type="button" data-cp-ticket-create-trigger data-project-id="{{ $project['id'] }}" label="Create Ticket" />
         @endif
     </div>
 

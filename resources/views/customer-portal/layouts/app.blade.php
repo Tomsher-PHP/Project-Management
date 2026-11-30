@@ -35,10 +35,20 @@
                 @include('customer-portal.partials.header-mobile')
 
                 <main class="w-full flex-1 px-6 pb-6 pt-[96px] sm:pt-[88px] xl:px-[48px] xl:pb-[48px]">
-                    @hasSection('breadcrumbs')
-                        <nav class="mb-4 text-xs text-bgray-600 dark:text-bgray-300" aria-label="Breadcrumb">
-                            @yield('breadcrumbs')
-                        </nav>
+                    @if (View::hasSection('breadcrumbs') || View::hasSection('breadcrumb-actions'))
+                        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+                            @hasSection('breadcrumbs')
+                                <nav class="text-xs text-bgray-600 dark:text-bgray-300" aria-label="Breadcrumb">
+                                    @yield('breadcrumbs')
+                                </nav>
+                            @endif
+
+                            @hasSection('breadcrumb-actions')
+                                <div class="ml-auto flex items-center gap-2">
+                                    @yield('breadcrumb-actions')
+                                </div>
+                            @endif
+                        </div>
                     @endif
 
                     @include('customer-portal.partials.alerts')

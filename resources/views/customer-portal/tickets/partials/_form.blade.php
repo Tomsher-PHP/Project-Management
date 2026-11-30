@@ -9,7 +9,7 @@
         <button type="button" data-cp-ticket-modal-close class="rounded-md p-2 text-bgray-800 hover:bg-bgray-100 dark:text-bgray-300 dark:hover:bg-darkblack-400" aria-label="Close modal">✕</button>
     </div>
 
-    <div class="max-h-[72vh] space-y-6 overflow-y-auto px-6 py-5">
+    <div class="max-h-[72vh] space-y-2 overflow-y-auto px-6 py-2">
         <div class="hidden rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/40 dark:bg-red-900/20 dark:text-red-300" data-cp-ticket-form-alert></div>
 
         <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
