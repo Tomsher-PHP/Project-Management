@@ -13,6 +13,7 @@
             <x-filters.list-search />
         </div>
     </div>
+
     @php
         // Employee filter
         $employeeFilterOptions = collect($employees ?? [])->map(function ($employee) {
@@ -91,13 +92,22 @@
     <!-- Success message -->
     @if (session('success'))
         <div class="mb-5 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
-            {{ session('success') }} </div>
+            {{ session('success') }}
+        </div>
+    @endif
+
+    <!-- Info message -->
+    @if (session('info'))
+        <div class="mb-5 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-700 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-400">
+            {{ session('info') }}
+        </div>
     @endif
 
     <!-- Warning message -->
     @if (session('warning'))
         <div class="mb-5 rounded-lg border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-800 dark:border-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-400">
-            {{ session('warning') }} </div>
+            {{ session('warning') }}
+        </div>
     @endif
 
     <!-- Leave Requests -->
@@ -202,6 +212,7 @@
                                     </th>
                                 </tr>
                             </thead>
+
                             <tbody>
                                 @php
                                     $startNumber = ($leaveRequests->currentPage() - 1) * $leaveRequests->perPage();
@@ -276,8 +287,37 @@
 
                                         $canApproveReject = $isSuperAdmin || ($isAssignedToMe && !$isOwnRequest);
 
-                                        //STATUS
+                                        // STATUS
                                         $status = strtolower($leaveRequest->status ?? '');
+
+                                        // Users who have already acknowledged the decision.
+                                        $notifiedBy = $leaveRequest->notified_by ?? [];
+
+                                        if (is_string($notifiedBy)) {
+                                            $notifiedBy = json_decode($notifiedBy, true) ?? [];
+                                        }
+
+                                        if (!is_array($notifiedBy)) {
+                                            $notifiedBy = [];
+                                        }
+
+                                        $notifiedBy = array_map('intval', $notifiedBy);
+
+                                        // Show acknowledgement only on Pending Requests to assigned users
+                                        // who have not acknowledged the final decision.
+                                        // $canNotify =
+                                        //     $isPendingPage
+                                        //     && in_array($status, ['approved', 'rejected'], true)
+                                        //     && $isAssignedToMe
+                                        //     && !in_array($authUserId, $notifiedBy, true);
+
+                                            $assignedTo = array_map('intval', $leaveRequest->assigned_to ?? []);
+                                            $notifiedBy = array_map('intval', $leaveRequest->notified_by ?? []);
+
+                                            $canNotify =
+                                                in_array((int) auth()->id(), $assignedTo, true)
+                                                && !in_array((int) auth()->id(), $notifiedBy, true)
+                                                && in_array($leaveRequest->status, ['approved', 'rejected'], true);
 
                                         $statusClasses = match ($status) {
                                             'approved' => 'text-green-700',
@@ -290,13 +330,22 @@
                                         $dayType = $leaveRequest->type === 'half_day' ? 'Half Day' : 'Full Day';
 
                                         // HALF DAY TYPE
-                                        $halfDayType = $leaveRequest->type === 'half_day' ? ($leaveRequest->half_day_type ? ucfirst(str_replace('_', ' ', $leaveRequest->half_day_type)) : '-') : '-';
+                                        $halfDayType = $leaveRequest->type === 'half_day'
+                                            ? ($leaveRequest->half_day_type ? ucfirst(str_replace('_', ' ', $leaveRequest->half_day_type)) : '-')
+                                            : '-';
 
                                         // DATES
-                                        $fromDate = $leaveRequest->requested_from_date ? \Carbon\Carbon::parse($leaveRequest->requested_from_date)->format('d M Y') : '-';
+                                        $fromDate = $leaveRequest->requested_from_date
+                                            ? \Carbon\Carbon::parse($leaveRequest->requested_from_date)->format('d M Y')
+                                            : '-';
 
-                                        $toDate = $leaveRequest->requested_to_date ? \Carbon\Carbon::parse($leaveRequest->requested_to_date)->format('d M Y') : '-';
-                                        $returnToWorkDate = $leaveRequest->return_to_work_date ? \Carbon\Carbon::parse($leaveRequest->return_to_work_date)->format('d M Y') : '-';
+                                        $toDate = $leaveRequest->requested_to_date
+                                            ? \Carbon\Carbon::parse($leaveRequest->requested_to_date)->format('d M Y')
+                                            : '-';
+
+                                        $returnToWorkDate = $leaveRequest->return_to_work_date
+                                            ? \Carbon\Carbon::parse($leaveRequest->return_to_work_date)->format('d M Y')
+                                            : '-';
 
                                         // DURATION
                                         $duration = $leaveRequest->duration !== null
@@ -408,28 +457,11 @@
                                         <!-- Actions -->
                                         <td class="px-4 py-3">
                                             <div class="flex flex-wrap items-center gap-2">
-                                                {{-- PENDING LEAVE REQUEST --}}
-                                                @if ($status === 'pending')
-                                                    {{-- View --}}
-                                                    @if ($canManageLeave)
-                                                        @can('leave_request.view')
-                                                            <a href="{{ route('leave-requests.show', $leaveRequest) }}" class="rounded-lg  px-3 py-2 text-xs font-semibold transition 0 border border-bgray-400 bg-white text-bgray-700 shadow-sm">
-                                                                View
-                                                            </a>
-                                                        @endcan
-                                                    @endif
 
-                                                    {{-- Edit Both employee and assigned person can edit while the leave is pending. --}}
-                                                    @if ($isOwnRequest || $isAssignedToMe)
-                                                        @can('leave_request.edit')
-                                                            <a href="{{ route('leave-requests.edit', $leaveRequest) }}" class="rounded-lg  px-3 py-2 text-xs font-semibold transition 0 border border-bgray-400 bg-white text-bgray-700 shadow-sm">
-                                                                Edit
-                                                            </a>
-                                                        @endcan
-                                                    @endif
+                                                @if ($isPendingPage)
 
-                                                    {{-- Approve / Reject: Only on the Pending Leave Requests page and visible only for reporting to/manager/superadmin --}}
-                                                    @if ($isPendingPage && $canApproveReject)
+                                                    {{-- Pending Requests page: show approval actions only while pending. --}}
+                                                    @if ($status === 'pending' && $canApproveReject)
                                                         @can('leave_request.edit')
                                                             <a
                                                                 href="{{ route('leave-requests.edit', [
@@ -453,53 +485,97 @@
                                                                 Reject
                                                             </a>
                                                         @endcan
+
+                                                    {{-- Another assigned approver has already made the decision. --}}
+                                                    @elseif (in_array($status, ['approved', 'rejected'], true) && $canNotify)
+                                                        <form method="POST" action="{{ route('leave-requests.notify', $leaveRequest) }}" class="inline">
+                                                            @csrf
+                                                            <button
+                                                                type="submit"
+                                                                class="rounded-lg border border-bgray-400 bg-white px-3 py-2 text-xs font-semibold text-bgray-700 shadow-sm"
+                                                            >
+                                                                Acknowledge Decision
+                                                            </button>
+                                                        </form>
                                                     @endif
 
-                                                    {{-- Cancel Both employee and assigned person can cancel while the leave is pending. --}}
-                                                    @if ($isOwnRequest || $isAssignedToMe)
-                                                        @can('leave_request.cancel')
-                                                            <x-cancel-button type="button" onclick="openCancelModalFromButton(this)" data-cancel-id="{{ $leaveRequest->id }}" data-cancel-employee="{{ $leaveRequest->user?->name ?? 'Employee' }}" data-cancel-leave-type="{{ $leaveRequest->leaveType?->name ?? 'Leave' }}" data-cancel-day-type="{{ $dayType }}" data-cancel-from-date="{{ $leaveRequest->requested_from_date }}" data-cancel-to-date="{{ $leaveRequest->requested_to_date }}" data-cancel-duration="{{ $leaveRequest->duration ?? '-' }}" data-cancel-status="{{ $leaveRequest->status ?? '-' }}"  />
-                                                        @endcan
-                                                    @endif
+                                                @else
 
-
-                                                    {{-- APPROVED LEAVE REQUEST --}}
-                                                @elseif ($status === 'approved')
-                                                    {{-- View Employee and assigned person can view. --}}
+                                                    {{-- All Leaves page: normal record-management actions only. --}}
                                                     @if ($canManageLeave)
                                                         @can('leave_request.view')
-                                                            <a href="{{ route('leave-requests.show', $leaveRequest) }}" class="rounded-lg  px-3 py-2 text-xs font-semibold transition 0 border border-bgray-400 bg-white text-bgray-700 shadow-sm">
+                                                            <a href="{{ route('leave-requests.show', $leaveRequest) }}" class="rounded-lg border border-bgray-400 bg-white px-3 py-2 text-xs font-semibold text-bgray-700 shadow-sm">
                                                                 View
                                                             </a>
                                                         @endcan
                                                     @endif
 
-                                                    {{-- Request Leave Change
-                                                        Only the original employee can request a change.
-                                                        Hide the button if a pending change request already exists. --}}
-                                                    @if ($isOwnRequest)
+                                                    {{-- Edit is available for pending requests. --}}
+                                                    @if ($status === 'pending' && ($isOwnRequest || $isAssignedToMe))
+                                                        @can('leave_request.edit')
+                                                            <a href="{{ route('leave-requests.edit', $leaveRequest) }}" class="rounded-lg border border-bgray-400 bg-white px-3 py-2 text-xs font-semibold text-bgray-700 shadow-sm">
+                                                                Edit
+                                                            </a>
+                                                        @endcan
+                                                    @endif
+
+                                                    {{-- Cancel pending leave. --}}
+                                                    @if ($status === 'pending' && ($isOwnRequest || $isAssignedToMe))
+                                                        @can('leave_request.cancel')
+                                                            <x-cancel-button
+                                                                type="button"
+                                                                onclick="openCancelModalFromButton(this)"
+                                                                data-cancel-id="{{ $leaveRequest->id }}"
+                                                                data-cancel-employee="{{ $leaveRequest->user?->name ?? 'Employee' }}"
+                                                                data-cancel-leave-type="{{ $leaveRequest->leaveType?->name ?? 'Leave' }}"
+                                                                data-cancel-day-type="{{ $dayType }}"
+                                                                data-cancel-from-date="{{ $leaveRequest->requested_from_date }}"
+                                                                data-cancel-to-date="{{ $leaveRequest->requested_to_date }}"
+                                                                data-cancel-duration="{{ $leaveRequest->duration ?? '-' }}"
+                                                                data-cancel-status="{{ $leaveRequest->status ?? '-' }}"
+                                                            />
+                                                        @endcan
+                                                    @endif
+
+                                                    {{-- Request Leave Change. --}}
+                                                    @if ($status === 'approved' && $isOwnRequest)
                                                         @can('leave_change_request.create')
                                                             @php
-                                                                $hasPendingLeaveChange = $leaveRequest->changeRequests()->where('status', 'pending')->exists();
+                                                                $hasPendingLeaveChange = $leaveRequest->changeRequests()
+                                                                    ->where('status', 'pending')
+                                                                    ->exists();
                                                             @endphp
 
                                                             @unless ($hasPendingLeaveChange)
-                                                                <a href="{{ route('leave-change-requests.create', $leaveRequest) }}" class="rounded-lg  px-3 py-2 text-xs font-semibold transition 0 rounded-lg border border-bgray-400 bg-white text-bgray-700 shadow-sm">
+                                                                <a href="{{ route('leave-change-requests.create', $leaveRequest) }}" class="rounded-lg border border-bgray-400 bg-white px-3 py-2 text-xs font-semibold text-bgray-700 shadow-sm">
                                                                     Request Leave Change
                                                                 </a>
                                                             @endunless
                                                         @endcan
                                                     @endif
 
-                                                    {{-- APPROVED LEAVE: Request cancellation --}}
-                                                    @if ($isOwnRequest)
+                                                    {{-- Request Leave Cancellation. --}}
+                                                    @if ($status === 'approved' && $isOwnRequest)
                                                         @can('leave_cancellation_request.create')
                                                             @php
-                                                                $hasPendingCancellation = $leaveRequest->cancellationRequests()->where('status', 'pending')->exists();
+                                                                $hasPendingCancellation = $leaveRequest->cancellationRequests()
+                                                                    ->where('status', 'pending')
+                                                                    ->exists();
                                                             @endphp
 
                                                             @unless ($hasPendingCancellation)
-                                                                <button type="button" onclick="openLeaveCancellationRequestModal(this)" data-cancel-id="{{ $leaveRequest->id }}" data-cancel-employee="{{ $leaveRequest->user?->name ?? 'Employee' }}" data-cancel-leave-type="{{ $leaveRequest->leaveType?->name ?? 'Leave' }}" data-cancel-from-date="{{ $leaveRequest->approved_from_date ?? $leaveRequest->requested_from_date }}" data-cancel-to-date="{{ $leaveRequest->approved_to_date ?? $leaveRequest->requested_to_date }}" data-cancel-duration="{{ $leaveRequest->duration ?? '-' }}" data-cancel-status="{{ $leaveRequest->status ?? '-' }}" class="rounded-lg  px-3 py-2 text-xs font-semibold transition 0 border border-bgray-400 bg-white text-bgray-700 shadow-sm">
+                                                                <button
+                                                                    type="button"
+                                                                    onclick="openLeaveCancellationRequestModal(this)"
+                                                                    data-cancel-id="{{ $leaveRequest->id }}"
+                                                                    data-cancel-employee="{{ $leaveRequest->user?->name ?? 'Employee' }}"
+                                                                    data-cancel-leave-type="{{ $leaveRequest->leaveType?->name ?? 'Leave' }}"
+                                                                    data-cancel-from-date="{{ $leaveRequest->approved_from_date ?? $leaveRequest->requested_from_date }}"
+                                                                    data-cancel-to-date="{{ $leaveRequest->approved_to_date ?? $leaveRequest->requested_to_date }}"
+                                                                    data-cancel-duration="{{ $leaveRequest->duration ?? '-' }}"
+                                                                    data-cancel-status="{{ $leaveRequest->status ?? '-' }}"
+                                                                    class="rounded-lg border border-bgray-400 bg-white px-3 py-2 text-xs font-semibold text-bgray-700 shadow-sm"
+                                                                >
                                                                     <i class="fas fa-calendar-times"></i>
                                                                     Request Leave Cancellation
                                                                 </button>
@@ -507,44 +583,21 @@
                                                         @endcan
                                                     @endif
 
-
-
-                                                    {{-- REJECTED / CANCELLED --}}
-                                                @else
-                                                    {{-- View only --}}
-                                                    @if ($canManageLeave)
-                                                        @can('leave_request.view')
-                                                            <a href="{{ route('leave-requests.show', $leaveRequest) }}" class="rounded-lg  px-3 py-2 text-xs font-semibold transition 0 border border-bgray-400 bg-white text-bgray-700 shadow-sm">
-                                                                View
-                                                            </a>
-                                                        @endcan
-                                                    @endif
                                                 @endif
-
                                             </div>
                                         </td>
                                     </tr>
                                 @empty
-
-                                    <x-table-no-data col-span="11" message="No leave requests found." />
+                                    <x-table-no-data col-span="12" message="No leave requests found." />
                                 @endforelse
-
                             </tbody>
-
                         </table>
-
                     </div>
 
-
                     <x-pagination :paginator="$leaveRequests" :per-page="$perPage" />
-
                 </div>
-
             </div>
-
         </section>
-
-
     </div>
 
     <!-- Page ends -->
@@ -562,28 +615,26 @@
 
                 <!-- Header -->
                 <div class="flex items-center justify-between border-b border-bgray-200 px-6 py-4 dark:border-darkblack-400">
-
                     <h3 id="cancelLeaveModalLabel" class="text-lg font-semibold text-bgray-900 dark:text-white">
                         Cancel Leave
                     </h3>
 
                     <button type="button" onclick="closeCancelModal()" class="text-bgray-500 transition hover:text-bgray-700 dark:text-bgray-400 dark:hover:text-white" aria-label="Close">
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                            <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
+                            <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 0L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
                         </svg>
                     </button>
-
                 </div>
 
                 <!-- Body -->
                 <div class="px-6 py-5">
                     <div class="space-y-4">
+
                         <!-- Employee -->
                         <div>
                             <p class="text-xs font-medium uppercase text-bgray-500">
                                 Employee
                             </p>
-
                             <p id="cancelEmployee" class="mt-1 text-sm font-medium text-bgray-900 dark:text-white"></p>
                         </div>
 
@@ -592,18 +643,15 @@
                             <p class="text-xs font-medium uppercase text-bgray-500">
                                 Leave Type
                             </p>
-
                             <p id="cancelLeaveType" class="mt-1 text-sm font-medium text-bgray-900 dark:text-white"></p>
                         </div>
 
                         <!-- Day Type / Half Day -->
                         <div class="grid grid-cols-2 gap-4">
-
                             <div>
                                 <p class="text-xs font-medium uppercase text-bgray-500">
                                     Day Type
                                 </p>
-
                                 <p id="cancelDayType" class="mt-1 text-sm font-medium text-bgray-900 dark:text-white"></p>
                             </div>
 
@@ -611,20 +659,16 @@
                                 <p class="text-xs font-medium uppercase text-bgray-500">
                                     Half Day
                                 </p>
-
                                 <p id="cancelHalfDay" class="mt-1 text-sm font-medium text-bgray-900 dark:text-white"></p>
                             </div>
-
                         </div>
 
                         <!-- From Date / To Date -->
                         <div class="grid grid-cols-2 gap-4">
-
                             <div>
                                 <p class="text-xs font-medium uppercase text-bgray-500">
                                     From Date
                                 </p>
-
                                 <p id="cancelFromDate" class="mt-1 text-sm font-medium text-bgray-900 dark:text-white"></p>
                             </div>
 
@@ -632,20 +676,16 @@
                                 <p class="text-xs font-medium uppercase text-bgray-500">
                                     To Date
                                 </p>
-
                                 <p id="cancelToDate" class="mt-1 text-sm font-medium text-bgray-900 dark:text-white"></p>
                             </div>
-
                         </div>
 
                         <!-- Duration / Status -->
                         <div class="grid grid-cols-2 gap-4">
-
                             <div>
                                 <p class="text-xs font-medium uppercase text-bgray-500">
                                     Duration
                                 </p>
-
                                 <p id="cancelDuration" class="mt-1 text-sm font-medium text-bgray-900 dark:text-white"></p>
                             </div>
 
@@ -653,12 +693,9 @@
                                 <p class="text-xs font-medium uppercase text-bgray-500">
                                     Status
                                 </p>
-
                                 <p id="cancelStatus" class="mt-1 text-sm font-medium text-bgray-900 dark:text-white"></p>
                             </div>
-
                         </div>
-
                     </div>
 
                     <!-- Cancellation Reason -->
@@ -668,7 +705,15 @@
                             <span class="text-danger-400">*</span>
                         </label>
 
-                        <textarea name="cancellation_reason" id="cancellation_reason" rows="4" required maxlength="2000" placeholder="Enter the reason for cancelling this leave request..." class="w-full rounded-lg border border-bgray-300 bg-white px-4 py-3 text-sm text-bgray-900 outline-none transition focus:border-success-300 focus:ring-1 focus:ring-success-300 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white dark:placeholder:text-bgray-500"></textarea>
+                        <textarea
+                            name="cancellation_reason"
+                            id="cancellation_reason"
+                            rows="4"
+                            required
+                            maxlength="2000"
+                            placeholder="Enter the reason for cancelling this leave request..."
+                            class="w-full rounded-lg border border-bgray-300 bg-white px-4 py-3 text-sm text-bgray-900 outline-none transition focus:border-success-300 focus:ring-1 focus:ring-success-300 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white dark:placeholder:text-bgray-500"
+                        ></textarea>
 
                         <p class="mt-1 text-xs text-bgray-500">
                             Maximum 2000 characters.
@@ -679,12 +724,10 @@
                     <div class="mt-6 rounded-lg border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-800 dark:border-yellow-800">
                         Are you sure you want to cancel this leave request?
                     </div>
-
                 </div>
 
                 <!-- Footer -->
                 <div class="flex justify-end gap-3 border-t border-bgray-200 px-6 py-4 dark:border-darkblack-400">
-
                     <button type="button" onclick="closeCancelModal()" class="rounded-lg border border-bgray-300 px-4 py-2 text-sm font-medium text-bgray-700 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-bgray-300 dark:hover:bg-darkblack-500">
                         Close
                     </button>
@@ -692,16 +735,13 @@
                     <button type="submit" class="rounded-lg bg-error-300 px-4 py-2 text-sm font-medium text-white transition hover:bg-error-600">
                         Cancel Leave
                     </button>
-
                 </div>
-
             </form>
         </div>
     </div>
 
     {{-- Leave cancellation modal --}}
     <div id="leaveCancellationRequestModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-hidden="true">
-
         <div class="fixed inset-0 bg-black/50" onclick="closeLeaveCancellationRequestModal()"></div>
 
         <div class="relative flex min-h-full items-center justify-center p-4">
@@ -747,7 +787,15 @@
                         Reason for cancellation
                     </label>
 
-                    <textarea id="cancellation_request_reason" name="reason" rows="4" required maxlength="2000" class="w-full rounded-lg border border-gray-300 p-3 text-sm dark:border-gray-600 dark:bg-gray-700 dark:text-white" placeholder="Please explain why you need to cancel this leave."></textarea>
+                    <textarea
+                        id="cancellation_request_reason"
+                        name="reason"
+                        rows="4"
+                        required
+                        maxlength="2000"
+                        class="w-full rounded-lg border border-gray-300 p-3 text-sm dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+                        placeholder="Please explain why you need to cancel this leave."
+                    ></textarea>
 
                     <div class="mt-5 flex justify-end gap-3">
                         <button type="button" onclick="closeLeaveCancellationRequestModal()" class="rounded-lg border border-gray-300 px-4 py-2 text-sm">
@@ -763,11 +811,9 @@
         </div>
     </div>
 
-
     <!-- Cancel Modal JavaScript -->
     <script>
         function openCancelModalFromButton(button) {
-
             const id = button.dataset.cancelId;
 
             document.getElementById('cancelEmployee').textContent =
@@ -797,27 +843,20 @@
             document.getElementById('cancelLeaveForm').action =
                 "{{ url('leave-requests') }}/" + id + "/cancel";
 
-            document
-                .getElementById('cancelLeaveModal')
-                .classList
-                .remove('hidden');
+            document.getElementById('cancelLeaveModal')
+                .classList.remove('hidden');
 
-            document
-                .getElementById('cancelLeaveModal')
+            document.getElementById('cancelLeaveModal')
                 .setAttribute('aria-hidden', 'false');
 
             document.body.classList.add('overflow-hidden');
         }
 
-
         function closeCancelModal() {
-            document
-                .getElementById('cancelLeaveModal')
-                .classList
-                .add('hidden');
+            document.getElementById('cancelLeaveModal')
+                .classList.add('hidden');
 
-            document
-                .getElementById('cancelLeaveModal')
+            document.getElementById('cancelLeaveModal')
                 .setAttribute('aria-hidden', 'true');
 
             document.body.classList.remove('overflow-hidden');
@@ -828,7 +867,6 @@
                 closeCancelModal();
             }
         });
-
 
         // Leave cancel request script
         function openLeaveCancellationRequestModal(button) {
