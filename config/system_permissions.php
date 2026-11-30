@@ -340,6 +340,13 @@ return [
     ['name' => 'data_sync_settings.edit',   'label' => 'Settings - Data Sync', 'sort_order' => 69340, 'default_checked' => false],
     ['name' => 'data_sync_settings.delete', 'label' => 'Settings - Data Sync', 'sort_order' => 69360, 'default_checked' => false],
 
+    // Ticket Settings
+    ['name' => 'ticket_settings.view',          'label' => 'View Ticket Settings',          'sort_order' => 69400, 'default_checked' => false],
+    ['name' => 'ticket_settings.create',        'label' => 'Create Ticket Settings',        'sort_order' => 69410, 'default_checked' => false],
+    ['name' => 'ticket_settings.edit',          'label' => 'Edit Ticket Settings',          'sort_order' => 69420, 'default_checked' => false],
+    ['name' => 'ticket_settings.status_change', 'label' => 'Change Ticket Settings Status', 'sort_order' => 69430, 'default_checked' => false],
+    ['name' => 'ticket_settings.delete',        'label' => 'Delete Ticket Settings',        'sort_order' => 69440, 'default_checked' => false],
+
     // ---------------------------------------------------------------------------------------------------------------------------------
     // CONFIGURATION  -- Last Settings Module
     ['name' => 'configuration.view', 'label' => 'Settings - Configuration', 'sort_order' => 100000, 'default_checked' => false],

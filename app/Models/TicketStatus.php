@@ -21,6 +21,21 @@ class TicketStatus extends Model
     public const TYPE_CANCELLED = 'cancelled';
 
     /**
+     * Reserved 6-digit codes allocated to seeded system ticket statuses.
+     *
+     * @var array<int, string>
+     */
+    public const RESERVED_CODES = [
+        '200001',
+        '200002',
+        '200003',
+        '200004',
+        '200005',
+        '200006',
+        '200007',
+    ];
+
+    /**
      * Supported ticket status types and their display labels.
      *
      * @var array<string, string>
@@ -77,13 +92,16 @@ class TicketStatus extends Model
     }
 
     /**
-     * Generate a unique 6-digit numeric code (e.g. 123456).
+     * Generate a unique 6-digit numeric code (e.g. 123456), excluding reserved codes.
      */
     public static function generateUniqueCode(): string
     {
         do {
             $code = (string) random_int(100000, 999999);
-        } while (static::withTrashed()->where('code', $code)->exists());
+        } while (
+            in_array($code, self::RESERVED_CODES, true)
+            || static::withTrashed()->where('code', $code)->exists()
+        );
 
         return $code;
     }

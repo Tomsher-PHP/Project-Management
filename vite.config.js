@@ -16,6 +16,8 @@ export default defineConfig({
                 'resources/js/settings/data-sync/outbound-edit.js',
                 'resources/js/settings/report-settings/daily-report.js',
                 'resources/js/settings/report-settings/project-report.js',
+                'resources/js/settings/ticket-categories.js',
+                'resources/js/settings/ticket-statuses.js',
 
                 'resources/js/modules/team.js',
                 'resources/js/modules/schedule-shift.js',

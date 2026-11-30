@@ -12,6 +12,21 @@ class TicketCategory extends Model
 {
     use SoftDeletes, Filterable, Sortable, HasFormOptions;
 
+    /**
+     * Reserved 6-digit codes allocated to seeded ticket categories.
+     *
+     * @var array<int, string>
+     */
+    public const RESERVED_CODES = [
+        '100001',
+        '100002',
+        '100003',
+        '100004',
+        '100005',
+        '100006',
+        '100007',
+    ];
+
     protected $table = 'ticket_categories';
 
     protected $fillable = [
@@ -51,13 +66,16 @@ class TicketCategory extends Model
     }
 
     /**
-     * Generate a unique 6-digit numeric code (e.g. 123456).
+     * Generate a unique 6-digit numeric code (e.g. 123456), excluding reserved codes.
      */
     public static function generateUniqueCode(): string
     {
         do {
             $code = (string) random_int(100000, 999999);
-        } while (static::withTrashed()->where('code', $code)->exists());
+        } while (
+            in_array($code, self::RESERVED_CODES, true)
+            || static::withTrashed()->where('code', $code)->exists()
+        );
 
         return $code;
     }

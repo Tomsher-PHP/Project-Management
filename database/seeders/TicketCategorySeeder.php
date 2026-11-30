@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\TicketCategory;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Log;
 
 class TicketCategorySeeder extends Seeder
 {
@@ -78,33 +79,71 @@ class TicketCategorySeeder extends Seeder
             ],
         ];
 
-        $hasDefault = TicketCategory::where('is_default', true)->exists();
+        $hasValidDefault = TicketCategory::where('is_default', true)
+            ->where('is_active', true)
+            ->exists();
 
         foreach ($categories as $category) {
-            $existing = TicketCategory::withTrashed()
-                ->where(function ($query) use ($category) {
-                    $query->where('code', $category['code'])
-                        ->orWhere('name', $category['name']);
-                })
+            $existingByCode = TicketCategory::withTrashed()
+                ->where('code', $category['code'])
                 ->first();
 
-            if ($existing) {
-                if (empty($existing->code)) {
-                    $existing->code = TicketCategory::generateUniqueCode();
-                    $existing->save();
+            if ($category['is_system']) {
+                if ($existingByCode) {
+                    if ($existingByCode->is_system) {
+                        continue;
+                    }
+
+                    // Reserved code is occupied by an unrelated non-system record; do not overwrite it.
+                    Log::warning('Reserved ticket category code collision detected during seeding.', [
+                        'reserved_code' => $category['code'],
+                        'existing_id' => $existingByCode->id,
+                        'seed_name' => $category['name'],
+                    ]);
+
+                    $existingSystemByName = TicketCategory::withTrashed()
+                        ->where('is_system', true)
+                        ->where('name', $category['name'])
+                        ->exists();
+
+                    if ($existingSystemByName) {
+                        continue;
+                    }
+
+                    $category['code'] = TicketCategory::generateUniqueCode();
+                } else {
+                    $existingSystemByName = TicketCategory::withTrashed()
+                        ->where('is_system', true)
+                        ->where('name', $category['name'])
+                        ->exists();
+
+                    if ($existingSystemByName) {
+                        continue;
+                    }
+                }
+            } else {
+                if ($existingByCode) {
+                    // Preserve existing customisations and never auto-restore soft-deleted optional categories.
+                    continue;
                 }
 
-                continue;
+                $existingByName = TicketCategory::withTrashed()
+                    ->where('name', $category['name'])
+                    ->exists();
+
+                if ($existingByName) {
+                    continue;
+                }
             }
 
-            if ($category['is_default'] && $hasDefault) {
+            if ($category['is_default'] && $hasValidDefault) {
                 $category['is_default'] = false;
             }
 
             $created = TicketCategory::create($category);
 
-            if ($created->is_default) {
-                $hasDefault = true;
+            if ($created->is_default && $created->is_active) {
+                $hasValidDefault = true;
             }
         }
     }

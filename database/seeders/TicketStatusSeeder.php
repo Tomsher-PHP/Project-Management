@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\TicketStatus;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Log;
 
 class TicketStatusSeeder extends Seeder
 {
@@ -85,33 +86,57 @@ class TicketStatusSeeder extends Seeder
             ],
         ];
 
-        $hasDefault = TicketStatus::where('is_default', true)->exists();
+        $hasValidDefault = TicketStatus::where('is_default', true)
+            ->where('is_active', true)
+            ->where('type', TicketStatus::TYPE_OPEN)
+            ->exists();
 
         foreach ($statuses as $status) {
-            $existing = TicketStatus::withTrashed()
-                ->where(function ($query) use ($status) {
-                    $query->where('code', $status['code'])
-                        ->orWhere('name', $status['name']);
-                })
+            $existingByCode = TicketStatus::withTrashed()
+                ->where('code', $status['code'])
                 ->first();
 
-            if ($existing) {
-                if (empty($existing->code)) {
-                    $existing->code = TicketStatus::generateUniqueCode();
-                    $existing->save();
+            if ($existingByCode) {
+                if ($existingByCode->is_system) {
+                    continue;
                 }
 
-                continue;
+                // Reserved code is occupied by an unrelated non-system record; do not overwrite it.
+                Log::warning('Reserved ticket status code collision detected during seeding.', [
+                    'reserved_code' => $status['code'],
+                    'existing_id' => $existingByCode->id,
+                    'seed_name' => $status['name'],
+                ]);
+
+                $existingSystemByName = TicketStatus::withTrashed()
+                    ->where('is_system', true)
+                    ->where('name', $status['name'])
+                    ->exists();
+
+                if ($existingSystemByName) {
+                    continue;
+                }
+
+                $status['code'] = TicketStatus::generateUniqueCode();
+            } else {
+                $existingSystemByName = TicketStatus::withTrashed()
+                    ->where('is_system', true)
+                    ->where('name', $status['name'])
+                    ->exists();
+
+                if ($existingSystemByName) {
+                    continue;
+                }
             }
 
-            if ($status['is_default'] && $hasDefault) {
+            if ($status['is_default'] && $hasValidDefault) {
                 $status['is_default'] = false;
             }
 
             $created = TicketStatus::create($status);
 
-            if ($created->is_default) {
-                $hasDefault = true;
+            if ($created->is_default && $created->is_active && $created->type === TicketStatus::TYPE_OPEN) {
+                $hasValidDefault = true;
             }
         }
     }

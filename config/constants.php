@@ -85,6 +85,7 @@ return [
         'company_expenses.view',
         'broadcast_settings.view',
         'data_sync_settings.view',
+        'ticket_settings.view',
         'configuration.view',
     ],
 

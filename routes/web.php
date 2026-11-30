@@ -78,6 +78,8 @@ use App\Http\Controllers\TaskTimeExtendController;
 use App\Http\Controllers\TaskTimeLogChangeRequestController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\TechnologyController;
+use App\Http\Controllers\TicketCategoryController;
+use App\Http\Controllers\TicketStatusController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserHierarchyController;
 use App\Http\Controllers\UserLeaveBalanceImportController;
@@ -481,6 +483,17 @@ Route::middleware([
         });
 
         // Ticket Settings Routes
+        Route::patch('/ticket-categories/toggle-status', [TicketCategoryController::class, 'toggleStatus'])->middleware('permission.type:ticket_settings.status_change')->name('ticket-categories.toggleStatus');
+        Route::resource('ticket-categories', TicketCategoryController::class)->middleware('permission.type:ticket_settings.view')->only(['index']);
+        Route::resource('ticket-categories', TicketCategoryController::class)->middleware('permission.type:ticket_settings.create')->only(['create', 'store']);
+        Route::resource('ticket-categories', TicketCategoryController::class)->middleware('permission.type:ticket_settings.edit')->only(['edit', 'update']);
+        Route::resource('ticket-categories', TicketCategoryController::class)->middleware('permission.type:ticket_settings.delete')->only(['destroy']);
+
+        Route::patch('/ticket-statuses/toggle-status', [TicketStatusController::class, 'toggleStatus'])->middleware('permission.type:ticket_settings.status_change')->name('ticket-statuses.toggleStatus');
+        Route::resource('ticket-statuses', TicketStatusController::class)->middleware('permission.type:ticket_settings.view')->only(['index']);
+        Route::resource('ticket-statuses', TicketStatusController::class)->middleware('permission.type:ticket_settings.create')->only(['create', 'store']);
+        Route::resource('ticket-statuses', TicketStatusController::class)->middleware('permission.type:ticket_settings.edit')->only(['edit', 'update']);
+        Route::resource('ticket-statuses', TicketStatusController::class)->middleware('permission.type:ticket_settings.delete')->only(['destroy']);
 
     });
 
