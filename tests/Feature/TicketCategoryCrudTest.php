@@ -24,7 +24,6 @@ class TicketCategoryCrudTest extends TestCase
             'ticket_settings.view',
             'ticket_settings.create',
             'ticket_settings.edit',
-            'ticket_settings.status_change',
             'ticket_settings.delete',
         ] as $permission) {
             Permission::findOrCreate($permission, 'web');
@@ -35,7 +34,6 @@ class TicketCategoryCrudTest extends TestCase
             'ticket_settings.view',
             'ticket_settings.create',
             'ticket_settings.edit',
-            'ticket_settings.status_change',
             'ticket_settings.delete',
         ]);
 
@@ -308,7 +306,7 @@ class TicketCategoryCrudTest extends TestCase
         $this->assertSoftDeleted('ticket_categories', ['id' => $changeRequest->id]);
     }
 
-    public function test_edit_only_user_cannot_change_is_active_via_update_endpoint(): void
+    public function test_edit_permission_allows_toggling_and_updating_is_active(): void
     {
         $editOnlyUser = User::factory()->create();
         $editOnlyUser->givePermissionTo(['ticket_settings.edit']);
@@ -322,25 +320,22 @@ class TicketCategoryCrudTest extends TestCase
             'is_active' => true,
         ]);
 
-        // Changing is_active without ticket_settings.status_change is forbidden
         $this->actingAs($editOnlyUser)
-            ->putJson(route('settings.ticket-categories.update', $category), [
-                'name' => 'Edit Only Category',
-                'sort_order' => 1,
-                'is_active' => false,
-            ])
-            ->assertForbidden();
+            ->patchJson(route('settings.ticket-categories.toggleStatus'), ['id' => $category->id])
+            ->assertOk()
+            ->assertJsonPath('is_active', false);
 
-        $this->assertTrue($category->fresh()->is_active);
+        $this->assertFalse($category->fresh()->is_active);
 
-        // Updating name without changing is_active succeeds
         $this->actingAs($editOnlyUser)
             ->putJson(route('settings.ticket-categories.update', $category), [
                 'name' => 'Updated Category Name',
                 'sort_order' => 2,
+                'is_active' => true,
             ])
             ->assertOk()
-            ->assertJsonPath('data.name', 'Updated Category Name');
+            ->assertJsonPath('data.name', 'Updated Category Name')
+            ->assertJsonPath('data.is_active', true);
     }
 
     public function test_ticket_category_views_and_settings_menu_render_with_permissions(): void

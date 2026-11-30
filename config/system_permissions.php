@@ -344,7 +344,6 @@ return [
     ['name' => 'ticket_settings.view',          'label' => 'View Ticket Settings',          'sort_order' => 69400, 'default_checked' => false],
     ['name' => 'ticket_settings.create',        'label' => 'Create Ticket Settings',        'sort_order' => 69410, 'default_checked' => false],
     ['name' => 'ticket_settings.edit',          'label' => 'Edit Ticket Settings',          'sort_order' => 69420, 'default_checked' => false],
-    ['name' => 'ticket_settings.status_change', 'label' => 'Change Ticket Settings Status', 'sort_order' => 69430, 'default_checked' => false],
     ['name' => 'ticket_settings.delete',        'label' => 'Delete Ticket Settings',        'sort_order' => 69440, 'default_checked' => false],
 
     // ---------------------------------------------------------------------------------------------------------------------------------

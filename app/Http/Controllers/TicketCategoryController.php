@@ -93,17 +93,7 @@ class TicketCategoryController extends Controller
      */
     public function update(TicketCategoryRequest $request, TicketCategory $ticketCategory): JsonResponse
     {
-        $data = $request->validated();
-
-        if (
-            array_key_exists('is_active', $data)
-            && (bool) $data['is_active'] !== (bool) $ticketCategory->is_active
-            && ! $request->user()?->can('ticket_settings.status_change')
-        ) {
-            abort(403, 'You do not have permission to change the active status.');
-        }
-
-        $updated = $this->ticketCategoryService->update($ticketCategory, $data);
+        $updated = $this->ticketCategoryService->update($ticketCategory, $request->validated());
 
         return response()->json([
             'status' => true,

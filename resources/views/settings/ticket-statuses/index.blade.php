@@ -128,7 +128,7 @@
                                             <x-status-toggle :model="$ticketStatus"
                                                 route="settings.ticket-statuses.toggleStatus"
                                                 entity="ticket_status"
-                                                permission="ticket_settings.status_change" />
+                                                permission="ticket_settings.edit" />
                                         </div>
                                     </td>
                                     <td class="px-6 py-5 xl:w-[130px] xl:px-0">

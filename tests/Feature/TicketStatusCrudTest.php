@@ -24,7 +24,6 @@ class TicketStatusCrudTest extends TestCase
             'ticket_settings.view',
             'ticket_settings.create',
             'ticket_settings.edit',
-            'ticket_settings.status_change',
             'ticket_settings.delete',
         ] as $permission) {
             Permission::findOrCreate($permission, 'web');
@@ -35,7 +34,6 @@ class TicketStatusCrudTest extends TestCase
             'ticket_settings.view',
             'ticket_settings.create',
             'ticket_settings.edit',
-            'ticket_settings.status_change',
             'ticket_settings.delete',
         ]);
 
@@ -349,7 +347,7 @@ class TicketStatusCrudTest extends TestCase
         $this->assertSame('#2563EB', $systemOpen->fresh()->color);
     }
 
-    public function test_edit_only_user_cannot_change_is_active_via_update_endpoint(): void
+    public function test_edit_permission_allows_toggling_and_updating_is_active(): void
     {
         $editOnlyUser = User::factory()->create();
         $editOnlyUser->givePermissionTo(['ticket_settings.edit']);
@@ -365,15 +363,11 @@ class TicketStatusCrudTest extends TestCase
         ]);
 
         $this->actingAs($editOnlyUser)
-            ->putJson(route('settings.ticket-statuses.update', $status), [
-                'name' => 'Edit Only Status',
-                'type' => TicketStatus::TYPE_OPEN,
-                'sort_order' => 1,
-                'is_active' => false,
-            ])
-            ->assertForbidden();
+            ->patchJson(route('settings.ticket-statuses.toggleStatus'), ['id' => $status->id])
+            ->assertOk()
+            ->assertJsonPath('is_active', false);
 
-        $this->assertTrue($status->fresh()->is_active);
+        $this->assertFalse($status->fresh()->is_active);
     }
 
     public function test_ticket_status_views_render_labels_options_and_protections(): void
