@@ -243,6 +243,11 @@ class Project extends Model
         return $this->hasMany(Task::class)->orderBy('sort_order');
     }
 
+    public function tickets()
+    {
+        return $this->hasMany(Ticket::class, 'project_id');
+    }
+
     public function projectChecklists()
     {
         return $this->hasMany(ProjectChecklist::class)->orderBy('id');

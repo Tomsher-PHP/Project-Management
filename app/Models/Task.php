@@ -616,4 +616,12 @@ class Task extends Model
         return $this->hasMany(TaskDeveloperNote::class)->latest();
     }
 
+    public function tickets()
+    {
+        return $this->belongsToMany(Ticket::class, 'ticket_tasks', 'task_id', 'ticket_id')
+            ->using(TicketTask::class)
+            ->withPivot(['id', 'linked_by', 'created_at'])
+            ->withTrashed();
+    }
+
 }

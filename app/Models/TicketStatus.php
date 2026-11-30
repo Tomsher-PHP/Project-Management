@@ -135,6 +135,11 @@ class TicketStatus extends Model
         ];
     }
 
+    public function tickets()
+    {
+        return $this->hasMany(Ticket::class, 'status_id');
+    }
+
     public function scopeActive($query)
     {
         return $query->where('is_active', true);

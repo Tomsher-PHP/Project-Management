@@ -161,6 +161,11 @@ class Customer extends Authenticatable
         return $this->hasMany(Project::class, 'customer_id');
     }
 
+    public function tickets(): HasMany
+    {
+        return $this->hasMany(Ticket::class, 'customer_id');
+    }
+
 
     public function scopeActive($query)
     {
