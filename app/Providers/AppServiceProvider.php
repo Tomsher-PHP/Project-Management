@@ -202,6 +202,25 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer('layouts.sidebar', SidebarComposer::class);
 
+        View::composer('customer-portal.partials.sidebar*', function ($view) {
+            $guard = (string) config('customer_portal.authentication.guard', 'customer');
+            $customer = \Illuminate\Support\Facades\Auth::guard($guard)->user();
+
+            if (! $customer instanceof Customer) {
+                $view->with('cpUnreadTicketsCount', 0);
+
+                return;
+            }
+
+            $request = request();
+            if (! $request->attributes->has('cp_unread_tickets_count')) {
+                $count = app(\App\Services\CustomerPortal\TicketService::class)->getUnreadTicketCount($customer);
+                $request->attributes->set('cp_unread_tickets_count', $count);
+            }
+
+            $view->with('cpUnreadTicketsCount', (int) $request->attributes->get('cp_unread_tickets_count', 0));
+        });
+
         View::composer('projects.partials.project-edit-modal', function ($view) {
             $view->with('customers', Customer::active()->get());
             $view->with('users', app(\App\Services\UserService::class)->getAccessibleUsers(auth()->user(), [], []));

@@ -48,6 +48,10 @@
                         <button type="button" data-cp-project-tab-trigger="history" class="border-b-2 border-transparent pb-2.5 text-[15px] font-semibold text-bgray-700 transition dark:text-bgray-300">
                             History
                         </button>
+
+                        <button type="button" data-cp-project-tab-trigger="tickets" class="border-b-2 border-transparent pb-2.5 text-[15px] font-semibold text-bgray-700 transition dark:text-bgray-300">
+                            Tickets
+                        </button>
                     </div>
                 </div>
             </div>
@@ -60,7 +64,10 @@
                 </div>
                 <div data-cp-project-tab-panel="timelines" data-loaded="false" class="hidden"></div>
                 <div data-cp-project-tab-panel="history" data-loaded="false" class="hidden"></div>
+                <div data-cp-project-tab-panel="tickets" data-loaded="false" class="hidden"></div>
             </div>
         </div>
     </section>
+
+    @include('customer-portal.tickets.partials.ticket-form-modal')
 @endsection

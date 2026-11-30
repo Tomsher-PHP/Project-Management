@@ -6,15 +6,19 @@ use App\Models\Customer;
 use App\Models\Project;
 use App\Models\ProjectStatus;
 use App\Models\Ticket;
+use App\Models\TicketActivity;
 use App\Models\TicketCategory;
 use App\Models\TicketMessage;
 use App\Models\TicketStatus;
 use App\Models\User;
 use App\Providers\AppServiceProvider;
+use App\Services\TicketActivityService;
 use App\Services\TicketService as CoreTicketService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class TicketService
 {
@@ -42,7 +46,8 @@ class TicketService
     ];
 
     public function __construct(
-        protected CoreTicketService $coreTicketService
+        protected CoreTicketService $coreTicketService,
+        protected TicketActivityService $ticketActivityService
     ) {}
 
     /**
@@ -73,6 +78,33 @@ class TicketService
             ->firstOrFail();
     }
 
+    public function hasAnyTickets(Customer $customer): bool
+    {
+        return $this->baseCustomerQuery($customer)->exists();
+    }
+
+    /**
+     * Determine whether a customer-owned project is eligible for new ticket creation.
+     */
+    public function isProjectEligibleForTickets(Customer $customer, int $projectId): bool
+    {
+        return $this->eligibleCustomerProjectsQuery($customer)
+            ->whereKey($projectId)
+            ->exists();
+    }
+
+    /**
+     * Retrieve paginated, customer-scoped tickets for a specific customer-owned project.
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    public function getProjectTickets(Customer $customer, int $projectId, array $filters = []): LengthAwarePaginator
+    {
+        $filters['project_id'] = $projectId;
+
+        return $this->getTickets($customer, $filters);
+    }
+
     /**
      * Retrieve paginated, customer-scoped tickets mapped to a strict customer-safe allowlist.
      *
@@ -96,12 +128,17 @@ class TicketService
                 'tickets.subject',
                 'tickets.priority',
                 'tickets.created_by_type',
+                'tickets.created_by_id',
                 'tickets.is_read',
+                'tickets.read_at',
+                'tickets.first_staff_response_at',
                 'tickets.last_public_activity_at',
                 'tickets.created_at',
+                'tickets.deleted_at',
             ])
             ->with([
-                'project:id,name,project_code,customer_id,is_active,deleted_at',
+                'project:id,name,project_code,customer_id,status_id,is_active,is_system,deleted_at',
+                'project.projectStatus:id,type,deleted_at',
                 'category:id,name,color,deleted_at',
                 'status:id,name,color,type,deleted_at',
             ])
@@ -111,6 +148,11 @@ class TicketService
                         ->where('ticket_messages.message_type', TicketMessage::TYPE_STAFF_REPLY)
                         ->where('ticket_messages.is_internal', false)
                         ->where('ticket_messages.is_read', false);
+                },
+                'messages as has_staff_reply' => function (Builder $messageQuery) {
+                    $messageQuery
+                        ->withTrashed()
+                        ->where('ticket_messages.message_type', TicketMessage::TYPE_STAFF_REPLY);
                 },
             ]);
 
@@ -366,6 +408,271 @@ class TicketService
     }
 
     /**
+     * Determine whether the authenticated customer is eligible to edit the given ticket.
+     */
+    public function canEditTicket(Ticket $ticket, Customer $customer): bool
+    {
+        if ($ticket->trashed()) {
+            return false;
+        }
+
+        if ((int) $ticket->customer_id !== (int) $customer->getKey()) {
+            return false;
+        }
+
+        if ($ticket->created_by_type !== Customer::class || (int) $ticket->created_by_id !== (int) $customer->getKey()) {
+            return false;
+        }
+
+        if ((bool) $ticket->is_read || $ticket->read_at !== null) {
+            return false;
+        }
+
+        if ($ticket->first_staff_response_at !== null) {
+            return false;
+        }
+
+        $hasStaffReply = array_key_exists('has_staff_reply', $ticket->getAttributes())
+            ? (bool) $ticket->getAttribute('has_staff_reply')
+            : $ticket->messages()
+                ->withTrashed()
+                ->where('ticket_messages.message_type', TicketMessage::TYPE_STAFF_REPLY)
+                ->exists();
+
+        if ($hasStaffReply) {
+            return false;
+        }
+
+        $status = $ticket->status;
+        if (! $status || $status->type !== TicketStatus::TYPE_OPEN) {
+            return false;
+        }
+
+        $project = $ticket->project;
+        if (
+            ! $project
+            || $project->trashed()
+            || ! $project->is_active
+            || $project->is_system
+            || (int) $project->customer_id !== (int) $customer->getKey()
+        ) {
+            return false;
+        }
+
+        $projectStatus = $project->projectStatus;
+
+        return $projectStatus !== null
+            && ! $projectStatus->trashed()
+            && in_array($projectStatus->type, self::ELIGIBLE_PROJECT_STATUS_TYPES, true);
+    }
+
+    /**
+     * Retrieve authorised Edit Ticket modal dependencies for a customer-owned ticket.
+     *
+     * @return array<string, mixed>
+     */
+    public function getEditDependencies(Customer $customer, int $ticketId): array
+    {
+        $ticket = $this->baseCustomerQuery($customer)
+            ->with([
+                'project:id,name,project_code,customer_id,status_id,is_active,is_system,deleted_at',
+                'project.projectStatus:id,type,deleted_at',
+                'status:id,name,color,type,deleted_at',
+                'category:id,name,color,is_active,deleted_at',
+            ])
+            ->where('tickets.id', $ticketId)
+            ->firstOrFail();
+
+        if (! $this->canEditTicket($ticket, $customer)) {
+            abort(403, 'This ticket can no longer be edited.');
+        }
+
+        $categories = TicketCategory::query()
+            ->where(function (Builder $q) use ($ticket) {
+                $q->where('is_active', true)
+                    ->orWhere('id', $ticket->category_id);
+            })
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get(['id', 'name', 'color', 'is_default', 'is_active'])
+            ->map(fn (TicketCategory $category): array => [
+                'id' => (int) $category->id,
+                'name' => (string) $category->name . (! $category->is_active ? ' (Inactive)' : ''),
+                'color' => $this->sanitizeColor($category->color, '#64748B'),
+                'is_default' => (bool) $category->is_default,
+            ])
+            ->values();
+
+        $priorities = collect(Ticket::priorities())
+            ->map(fn (array $meta, string $value): array => [
+                'value' => $value,
+                'label' => $meta['label'],
+                'color' => $meta['color'],
+                'bg_class' => $meta['bg_class'],
+                'bg_text' => $meta['bg_text'],
+                'text_class' => $meta['text_class'],
+            ])
+            ->values()
+            ->all();
+
+        return [
+            'ticket' => [
+                'id' => (int) $ticket->id,
+                'ticket_number' => (string) $ticket->ticket_number,
+                'subject' => (string) $ticket->subject,
+                'description' => (string) $ticket->description,
+                'category_id' => (int) $ticket->category_id,
+                'priority' => (string) $ticket->priority,
+                'project' => [
+                    'id' => (int) $ticket->project->id,
+                    'name' => (string) $ticket->project->name,
+                    'project_code' => (string) $ticket->project->project_code,
+                ],
+            ],
+            'categories' => $categories,
+            'priorities' => $priorities,
+        ];
+    }
+
+    /**
+     * Update an eligible customer-owned ticket inside a row-locked transaction.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function updateTicket(Customer $customer, int $ticketId, array $data): array
+    {
+        return DB::transaction(function () use ($customer, $ticketId, $data): array {
+            $locked = Ticket::query()
+                ->forCustomer($customer)
+                ->whereKey($ticketId)
+                ->with([
+                    'project:id,name,project_code,customer_id,status_id,is_active,is_system,deleted_at',
+                    'project.projectStatus:id,type,deleted_at',
+                    'status:id,name,color,type,deleted_at',
+                ])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! $this->canEditTicket($locked, $customer)) {
+                abort(403, 'This ticket can no longer be edited.');
+            }
+
+            $newCategoryId = (int) $data['category_id'];
+            if ($newCategoryId !== (int) $locked->category_id) {
+                $validNewCategory = TicketCategory::query()
+                    ->active()
+                    ->whereKey($newCategoryId)
+                    ->exists();
+
+                if (! $validNewCategory) {
+                    throw ValidationException::withMessages([
+                        'category_id' => ['The selected ticket category is invalid or inactive.'],
+                    ]);
+                }
+            }
+
+            $newSubject = trim((string) $data['subject']);
+            $newDescription = CoreTicketService::sanitizeHtml((string) $data['description']);
+            if (CoreTicketService::extractPlainText($newDescription) === '') {
+                throw ValidationException::withMessages([
+                    'description' => ['The ticket description must contain meaningful content.'],
+                ]);
+            }
+
+            $newPriority = (string) $data['priority'];
+            if (! array_key_exists($newPriority, Ticket::priorities())) {
+                throw ValidationException::withMessages([
+                    'priority' => ['The selected ticket priority is invalid.'],
+                ]);
+            }
+
+            $categoryChanged = $newCategoryId !== (int) $locked->category_id;
+            $subjectChanged = $newSubject !== (string) $locked->subject;
+            $descriptionChanged = $newDescription !== (string) $locked->description;
+            $priorityChanged = $newPriority !== (string) $locked->priority;
+
+            if (! $categoryChanged && ! $subjectChanged && ! $descriptionChanged && ! $priorityChanged) {
+                return [
+                    'id' => (int) $locked->id,
+                    'ticket_number' => (string) $locked->ticket_number,
+                    'subject' => (string) $locked->subject,
+                    'updated' => false,
+                ];
+            }
+
+            $oldCategoryId = (int) $locked->category_id;
+            $oldSubject = (string) $locked->subject;
+            $oldPriority = (string) $locked->priority;
+            $now = now()->utc();
+
+            $locked->category_id = $newCategoryId;
+            $locked->subject = $newSubject;
+            $locked->description = $newDescription;
+            $locked->priority = $newPriority;
+            $locked->last_public_activity_at = $now;
+            $locked->last_internal_activity_at = $now;
+            $locked->save();
+
+            if ($categoryChanged) {
+                $this->ticketActivityService->record(
+                    ticket: $locked,
+                    action: TicketActivity::ACTION_CATEGORY_CHANGED,
+                    actor: $customer,
+                    description: 'Ticket category updated',
+                    oldValues: ['category_id' => $oldCategoryId],
+                    newValues: ['category_id' => $newCategoryId],
+                    isInternal: false,
+                    createdAt: $now
+                );
+            }
+
+            if ($priorityChanged) {
+                $this->ticketActivityService->record(
+                    ticket: $locked,
+                    action: TicketActivity::ACTION_PRIORITY_CHANGED,
+                    actor: $customer,
+                    description: 'Ticket priority updated',
+                    oldValues: ['priority' => $oldPriority],
+                    newValues: ['priority' => $newPriority],
+                    isInternal: false,
+                    createdAt: $now
+                );
+            }
+
+            if ($subjectChanged || $descriptionChanged) {
+                $oldVals = [];
+                $newVals = [];
+                if ($subjectChanged) {
+                    $oldVals['subject'] = $oldSubject;
+                    $newVals['subject'] = $newSubject;
+                }
+                if ($descriptionChanged) {
+                    $newVals['description_updated'] = true;
+                }
+
+                $this->ticketActivityService->record(
+                    ticket: $locked,
+                    action: TicketActivity::ACTION_UPDATED,
+                    actor: $customer,
+                    description: 'Ticket details updated',
+                    oldValues: ! empty($oldVals) ? $oldVals : null,
+                    newValues: $newVals,
+                    isInternal: false,
+                    createdAt: $now
+                );
+            }
+
+            return [
+                'id' => (int) $locked->id,
+                'ticket_number' => (string) $locked->ticket_number,
+                'subject' => (string) $locked->subject,
+                'updated' => true,
+            ];
+        });
+    }
+
+    /**
      * Apply validated search and filter parameters while preserving customer ownership boundaries.
      *
      * @param  array<string, mixed>  $filters
@@ -397,6 +704,21 @@ class TicketService
 
         if (! empty($filters['status_type']) && array_key_exists($filters['status_type'], TicketStatus::types())) {
             $query->ofStatusType((string) $filters['status_type']);
+        }
+
+        if (! empty($filters['status_group']) && is_string($filters['status_group'])) {
+            $groupTypes = match ($filters['status_group']) {
+                'open' => [TicketStatus::TYPE_OPEN, TicketStatus::TYPE_IN_PROGRESS, TicketStatus::TYPE_ON_HOLD],
+                'awaiting_customer' => [TicketStatus::TYPE_AWAITING_CUSTOMER],
+                'resolved' => [TicketStatus::TYPE_RESOLVED, TicketStatus::TYPE_CLOSED],
+                default => null,
+            };
+
+            if ($groupTypes !== null) {
+                $query->whereHas('status', function (Builder $statusQuery) use ($groupTypes) {
+                    $statusQuery->withTrashed()->whereIn('type', $groupTypes);
+                });
+            }
         }
 
         if (! empty($filters['priority']) && array_key_exists($filters['priority'], Ticket::priorities())) {
@@ -467,6 +789,7 @@ class TicketService
             'priority' => [
                 'value' => (string) $ticket->priority,
                 'label' => $ticket->priority_label,
+                'meta' => $ticket->priority_meta,
             ],
             'created_at' => AppServiceProvider::formatAppDateTime($ticket->created_at, '—'),
             'last_public_activity_at' => AppServiceProvider::formatAppDateTime(
@@ -474,6 +797,7 @@ class TicketService
                 '—'
             ),
             'has_unread' => $hasUnreadInitial || $hasUnreadReply,
+            'can_edit' => $this->canEditTicket($ticket, $customer),
         ];
     }
 

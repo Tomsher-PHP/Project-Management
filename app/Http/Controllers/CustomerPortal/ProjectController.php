@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\CustomerPortal\ProjectFilterRequest;
 use App\Models\Customer;
 use App\Services\CustomerPortal\ProjectService;
+use App\Services\CustomerPortal\TicketService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -15,7 +16,8 @@ use Symfony\Component\HttpFoundation\Response;
 class ProjectController extends Controller
 {
     public function __construct(
-        private readonly ProjectService $projectService
+        private readonly ProjectService $projectService,
+        private readonly TicketService $ticketService
     ) {}
 
     public function index(ProjectFilterRequest $request): View
@@ -53,7 +55,7 @@ class ProjectController extends Controller
 
     public function tab(Request $request, int $project, string $tab): JsonResponse
     {
-        $allowedTabs = ['overview', 'timelines', 'history'];
+        $allowedTabs = ['overview', 'timelines', 'history', 'tickets'];
         abort_unless(in_array($tab, $allowedTabs, true), Response::HTTP_NOT_FOUND);
 
         $guard = (string) config('customer_portal.authentication.guard', 'customer');
@@ -73,6 +75,14 @@ class ProjectController extends Controller
             'history' => view('customer-portal.projects.partials.tabs.history', [
                 'project' => $projectDetails,
                 ...$this->projectService->getCustomerHistory($customer, $project),
+            ])->render(),
+            'tickets' => view('customer-portal.projects.partials.tabs.tickets', [
+                'project' => $projectDetails,
+                'tickets' => $this->ticketService->getProjectTickets($customer, $project, [
+                    'page' => $request->integer('page', 1),
+                    'per_page' => $request->integer('per_page', TicketService::DEFAULT_PER_PAGE),
+                ]),
+                'canCreateTicket' => $this->ticketService->isProjectEligibleForTickets($customer, $project),
             ])->render(),
         };
 

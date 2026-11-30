@@ -52,6 +52,20 @@
     "file": "assets/note-files-modal-CFZnvcW7.js",
     "name": "note-files-modal"
   },
+  "_quill-CqGrDw4D.css": {
+    "file": "assets/quill-CqGrDw4D.css",
+    "src": "_quill-CqGrDw4D.css"
+  },
+  "_quill.snow-CMbELDEr.js": {
+    "file": "assets/quill.snow-CMbELDEr.js",
+    "name": "quill.snow",
+    "imports": [
+      "__commonjsHelpers-Cpj98o6Y.js"
+    ],
+    "css": [
+      "assets/quill-CqGrDw4D.css"
+    ]
+  },
   "_sweetalert2.esm.all-YZDMVk0e.js": {
     "file": "assets/sweetalert2.esm.all-YZDMVk0e.js",
     "name": "sweetalert2.esm.all"
@@ -83,17 +97,6 @@
     "file": "assets/tom-select-0sN9vRSW.js",
     "name": "tom-select"
   },
-  "_tom-select-39c7LKqe.css": {
-    "file": "assets/tom-select-39c7LKqe.css",
-    "src": "_tom-select-39c7LKqe.css"
-  },
-  "_tom-select-6tUuC_Lq.js": {
-    "file": "assets/tom-select-6tUuC_Lq.js",
-    "name": "tom-select",
-    "css": [
-      "assets/tom-select-39c7LKqe.css"
-    ]
-  },
   "_weekpicker-CPVHNp86.js": {
     "file": "assets/weekpicker-CPVHNp86.js",
     "name": "weekpicker",
@@ -102,11 +105,11 @@
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-Oaa0_fum.css",
+    "file": "assets/app-B-uTwDs8.css",
     "src": "resources/css/app.css"
   },
   "resources/css/customer-portal/app.css": {
-    "file": "assets/app-Dg8XjAQi.css",
+    "file": "assets/app-CGpBngl-.css",
     "src": "resources/css/customer-portal/app.css",
     "isEntry": true,
     "name": "app",
@@ -151,14 +154,14 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-BlNkqKYZ.js",
+    "file": "assets/app-DPEv94kX.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
     "imports": [
       "_sweetalert2.esm.all-YZDMVk0e.js",
       "_alert-kNjqpuwD.js",
-      "_tom-select-6tUuC_Lq.js",
+      "_quill.snow-CMbELDEr.js",
       "__commonjsHelpers-Cpj98o6Y.js",
       "_estimated-time-input-CIuy8ceU.js",
       "resources/js/modules/broadcasts/broadcasts-drawer.js",
@@ -171,20 +174,20 @@
       "_flatpickr.min-Cc3t1Oke.js"
     ],
     "css": [
-      "assets/app-Bf4bJ6eu.css",
       "assets/task-running-timer-Dq6AJ94f.css"
     ]
   },
   "resources/js/customer-portal/app.js": {
-    "file": "assets/app-BPmQfttb.js",
+    "file": "assets/app-JchpG3ot.js",
     "name": "app",
     "src": "resources/js/customer-portal/app.js",
     "isEntry": true,
     "imports": [
-      "_tom-select-6tUuC_Lq.js",
+      "_quill.snow-CMbELDEr.js",
       "_tom-select-0sN9vRSW.js",
       "_datepicker-DWdH-Ouy.js",
       "_timepicker-BgMmsOv3.js",
+      "__commonjsHelpers-Cpj98o6Y.js",
       "_flatpickr.min-Cc3t1Oke.js"
     ]
   },
@@ -850,5 +853,17 @@
       "_tom-select-0sN9vRSW.js",
       "_sweetalert2.esm.all-YZDMVk0e.js"
     ]
+  },
+  "resources/js/settings/ticket-categories.js": {
+    "file": "assets/ticket-categories-C5bSjHx5.js",
+    "name": "ticket-categories",
+    "src": "resources/js/settings/ticket-categories.js",
+    "isEntry": true
+  },
+  "resources/js/settings/ticket-statuses.js": {
+    "file": "assets/ticket-statuses-CIRc_YVn.js",
+    "name": "ticket-statuses",
+    "src": "resources/js/settings/ticket-statuses.js",
+    "isEntry": true
   }
 }

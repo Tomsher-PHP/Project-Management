@@ -2,6 +2,8 @@
     $portalCustomer = Auth::guard(config('customer_portal.authentication.guard', 'customer'))->user();
     $isDashboardActive = request()->routeIs('customer.dashboard');
     $isProjectsActive = request()->routeIs('customer.projects.*');
+    $isTicketsActive = request()->routeIs('customer.tickets.*');
+    $unreadTicketsCount = (int) ($cpUnreadTicketsCount ?? 0);
     $sidebarItemActiveClass = 'text-success-400 dark:text-success-300';
     $sidebarItemInactiveClass = 'text-bgray-900 dark:text-white';
 @endphp
@@ -58,6 +60,23 @@
                                     </span>
                                     <span class="item-text text-base font-medium leading-none {{ $isProjectsActive ? $sidebarItemActiveClass : '' }}">Projects</span>
                                 </div>
+                            </div>
+                        </a>
+                    </li>
+                    <li class="item py-[8px] {{ $isTicketsActive ? $sidebarItemActiveClass : $sidebarItemInactiveClass }}">
+                        <a href="{{ route('customer.tickets.index') }}">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center">
+                                    <span class="item-ico mr-3 scale-90 inline-flex items-center justify-center">
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
+                                        </svg>
+                                    </span>
+                                    <span class="item-text text-base font-medium leading-none {{ $isTicketsActive ? $sidebarItemActiveClass : '' }}">Tickets</span>
+                                </div>
+                                <span data-cp-sidebar-unread-badge class="ml-2 inline-flex min-w-[20px] items-center justify-center rounded-full bg-success-300 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white {{ $unreadTicketsCount > 0 ? '' : 'hidden' }}">
+                                    {{ $unreadTicketsCount }}
+                                </span>
                             </div>
                         </a>
                     </li>

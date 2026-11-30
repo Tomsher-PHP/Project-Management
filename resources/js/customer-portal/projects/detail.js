@@ -111,6 +111,13 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    document.addEventListener('cp:ticket-saved', () => {
+        const ticketsPanel = getPanel('tickets');
+        if (ticketsPanel && ticketsPanel.dataset.loaded === 'true') {
+            loadTab('tickets', { forceReload: true });
+        }
+    });
+
     const requestedTab = params.get('tab');
     const initialTab = availableTabs.includes(requestedTab)
         ? requestedTab
