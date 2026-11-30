@@ -5,15 +5,7 @@
         <x-back-button :url="route('settings.index')" label="Back" />
 
         @can('ticket_settings.create')
-            <x-button.create-button type="button"
-                class="modal-open"
-                data-target="#multi-step-modal"
-                data-module="Ticket Category"
-                data-url="{{ route('settings.ticket-categories.store') }}"
-                data-method="POST"
-                data-sort_order="{{ $nextSortOrder }}"
-                data-color="#64748B"
-                label="Ticket Category" />
+            <x-button.create-button type="button" class="modal-open" data-target="#multi-step-modal" data-module="Ticket Category" data-url="{{ route('settings.ticket-categories.store') }}" data-method="POST" data-sort_order="{{ $nextSortOrder }}" data-color="#64748B" label="Ticket Category" />
         @endcan
 
         <x-filters.button />
@@ -23,11 +15,6 @@
         <section class="mb-6 2xl:mb-0 2xl:flex-1">
             <div class="w-full rounded-lg bg-white px-[24px] py-[20px] dark:bg-darkblack-600">
                 @include('settings.ticket-tabs', ['currentTab' => 'categories'])
-
-                <div class="mb-4">
-                    <h2 class="text-lg font-semibold text-bgray-900 dark:text-bgray-300">Ticket Categories</h2>
-                    <p class="text-sm text-bgray-600 dark:text-bgray-300">Manage categories used to classify customer support tickets.</p>
-                </div>
 
                 <div class="flex flex-col space-y-5">
                     <div class="table-content w-full overflow-x-auto">
@@ -114,28 +101,13 @@
                                     </td>
                                     <td class="px-6 py-5 xl:w-[140px] xl:px-0">
                                         <div class="flex w-full items-center" @if ($isProtected) title="{{ $ticketCategory->is_system ? 'System categories cannot be deactivated.' : 'The default category cannot be deactivated.' }}" @endif>
-                                            <x-status-toggle :model="$ticketCategory"
-                                                route="settings.ticket-categories.toggleStatus"
-                                                entity="ticket_category"
-                                                permission="ticket_settings.edit" />
+                                            <x-status-toggle :model="$ticketCategory" route="settings.ticket-categories.toggleStatus" entity="ticket_category" permission="ticket_settings.edit" />
                                         </div>
                                     </td>
                                     <td class="px-6 py-5 xl:w-[140px] xl:px-0">
                                         <div class="flex w-full items-center space-x-2">
                                             @can('ticket_settings.edit')
-                                                <x-edit-button action="javascript:void(0)"
-                                                    class="edit-record"
-                                                    data-modal="multi-step-modal"
-                                                    data-url="{{ route('settings.ticket-categories.update', $ticketCategory->id) }}"
-                                                    data-name="{{ $ticketCategory->name }}"
-                                                    data-color="{{ $ticketCategory->color }}"
-                                                    data-sort_order="{{ $ticketCategory->sort_order }}"
-                                                    data-is_default="{{ (int) $ticketCategory->is_default }}"
-                                                    data-is_system="{{ (int) $ticketCategory->is_system }}"
-                                                    data-is_active="{{ (int) $ticketCategory->is_active }}"
-                                                    data-method="PUT"
-                                                    data-module="Ticket Category"
-                                                    title="Edit Ticket Category" />
+                                                <x-edit-button action="javascript:void(0)" class="edit-record" data-modal="multi-step-modal" data-url="{{ route('settings.ticket-categories.update', $ticketCategory->id) }}" data-name="{{ $ticketCategory->name }}" data-color="{{ $ticketCategory->color }}" data-sort_order="{{ $ticketCategory->sort_order }}" data-is_default="{{ (int) $ticketCategory->is_default }}" data-is_system="{{ (int) $ticketCategory->is_system }}" data-is_active="{{ (int) $ticketCategory->is_active }}" data-method="PUT" data-module="Ticket Category" title="Edit Ticket Category" />
                                             @endcan
                                             @can('ticket_settings.delete')
                                                 @if (!$isProtected)
@@ -156,11 +128,7 @@
         </section>
     </div>
 
-    <x-form-modal modalId="multi-step-modal"
-        module="Ticket Category"
-        formId="ticketCategoryForm"
-        action="{{ route('settings.ticket-categories.store') }}"
-        button="Create Ticket Category">
+    <x-form-modal modalId="multi-step-modal" module="Ticket Category" formId="ticketCategoryForm" action="{{ route('settings.ticket-categories.store') }}" button="Create Ticket Category">
         @include('settings.ticket-categories._form-fields')
     </x-form-modal>
 

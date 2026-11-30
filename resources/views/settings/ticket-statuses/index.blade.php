@@ -5,16 +5,7 @@
         <x-back-button :url="route('settings.index')" label="Back" />
 
         @can('ticket_settings.create')
-            <x-button.create-button type="button"
-                class="modal-open"
-                data-target="#multi-step-modal"
-                data-module="Ticket Status"
-                data-url="{{ route('settings.ticket-statuses.store') }}"
-                data-method="POST"
-                data-sort_order="{{ $nextSortOrder }}"
-                data-color="#3B82F6"
-                data-type="{{ \App\Models\TicketStatus::TYPE_OPEN }}"
-                label="Ticket Status" />
+            <x-button.create-button type="button" class="modal-open" data-target="#multi-step-modal" data-module="Ticket Status" data-url="{{ route('settings.ticket-statuses.store') }}" data-method="POST" data-sort_order="{{ $nextSortOrder }}" data-color="#3B82F6" data-type="{{ \App\Models\TicketStatus::TYPE_OPEN }}" label="Ticket Status" />
         @endcan
 
         <x-filters.button />
@@ -24,11 +15,6 @@
         <section class="mb-6 2xl:mb-0 2xl:flex-1">
             <div class="w-full rounded-lg bg-white px-[24px] py-[20px] dark:bg-darkblack-600">
                 @include('settings.ticket-tabs', ['currentTab' => 'statuses'])
-
-                <div class="mb-4">
-                    <h2 class="text-lg font-semibold text-bgray-900 dark:text-bgray-300">Ticket Statuses</h2>
-                    <p class="text-sm text-bgray-600 dark:text-bgray-300">Configure ticket statuses and manage ticket workflow classifications.</p>
-                </div>
 
                 <div class="flex flex-col space-y-5">
                     <div class="table-content w-full overflow-x-auto">
@@ -125,29 +111,13 @@
                                     </td>
                                     <td class="px-6 py-5 xl:w-[120px] xl:px-0">
                                         <div class="flex w-full items-center" @if ($isProtected) title="{{ $ticketStatus->is_system ? 'System statuses cannot be deactivated.' : 'The default status cannot be deactivated.' }}" @endif>
-                                            <x-status-toggle :model="$ticketStatus"
-                                                route="settings.ticket-statuses.toggleStatus"
-                                                entity="ticket_status"
-                                                permission="ticket_settings.edit" />
+                                            <x-status-toggle :model="$ticketStatus" route="settings.ticket-statuses.toggleStatus" entity="ticket_status" permission="ticket_settings.edit" />
                                         </div>
                                     </td>
                                     <td class="px-6 py-5 xl:w-[130px] xl:px-0">
                                         <div class="flex w-full items-center space-x-2">
                                             @can('ticket_settings.edit')
-                                                <x-edit-button action="javascript:void(0)"
-                                                    class="edit-record"
-                                                    data-modal="multi-step-modal"
-                                                    data-url="{{ route('settings.ticket-statuses.update', $ticketStatus->id) }}"
-                                                    data-name="{{ $ticketStatus->name }}"
-                                                    data-type="{{ $ticketStatus->type }}"
-                                                    data-color="{{ $ticketStatus->color }}"
-                                                    data-sort_order="{{ $ticketStatus->sort_order }}"
-                                                    data-is_default="{{ (int) $ticketStatus->is_default }}"
-                                                    data-is_system="{{ (int) $ticketStatus->is_system }}"
-                                                    data-is_active="{{ (int) $ticketStatus->is_active }}"
-                                                    data-method="PUT"
-                                                    data-module="Ticket Status"
-                                                    title="Edit Ticket Status" />
+                                                <x-edit-button action="javascript:void(0)" class="edit-record" data-modal="multi-step-modal" data-url="{{ route('settings.ticket-statuses.update', $ticketStatus->id) }}" data-name="{{ $ticketStatus->name }}" data-type="{{ $ticketStatus->type }}" data-color="{{ $ticketStatus->color }}" data-sort_order="{{ $ticketStatus->sort_order }}" data-is_default="{{ (int) $ticketStatus->is_default }}" data-is_system="{{ (int) $ticketStatus->is_system }}" data-is_active="{{ (int) $ticketStatus->is_active }}" data-method="PUT" data-module="Ticket Status" title="Edit Ticket Status" />
                                             @endcan
                                             @can('ticket_settings.delete')
                                                 @if (!$isProtected)
@@ -168,11 +138,7 @@
         </section>
     </div>
 
-    <x-form-modal modalId="multi-step-modal"
-        module="Ticket Status"
-        formId="ticketStatusForm"
-        action="{{ route('settings.ticket-statuses.store') }}"
-        button="Create Ticket Status">
+    <x-form-modal modalId="multi-step-modal" module="Ticket Status" formId="ticketStatusForm" action="{{ route('settings.ticket-statuses.store') }}" button="Create Ticket Status">
         @include('settings.ticket-statuses._form-fields')
     </x-form-modal>
 
