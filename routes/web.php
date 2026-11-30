@@ -479,6 +479,9 @@ Route::middleware([
                 Route::match(['post', 'delete'], '/clients/{client}/revoke', 'revokeClient')->middleware('permission.type:data_sync_settings.delete')->name('clients.revoke');
             });
         });
+
+        // Ticket Settings Routes
+
     });
 
     Route::get('/daily-work-report/preview', DailyWorkReportPreviewController::class)->middleware(['auth'])->name('daily-work-report.preview');
