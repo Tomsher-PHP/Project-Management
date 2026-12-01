@@ -1,14 +1,7 @@
 @extends('layouts.master')
 
 @section('page-content')
-    <div
-        data-ticket-page-root
-        data-index-url="{{ route('tickets.index') }}"
-        data-create-url="{{ route('tickets.create') }}"
-        data-store-url="{{ route('tickets.store') }}"
-        data-edit-url-template="{{ route('tickets.edit', ['ticket' => '__TICKET__']) }}"
-        data-update-url-template="{{ route('tickets.update', ['ticket' => '__TICKET__']) }}"
-    >
+    <div data-ticket-page-root data-index-url="{{ route('tickets.index') }}" data-create-url="{{ route('tickets.create') }}" data-store-url="{{ route('tickets.store') }}" data-edit-url-template="{{ route('tickets.edit', ['ticket' => '__TICKET__']) }}" data-update-url-template="{{ route('tickets.update', ['ticket' => '__TICKET__']) }}">
         <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-3">
                 @can('ticket.create')

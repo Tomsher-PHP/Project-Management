@@ -531,14 +531,23 @@ function initAdministratorTicketsPage() {
     });
 
     if (listContainer) {
+        const indexPathname = indexUrl
+            ? new URL(indexUrl, window.location.origin).pathname
+            : window.location.pathname;
+
         listContainer.addEventListener('click', (event) => {
             const link = event.target.closest('a[href]');
             if (!link) return;
             const href = link.getAttribute('href');
             if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
-            if (!href.includes(indexUrl) && !href.startsWith('?')) return;
+
+            const resolvedUrl = new URL(href, window.location.href);
+            if (resolvedUrl.pathname !== indexPathname) {
+                return;
+            }
+
             event.preventDefault();
-            refreshListing(href);
+            refreshListing(resolvedUrl.toString());
         });
     }
 }
