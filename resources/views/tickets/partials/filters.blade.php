@@ -4,7 +4,7 @@
     <label class="text-sm font-medium text-bgray-700 dark:text-bgray-50">Project</label>
     <select name="project_id" class="tom-select-lazy w-full" data-route="{{ route('projects.search') }}" data-sort="0" data-placeholder="All Projects" data-allow-empty-option="true">
         <option value="">All Projects</option>
-        @if (! empty($filterOptions['selected_project']))
+        @if (!empty($filterOptions['selected_project']))
             <option value="{{ $filterOptions['selected_project']['id'] }}" selected>
                 {{ $filterOptions['selected_project']['name'] }} ({{ $filterOptions['selected_project']['project_code'] }})
             </option>

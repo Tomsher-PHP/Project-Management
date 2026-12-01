@@ -45,8 +45,7 @@
                 @endphp
                 @forelse ($tickets as $ticket)
                     @php
-                        $isUnread = ($ticket->created_by_type === \App\Models\Customer::class && ! $ticket->is_read)
-                            || (bool) ($ticket->has_unread_customer_reply ?? false);
+                        $isUnread = ($ticket->created_by_type === \App\Models\Customer::class && !$ticket->is_read) || (bool) ($ticket->has_unread_customer_reply ?? false);
                         $priorityMeta = $ticket->priority_meta;
                     @endphp
                     <tr class="border-b border-bgray-300 dark:border-darkblack-400 {{ config('assets.classes.table_row_hover') }}">
