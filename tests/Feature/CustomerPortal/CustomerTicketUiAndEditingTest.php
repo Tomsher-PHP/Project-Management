@@ -364,4 +364,61 @@ class CustomerTicketUiAndEditingTest extends TestCase
             ->assertOk();
         $this->assertStringNotContainsString('data-cp-ticket-create-trigger', $archTabRes->json('html'));
     }
+
+    public function test_sorting_view_button_links_and_filter_options(): void
+    {
+        $coreService = app(CoreTicketService::class);
+
+        $t1 = $coreService->create($this->customerA, [
+            'project_id' => $this->projectA->id,
+            'category_id' => $this->defaultCategory->id,
+            'subject' => 'Alpha First',
+            'description' => '<p>First</p>',
+            'priority' => Ticket::PRIORITY_LOW,
+        ]);
+
+        $t2 = $coreService->create($this->customerA, [
+            'project_id' => $this->projectA->id,
+            'category_id' => $this->otherCategory->id,
+            'subject' => 'Zulu Second',
+            'description' => '<p>Second</p>',
+            'priority' => Ticket::PRIORITY_URGENT,
+        ]);
+
+        $jarA = $this->signInCustomerWithJar($this->customerA);
+
+        // Main listing renders sortable headers, View button hrefs, and active filter options
+        $page = $this->sendWithJar('GET', route('customer.tickets.index', [], false), $jarA);
+        $page->assertOk();
+        $page->assertSee(route('customer.tickets.show', $t1->id, false), false);
+        $page->assertSee('sort_by=subject', false);
+        $page->assertSee('sort_by=project.name', false);
+        $page->assertSee('sort_by=category.name', false);
+        $page->assertSee('sort_by=priority', false);
+        $page->assertSee('sort_by=status.name', false);
+        $page->assertSee('sort_by=last_public_activity_at', false);
+        $page->assertSeeText($this->otherCategory->name);
+
+        // Database-level sorting by subject asc/desc and priority desc
+        $ascRes = $this->sendJsonWithJar('GET', route('customer.tickets.index', ['sort_by' => 'subject', 'sort_dir' => 'asc'], false), $jarA)->assertOk();
+        $this->assertSame($t1->id, $ascRes->json('data.tickets.data.0.id'));
+
+        $descRes = $this->sendJsonWithJar('GET', route('customer.tickets.index', ['sort_by' => 'subject', 'sort_dir' => 'desc'], false), $jarA)->assertOk();
+        $this->assertSame($t2->id, $descRes->json('data.tickets.data.0.id'));
+
+        $prioDesc = $this->sendJsonWithJar('GET', route('customer.tickets.index', ['sort_by' => 'priority', 'sort_dir' => 'desc'], false), $jarA)->assertOk();
+        $this->assertSame($t2->id, $prioDesc->json('data.tickets.data.0.id'));
+
+        // Relationship sorting works at DB level
+        $this->sendJsonWithJar('GET', route('customer.tickets.index', ['sort_by' => 'project.name', 'sort_dir' => 'asc'], false), $jarA)->assertOk();
+        $this->sendJsonWithJar('GET', route('customer.tickets.index', ['sort_by' => 'category.name', 'sort_dir' => 'asc'], false), $jarA)->assertOk();
+        $this->sendJsonWithJar('GET', route('customer.tickets.index', ['sort_by' => 'status.name', 'sort_dir' => 'asc'], false), $jarA)->assertOk();
+
+        // Invalid sort_by rejected
+        $this->sendJsonWithJar('GET', route('customer.tickets.index', ['sort_by' => 'last_internal_activity_at'], false), $jarA)->assertUnprocessable();
+
+        // Project detail Tickets tab also renders View button href
+        $tabRes = $this->sendJsonWithJar('GET', route('customer.projects.tabs.show', ['project' => $this->projectA->id, 'tab' => 'tickets'], false), $jarA)->assertOk();
+        $this->assertStringContainsString(route('customer.tickets.show', $t1->id, false), $tabRes->json('html'));
+    }
 }

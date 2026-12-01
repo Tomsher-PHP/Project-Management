@@ -26,26 +26,38 @@
                     <thead>
                         <tr class="border-b border-bgray-300 dark:border-darkblack-400">
                             <td class="px-6 py-2 xl:px-0">
-                                <span class="text-base font-medium text-bgray-600 dark:text-bgray-300">Ticket</span>
+                                <div class="flex w-full items-center space-x-2.5">
+                                    <x-sorting.sortable-column column="subject" label="Ticket" />
+                                </div>
                             </td>
                             @if (! $hideProjectColumn)
                                 <td class="px-6 py-2 xl:w-[200px] xl:px-0">
-                                    <span class="text-base font-medium text-bgray-600 dark:text-bgray-300">Project</span>
+                                    <div class="flex w-full items-center space-x-2.5">
+                                        <x-sorting.sortable-column column="project.name" label="Project" />
+                                    </div>
                                 </td>
                             @endif
                             <td class="px-6 py-2 xl:w-[155px] xl:px-0">
-                                <span class="text-base font-medium text-bgray-600 dark:text-bgray-300">Category</span>
+                                <div class="flex w-full items-center space-x-2.5">
+                                    <x-sorting.sortable-column column="category.name" label="Category" />
+                                </div>
                             </td>
                             <td class="px-6 py-2 xl:w-[120px] xl:px-0">
-                                <span class="text-base font-medium text-bgray-600 dark:text-bgray-300">Priority</span>
+                                <div class="flex w-full items-center space-x-2.5">
+                                    <x-sorting.sortable-column column="priority" label="Priority" />
+                                </div>
                             </td>
                             <td class="px-6 py-2 xl:w-[155px] xl:px-0">
-                                <span class="text-base font-medium text-bgray-600 dark:text-bgray-300">Status</span>
+                                <div class="flex w-full items-center space-x-2.5">
+                                    <x-sorting.sortable-column column="status.name" label="Status" />
+                                </div>
                             </td>
                             <td class="px-6 py-2 xl:w-[175px] xl:px-0">
-                                <span class="text-base font-medium text-bgray-600 dark:text-bgray-300">Last Updated</span>
+                                <div class="flex w-full items-center space-x-2.5">
+                                    <x-sorting.sortable-column column="last_public_activity_at" label="Last Updated" />
+                                </div>
                             </td>
-                            <td class="px-6 py-2 xl:w-[90px] xl:px-0">
+                            <td class="px-6 py-2 xl:w-[110px] xl:px-0">
                                 <span class="text-base font-medium text-bgray-600 dark:text-bgray-300">Actions</span>
                             </td>
                         </tr>

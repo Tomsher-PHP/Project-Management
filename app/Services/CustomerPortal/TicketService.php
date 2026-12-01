@@ -36,7 +36,10 @@ class TicketService
     public const ALLOWED_SORT_COLUMNS = [
         'ticket_number',
         'subject',
+        'project.name',
+        'category.name',
         'priority',
+        'status.name',
         'created_at',
         'last_public_activity_at',
     ];
@@ -200,13 +203,34 @@ class TicketService
         $sortBy = $filters['sort_by'] ?? null;
         $sortDir = ($filters['sort_dir'] ?? 'asc') === 'desc' ? 'desc' : 'asc';
         if (is_string($sortBy) && in_array($sortBy, self::ALLOWED_SORT_COLUMNS, true)) {
-            if ($sortBy === 'last_public_activity_at') {
-                $query->orderByRaw('COALESCE(tickets.last_public_activity_at, tickets.created_at) ' . $sortDir)
-                    ->orderByDesc('tickets.id');
-            } else {
-                $query->orderBy('tickets.' . $sortBy, $sortDir)
-                    ->orderByDesc('tickets.id');
-            }
+            match ($sortBy) {
+                'last_public_activity_at' => $query->orderByRaw('COALESCE(tickets.last_public_activity_at, tickets.created_at) ' . $sortDir),
+                'project.name' => $query
+                    ->leftJoin('projects as sort_projects', 'sort_projects.id', '=', 'tickets.project_id')
+                    ->orderByRaw(
+                        'CASE WHEN sort_projects.customer_id = ? AND sort_projects.is_system = 0 THEN sort_projects.name ELSE ? END ' . $sortDir,
+                        [$customer->getKey(), 'Archived Project']
+                    ),
+                'category.name' => $query->orderBy(
+                    TicketCategory::withTrashed()
+                        ->select('name')
+                        ->whereColumn('ticket_categories.id', 'tickets.category_id')
+                        ->limit(1),
+                    $sortDir
+                ),
+                'status.name' => $query->orderBy(
+                    TicketStatus::withTrashed()
+                        ->select('name')
+                        ->whereColumn('ticket_statuses.id', 'tickets.status_id')
+                        ->limit(1),
+                    $sortDir
+                ),
+                'priority' => $query->orderByRaw(
+                    "CASE tickets.priority WHEN 'low' THEN 1 WHEN 'medium' THEN 2 WHEN 'high' THEN 3 WHEN 'urgent' THEN 4 ELSE 5 END " . $sortDir
+                ),
+                default => $query->orderBy('tickets.' . $sortBy, $sortDir),
+            };
+            $query->orderByDesc('tickets.id');
         } else {
             $query->orderByRaw('COALESCE(tickets.last_public_activity_at, tickets.created_at) DESC')
                 ->orderByDesc('tickets.id');
@@ -288,54 +312,55 @@ class TicketService
     {
         $baseQuery = $this->baseCustomerQuery($customer);
 
-        $projectIds = (clone $baseQuery)->distinct()->pluck('tickets.project_id');
         $categoryIds = (clone $baseQuery)->distinct()->pluck('tickets.category_id');
         $statusIds = (clone $baseQuery)->distinct()->pluck('tickets.status_id');
 
-        // Only expose projects still owned by this customer (never expose reassigned projects' new details)
-        $projects = $projectIds->isEmpty()
-            ? collect()
-            : Project::query()
-                ->whereIn('id', $projectIds)
-                ->where('customer_id', $customer->getKey())
-                ->where('is_system', false)
-                ->orderBy('name')
-                ->get(['id', 'name', 'project_code'])
-                ->map(fn (Project $project): array => [
-                    'id' => (int) $project->id,
-                    'name' => (string) $project->name,
-                    'project_code' => (string) $project->project_code,
-                ])
-                ->values();
+        // Only expose projects owned by this customer (never expose reassigned projects' new details)
+        $projects = Project::query()
+            ->forCustomer($customer)
+            ->orderBy('name')
+            ->get(['id', 'name', 'project_code'])
+            ->map(fn (Project $project): array => [
+                'id' => (int) $project->id,
+                'name' => (string) $project->name,
+                'project_code' => (string) $project->project_code,
+            ])
+            ->values();
 
-        $categories = $categoryIds->isEmpty()
-            ? collect()
-            : TicketCategory::withTrashed()
-                ->whereIn('id', $categoryIds)
-                ->orderBy('sort_order')
-                ->orderBy('name')
-                ->get(['id', 'name', 'color'])
-                ->map(fn (TicketCategory $category): array => [
-                    'id' => (int) $category->id,
-                    'name' => (string) $category->name,
-                    'color' => $this->sanitizeColor($category->color, '#64748B'),
-                ])
-                ->values();
+        $categories = TicketCategory::withTrashed()
+            ->where(function (Builder $q) use ($categoryIds) {
+                $q->where('is_active', true)->whereNull('deleted_at');
+                if ($categoryIds->isNotEmpty()) {
+                    $q->orWhereIn('id', $categoryIds);
+                }
+            })
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get(['id', 'name', 'color'])
+            ->map(fn (TicketCategory $category): array => [
+                'id' => (int) $category->id,
+                'name' => (string) $category->name,
+                'color' => $this->sanitizeColor($category->color, '#64748B'),
+            ])
+            ->values();
 
-        $statuses = $statusIds->isEmpty()
-            ? collect()
-            : TicketStatus::withTrashed()
-                ->whereIn('id', $statusIds)
-                ->orderBy('sort_order')
-                ->orderBy('name')
-                ->get(['id', 'name', 'color', 'type'])
-                ->map(fn (TicketStatus $status): array => [
-                    'id' => (int) $status->id,
-                    'name' => (string) $status->name,
-                    'color' => $this->sanitizeColor($status->color, '#6B7280'),
-                    'type' => (string) $status->type,
-                ])
-                ->values();
+        $statuses = TicketStatus::withTrashed()
+            ->where(function (Builder $q) use ($statusIds) {
+                $q->where('is_active', true)->whereNull('deleted_at');
+                if ($statusIds->isNotEmpty()) {
+                    $q->orWhereIn('id', $statusIds);
+                }
+            })
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get(['id', 'name', 'color', 'type'])
+            ->map(fn (TicketStatus $status): array => [
+                'id' => (int) $status->id,
+                'name' => (string) $status->name,
+                'color' => $this->sanitizeColor($status->color, '#6B7280'),
+                'type' => (string) $status->type,
+            ])
+            ->values();
 
         return [
             'projects' => $projects,

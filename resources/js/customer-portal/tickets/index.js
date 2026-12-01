@@ -160,7 +160,23 @@ export function initCustomerTicketsListing() {
             return;
         }
 
-        const pageLink = event.target.closest('a[href]');
+        const sortLink = event.target.closest('thead a[href]');
+        if (sortLink && listContainer.contains(sortLink)) {
+            const href = sortLink.getAttribute('href');
+            if (!href || href === '#') return;
+            event.preventDefault();
+            const sortUrl = new URL(href, window.location.origin);
+            if (sortByInput) {
+                sortByInput.value = sortUrl.searchParams.get('sort_by') || '';
+            }
+            if (sortDirInput) {
+                sortDirInput.value = sortUrl.searchParams.get('sort_dir') || 'asc';
+            }
+            fetchListing(buildQueryUrl(1));
+            return;
+        }
+
+        const pageLink = event.target.closest('nav a[href], .pagination a[href]');
         if (pageLink && listContainer.contains(pageLink)) {
             const href = pageLink.getAttribute('href');
             if (!href || href === '#') return;
