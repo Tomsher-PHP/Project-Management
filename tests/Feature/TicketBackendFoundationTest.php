@@ -333,37 +333,20 @@ class TicketBackendFoundationTest extends TestCase
         $coordinator = $this->makeEmployee(['ticket.view']);
         $manager = $this->makeEmployee(['ticket.view']);
 
-        // Only manager
         $this->addMember($this->eligibleProject, $manager, 'manager');
-        $t1 = app(TicketService::class)->create($creator, [
-            'project_id' => $this->eligibleProject->id,
-            'subject' => 'Manager Fallback',
-            'description' => '<p>Body</p>',
-        ]);
-        $this->assertSame($manager->id, $t1->assigned_to);
-
-        // Coordinator takes precedence over manager
         $this->addMember($this->eligibleProject, $coordinator, 'coordinator');
-        $t2 = app(TicketService::class)->create($creator, [
-            'project_id' => $this->eligibleProject->id,
-            'subject' => 'Coordinator Fallback',
-            'description' => '<p>Body</p>',
-        ]);
-        $this->assertSame($coordinator->id, $t2->assigned_to);
-
-        // Team leader takes precedence over coordinator and manager
         $this->addMember($this->eligibleProject, $leader, 'team_leader');
-        $t3 = app(TicketService::class)->create($creator, [
+
+        $ticket = app(TicketService::class)->create($creator, [
             'project_id' => $this->eligibleProject->id,
-            'subject' => 'Leader Priority',
+            'subject' => 'Unassigned on Create',
             'description' => '<p>Body</p>',
         ]);
-        $this->assertSame($leader->id, $t3->assigned_to);
 
-        $this->assertDatabaseHas('ticket_activities', [
-            'ticket_id' => $t3->id,
+        $this->assertNull($ticket->assigned_to);
+        $this->assertDatabaseMissing('ticket_activities', [
+            'ticket_id' => $ticket->id,
             'action' => TicketActivity::ACTION_ASSIGNED,
-            'is_internal' => 1,
         ]);
     }
 

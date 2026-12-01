@@ -1430,7 +1430,7 @@ class TicketService
             ]);
         }
 
-        $assignee = $this->resolveInitialAssignee($project);
+        $assignee = null;
         $now = now()->utc();
         $uploadedFiles = [];
 

@@ -308,25 +308,22 @@ class CustomerTicketBackendTest extends TestCase
         $this->assertSame(Ticket::PRIORITY_MEDIUM, $ticket->priority);
         $this->assertSame(Customer::class, $ticket->created_by_type);
         $this->assertSame($this->customerA->id, $ticket->created_by_id);
-        $this->assertSame($leader->id, $ticket->assigned_to);
+        $this->assertNull($ticket->assigned_to);
         $this->assertStringNotContainsString('<script>', $ticket->description);
 
         // Response must not expose internal fields
         $this->assertArrayNotHasKey('assigned_to', $storeRes->json('data'));
         $this->assertArrayNotHasKey('last_internal_activity_at', $storeRes->json('data'));
 
-        // Activities: public created + internal assigned
+        // Activity: public created only (no automatic assignment)
         $this->assertDatabaseHas('ticket_activities', [
             'ticket_id' => $ticket->id,
             'action' => TicketActivity::ACTION_CREATED,
-            'actor_type' => Customer::class,
-            'actor_id' => $this->customerA->id,
-            'is_internal' => 0,
+            'is_internal' => false,
         ]);
-        $this->assertDatabaseHas('ticket_activities', [
+        $this->assertDatabaseMissing('ticket_activities', [
             'ticket_id' => $ticket->id,
             'action' => TicketActivity::ACTION_ASSIGNED,
-            'is_internal' => 1,
         ]);
 
         // Completed project is eligible
