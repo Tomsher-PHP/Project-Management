@@ -541,6 +541,7 @@ class TicketService
         $canEdit = ($user->is_super_admin || $user->can('ticket.edit')) && ! $ticket->trashed();
         $canManageAssignment = $this->canManageAssignment($ticket, $user);
         $canManageStatus = $this->canManageStatus($ticket, $user);
+        $statusOptions = $canManageStatus ? $this->formatStatusTransitionOptions($ticket, $user) : [];
         $unreadInitial = ! $ticket->is_read && $ticket->created_by_type === Customer::class;
 
         $actions = [
@@ -595,6 +596,7 @@ class TicketService
                 'can_reply' => $actions['can_reply'],
                 'can_manage_assignment' => $canManageAssignment,
                 'can_manage_status' => $canManageStatus,
+                'status_options' => $statusOptions,
                 'actions' => $actions,
             ],
             'actions' => $actions,
@@ -1127,7 +1129,33 @@ class TicketService
         $currentStatus = $ticket->status;
         $currentType = (string) $currentStatus->type;
 
-        $available = $this->getAvailableStatusTransitions($ticket, $user)->map(function (TicketStatus $status) use ($currentType): array {
+        return [
+            'ticket_id' => (int) $ticket->getKey(),
+            'current_status' => [
+                'id' => (int) $currentStatus->id,
+                'name' => (string) $currentStatus->name,
+                'type' => $currentType,
+                'color' => (string) ($currentStatus->color ?: '#6B7280'),
+            ],
+            'available_statuses' => $this->formatStatusTransitionOptions($ticket, $user),
+        ];
+    }
+
+    /**
+     * Format permitted target status options with confirmation and reason requirements.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function formatStatusTransitionOptions(Ticket $ticket, User $user): array
+    {
+        $currentStatus = $ticket->status;
+        if (! $currentStatus) {
+            return [];
+        }
+
+        $currentType = (string) $currentStatus->type;
+
+        return $this->getAvailableStatusTransitions($ticket, $user)->map(function (TicketStatus $status) use ($currentType): array {
             $targetType = (string) $status->type;
             $isReopen = $this->ticketLifecycleService->isReopeningTransition($currentType, $targetType);
             $requiresReason = $isReopen || $targetType === TicketStatus::TYPE_CANCELLED;
@@ -1152,18 +1180,7 @@ class TicketService
                 'requires_confirmation' => $confirmationMessage !== null,
                 'confirmation_message' => $confirmationMessage,
             ];
-        })->values();
-
-        return [
-            'ticket_id' => (int) $ticket->getKey(),
-            'current_status' => [
-                'id' => (int) $currentStatus->id,
-                'name' => (string) $currentStatus->name,
-                'type' => $currentType,
-                'color' => (string) ($currentStatus->color ?: '#6B7280'),
-            ],
-            'available_statuses' => $available,
-        ];
+        })->values()->all();
     }
 
     /**

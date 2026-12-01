@@ -1001,7 +1001,7 @@ function initAdministratorTicketDetailPage() {
         if (statusReasonInput) statusReasonInput.value = '';
     };
 
-    const openStatusModal = async () => {
+    const openStatusModal = async (preselectedStatusId = '') => {
         const optionsUrl = root.dataset.statusOptionsUrl;
         if (!statusModal || !optionsUrl) return;
 
@@ -1041,7 +1041,7 @@ function initAdministratorTicketDetailPage() {
                 return { value: s.id, label: s.name };
             });
 
-            setSelectOptions(statusSelect, [{ value: '', label: 'Select status' }].concat(options), '');
+            setSelectOptions(statusSelect, [{ value: '', label: 'Select status' }].concat(options), preselectedStatusId || '');
             syncStatusReasonField();
 
             statusLoading?.classList.add('hidden');
@@ -1147,8 +1147,57 @@ function initAdministratorTicketDetailPage() {
         });
     }
 
+    const closeHeaderDropdowns = () => {
+        root.querySelectorAll('[data-ticket-header-menu]').forEach((menu) => {
+            menu.classList.add('hidden');
+        });
+    };
+
+    const submitDirectStatusChange = async (statusId) => {
+        const updateUrl = root.dataset.statusUpdateUrl;
+        if (!updateUrl || isSubmittingStatus) return;
+
+        isSubmittingStatus = true;
+        try {
+            const response = await fetch(updateUrl, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-TOKEN': getCsrfToken(),
+                },
+                body: JSON.stringify({
+                    status_id: Number(statusId),
+                    reason: null,
+                }),
+            });
+            if (handleSessionExpired(response)) return;
+
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok || !result.status) {
+                await refreshDetailSections(showUrl);
+                throw new Error(result.message || 'Unable to update ticket status.');
+            }
+
+            Alert.success(result.message || 'Ticket status updated.');
+            await refreshDetailSections(showUrl);
+        } catch (error) {
+            Alert.error(error.message || 'Unable to update ticket status.');
+        } finally {
+            isSubmittingStatus = false;
+        }
+    };
+
+    document.addEventListener('click', (event) => {
+        if (!event.target.closest('[data-ticket-header-dropdown]')) {
+            closeHeaderDropdowns();
+        }
+    });
+
     document.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;
+        closeHeaderDropdowns();
         if (assignmentModal && !assignmentModal.classList.contains('hidden')) {
             closeAssignmentModal();
         }
@@ -1157,7 +1206,47 @@ function initAdministratorTicketDetailPage() {
         }
     });
 
-    root.addEventListener('click', (event) => {
+    root.addEventListener('click', async (event) => {
+        const headerTrigger = event.target.closest('[data-ticket-header-trigger]');
+        if (headerTrigger) {
+            const dropdown = headerTrigger.closest('[data-ticket-header-dropdown]');
+            const menu = dropdown?.querySelector('[data-ticket-header-menu]');
+            if (menu) {
+                menu.classList.toggle('hidden');
+            }
+            return;
+        }
+
+        const headerStatusOption = event.target.closest('[data-ticket-header-status-option]');
+        if (headerStatusOption) {
+            closeHeaderDropdowns();
+            const statusId = headerStatusOption.getAttribute('data-status-id');
+            const requiresReason = headerStatusOption.getAttribute('data-requires-reason') === '1';
+            const requiresConfirmation = headerStatusOption.getAttribute('data-requires-confirmation') === '1';
+            const confirmationMessage = headerStatusOption.getAttribute('data-confirmation-message') || '';
+
+            if (!statusId) return;
+
+            if (requiresReason) {
+                openStatusModal(statusId);
+                return;
+            }
+
+            if (requiresConfirmation && confirmationMessage) {
+                const decision = await Alert.confirm({
+                    title: 'Confirm Status Change',
+                    text: confirmationMessage,
+                    icon: 'warning',
+                    confirmText: 'Confirm',
+                    cancelText: 'Cancel',
+                });
+                if (!decision.isConfirmed) return;
+            }
+
+            await submitDirectStatusChange(statusId);
+            return;
+        }
+
         const editBtn = event.target.closest('[data-ticket-edit-trigger]');
         if (editBtn) {
             const ticketId = editBtn.getAttribute('data-ticket-edit-trigger');
