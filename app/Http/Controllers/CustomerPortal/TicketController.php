@@ -5,6 +5,7 @@ namespace App\Http\Controllers\CustomerPortal;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CustomerPortal\TicketFilterRequest;
 use App\Http\Requests\CustomerPortal\TicketMarkAsReadRequest;
+use App\Http\Requests\CustomerPortal\TicketReopenRequest;
 use App\Http\Requests\CustomerPortal\TicketReplyRequest;
 use App\Http\Requests\CustomerPortal\TicketStoreRequest;
 use App\Http\Requests\CustomerPortal\TicketUpdateRequest;
@@ -125,7 +126,12 @@ class TicketController extends Controller
                 'status' => true,
                 'data' => [
                     'ticket' => $details['ticket'],
+                    'actions' => $details['actions'],
                     'unread' => $details['unread'],
+                    'messages_last_page' => $details['messages']->lastPage(),
+                    'actions_html' => view('customer-portal.tickets.partials.lifecycle-actions', [
+                        'ticket' => $details['ticket'],
+                    ])->render(),
                     'info_html' => view('customer-portal.tickets.partials.ticket-information', [
                         'ticket' => $details['ticket'],
                     ])->render(),
@@ -135,6 +141,9 @@ class TicketController extends Controller
                     'conversation_html' => view('customer-portal.tickets.partials.conversation', [
                         'ticket' => $details['ticket'],
                         'messages' => $details['messages'],
+                    ])->render(),
+                    'reply_html' => view('customer-portal.tickets.partials.reply-form', [
+                        'ticket' => $details['ticket'],
                     ])->render(),
                     'timeline_html' => view('customer-portal.tickets.partials.activity-timeline', [
                         'activities' => $details['activities'],
@@ -198,6 +207,56 @@ class TicketController extends Controller
             'message' => 'Reply sent successfully.',
             'data' => $result,
         ], Response::HTTP_CREATED);
+    }
+
+    /**
+     * Confirm resolution of a resolved customer ticket, transitioning it to Closed.
+     */
+    public function confirmResolution(int $ticket): JsonResponse
+    {
+        $customer = $this->authenticatedCustomer();
+        $result = $this->ticketService->confirmResolution($customer, $ticket);
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Ticket resolution confirmed.',
+            'data' => $result,
+        ], Response::HTTP_OK);
+    }
+
+    /**
+     * Reopen a resolved customer ticket with a required reopening reason and optional attachments.
+     */
+    public function reopen(TicketReopenRequest $request, int $ticket): JsonResponse
+    {
+        $customer = $this->authenticatedCustomer();
+        $result = $this->ticketService->reopenTicket(
+            $customer,
+            $ticket,
+            $request->validated(),
+            $request->file('attachments', [])
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Ticket reopened successfully.',
+            'data' => $result,
+        ], Response::HTTP_OK);
+    }
+
+    /**
+     * Cancel an eligible unread open customer ticket.
+     */
+    public function cancel(int $ticket): JsonResponse
+    {
+        $customer = $this->authenticatedCustomer();
+        $result = $this->ticketService->cancelTicket($customer, $ticket);
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Ticket cancelled successfully.',
+            'data' => $result,
+        ], Response::HTTP_OK);
     }
 
     /**

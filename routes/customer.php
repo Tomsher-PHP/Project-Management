@@ -52,6 +52,9 @@ Route::middleware(['customer.auth', 'customer.access'])->group(function () {
     Route::get('/tickets/{ticket}/edit', [TicketController::class, 'edit'])->whereNumber('ticket')->name('tickets.edit');
     Route::match(['put', 'patch'], '/tickets/{ticket}', [TicketController::class, 'update'])->whereNumber('ticket')->middleware('throttle:customer-portal-ticket-create')->name('tickets.update');
     Route::post('/tickets/{ticket}/reply', [TicketController::class, 'reply'])->whereNumber('ticket')->middleware('throttle:customer-portal-ticket-create')->name('tickets.reply');
+    Route::post('/tickets/{ticket}/confirm-resolution', [TicketController::class, 'confirmResolution'])->whereNumber('ticket')->middleware('throttle:customer-portal-ticket-create')->name('tickets.confirm_resolution');
+    Route::post('/tickets/{ticket}/reopen', [TicketController::class, 'reopen'])->whereNumber('ticket')->middleware('throttle:customer-portal-ticket-create')->name('tickets.reopen');
+    Route::post('/tickets/{ticket}/cancel', [TicketController::class, 'cancel'])->whereNumber('ticket')->middleware('throttle:customer-portal-ticket-create')->name('tickets.cancel');
     Route::get('/tickets/{ticket}/attachments/{attachment}/download', [TicketController::class, 'downloadAttachment'])->whereNumber(['ticket', 'attachment'])->name('tickets.attachments.download');
     Route::delete('/tickets/{ticket}/attachments/{attachment}', [TicketController::class, 'destroyAttachment'])->whereNumber(['ticket', 'attachment'])->name('tickets.attachments.destroy');
     Route::patch('/tickets/{ticket}/mark-as-read', [TicketController::class, 'markAsRead'])->whereNumber('ticket')->name('tickets.mark_as_read');

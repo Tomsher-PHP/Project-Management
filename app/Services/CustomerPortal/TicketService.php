@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Providers\AppServiceProvider;
 use App\Services\AttachmentService;
 use App\Services\TicketActivityService;
+use App\Services\TicketLifecycleService;
 use App\Services\TicketService as CoreTicketService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -89,7 +90,8 @@ class TicketService
     public function __construct(
         protected CoreTicketService $coreTicketService,
         protected TicketActivityService $ticketActivityService,
-        protected AttachmentService $attachmentService
+        protected AttachmentService $attachmentService,
+        protected TicketLifecycleService $ticketLifecycleService
     ) {}
 
     /**
@@ -916,6 +918,7 @@ class TicketService
         }
 
         $unreadInitial = ! $ticket->is_read && $ticket->created_by_type === User::class;
+        $actions = $this->getLifecycleActions($ticket, $customer);
 
         return [
             'ticket' => [
@@ -944,9 +947,14 @@ class TicketService
                     '—'
                 ),
                 'attachments' => $this->transformAttachments($ticket->attachments, (int) $ticket->id),
-                'can_edit' => $this->canEditTicket($ticket, $customer),
-                'can_reply' => $this->canReplyTicket($ticket, $customer),
+                'can_edit' => $actions['can_edit'],
+                'can_reply' => $actions['can_reply'],
+                'can_cancel' => $actions['can_cancel'],
+                'can_confirm_resolution' => $actions['can_confirm_resolution'],
+                'can_reopen' => $actions['can_reopen'],
+                'actions' => $actions,
             ],
+            'actions' => $actions,
             'messages' => $messages,
             'activities' => $activities,
             'unread' => [
@@ -958,9 +966,9 @@ class TicketService
     }
 
     /**
-     * Determine whether the authenticated customer can post a reply to the ticket.
+     * Validate shared customer account, ticket ownership, and project eligibility for lifecycle mutations.
      */
-    public function canReplyTicket(Ticket $ticket, Customer $customer): bool
+    protected function isCustomerAndProjectEligibleForLifecycle(Ticket $ticket, Customer $customer): bool
     {
         if ($ticket->trashed()) {
             return false;
@@ -971,11 +979,6 @@ class TicketService
         }
 
         if (! $customer->is_active || ! $customer->login_enabled || $customer->trashed()) {
-            return false;
-        }
-
-        $status = $ticket->status;
-        if (! $status || ! in_array($status->type, self::REPLY_ELIGIBLE_STATUS_TYPES, true)) {
             return false;
         }
 
@@ -995,6 +998,90 @@ class TicketService
         return $projectStatus !== null
             && ! $projectStatus->trashed()
             && in_array($projectStatus->type, self::ELIGIBLE_PROJECT_STATUS_TYPES, true);
+    }
+
+    /**
+     * Determine whether the authenticated customer can post a reply to the ticket.
+     */
+    public function canReplyTicket(Ticket $ticket, Customer $customer): bool
+    {
+        if (! $this->isCustomerAndProjectEligibleForLifecycle($ticket, $customer)) {
+            return false;
+        }
+
+        $status = $ticket->status;
+
+        return $status !== null && in_array($status->type, self::REPLY_ELIGIBLE_STATUS_TYPES, true);
+    }
+
+    /**
+     * Determine whether the authenticated customer can confirm resolution on a resolved ticket.
+     */
+    public function canConfirmResolution(Ticket $ticket, Customer $customer): bool
+    {
+        if (! $this->isCustomerAndProjectEligibleForLifecycle($ticket, $customer)) {
+            return false;
+        }
+
+        if ($ticket->status?->type !== TicketStatus::TYPE_RESOLVED) {
+            return false;
+        }
+
+        return $this->ticketLifecycleService->resolveTargetStatus(TicketStatus::TYPE_CLOSED) !== null;
+    }
+
+    /**
+     * Determine whether the authenticated customer can reopen a resolved ticket.
+     */
+    public function canReopenTicket(Ticket $ticket, Customer $customer): bool
+    {
+        if (! $this->isCustomerAndProjectEligibleForLifecycle($ticket, $customer)) {
+            return false;
+        }
+
+        if ($ticket->status?->type !== TicketStatus::TYPE_RESOLVED) {
+            return false;
+        }
+
+        return $this->ticketLifecycleService->resolveTargetStatus(TicketStatus::TYPE_OPEN) !== null;
+    }
+
+    /**
+     * Determine whether the authenticated customer can cancel an eligible unread open ticket.
+     */
+    public function canCancelTicket(Ticket $ticket, Customer $customer): bool
+    {
+        if (! $this->isCustomerAndProjectEligibleForLifecycle($ticket, $customer)) {
+            return false;
+        }
+
+        if (! $this->canEditTicket($ticket, $customer)) {
+            return false;
+        }
+
+        return $this->ticketLifecycleService->resolveTargetStatus(TicketStatus::TYPE_CANCELLED) !== null;
+    }
+
+    /**
+     * Build customer-safe lifecycle action eligibility flags from service business rules.
+     *
+     * @return array{
+     *     can_edit: bool,
+     *     can_reply: bool,
+     *     can_cancel: bool,
+     *     can_confirm_resolution: bool,
+     *     can_reopen: bool
+     * }
+     */
+    public function getLifecycleActions(Ticket $ticket, Customer $customer): array
+    {
+        return [
+            'can_edit' => $this->canEditTicket($ticket, $customer),
+            'can_reply' => $this->canReplyTicket($ticket, $customer),
+            'can_cancel' => $this->canCancelTicket($ticket, $customer),
+            'can_confirm_resolution' => $this->canConfirmResolution($ticket, $customer),
+            'can_reopen' => $this->canReopenTicket($ticket, $customer),
+        ];
     }
 
     /**
@@ -1087,6 +1174,24 @@ class TicketService
                     createdAt: $now
                 );
 
+                if ($locked->status?->type === TicketStatus::TYPE_AWAITING_CUSTOMER) {
+                    $this->ticketLifecycleService->changeStatus(
+                        ticket: $locked,
+                        targetStatus: TicketStatus::TYPE_IN_PROGRESS,
+                        actor: $customer,
+                        options: [
+                            'action' => TicketActivity::ACTION_STATUS_CHANGED,
+                            'description' => 'Ticket status changed to In Progress after customer reply.',
+                            'meta' => [
+                                'trigger' => 'customer_reply',
+                                'automatic' => true,
+                            ],
+                            'is_internal' => false,
+                            'timestamp' => $now,
+                        ]
+                    );
+                }
+
                 return [
                     'message_id' => (int) $message->getKey(),
                 ];
@@ -1100,6 +1205,195 @@ class TicketService
 
             throw $exception;
         }
+    }
+
+    /**
+     * Confirm resolution of a resolved customer ticket, transitioning it to Closed.
+     *
+     * @return array<string, mixed>
+     */
+    public function confirmResolution(Customer $customer, int $ticketId): array
+    {
+        return DB::transaction(function () use ($customer, $ticketId): array {
+            $locked = $this->lockCustomerTicketForLifecycle($customer, $ticketId);
+
+            if (
+                ! $this->isCustomerAndProjectEligibleForLifecycle($locked, $customer)
+                || $locked->status?->type !== TicketStatus::TYPE_RESOLVED
+            ) {
+                abort(403, 'You cannot confirm resolution for this ticket in its current state.');
+            }
+
+            $updated = $this->ticketLifecycleService->close($locked, $customer);
+
+            return $this->formatLifecycleResponse($updated, $customer);
+        });
+    }
+
+    /**
+     * Reopen a resolved customer ticket with a required public reopening reason and optional attachments.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<int, \Illuminate\Http\UploadedFile>  $attachments
+     * @return array<string, mixed>
+     */
+    public function reopenTicket(Customer $customer, int $ticketId, array $data, array $attachments = []): array
+    {
+        $uploadedFiles = [];
+
+        try {
+            return DB::transaction(function () use ($customer, $ticketId, $data, $attachments, &$uploadedFiles): array {
+                $locked = $this->lockCustomerTicketForLifecycle($customer, $ticketId);
+
+                if (
+                    ! $this->isCustomerAndProjectEligibleForLifecycle($locked, $customer)
+                    || $locked->status?->type !== TicketStatus::TYPE_RESOLVED
+                ) {
+                    abort(403, 'You cannot reopen this ticket in its current state.');
+                }
+
+                $sanitizedReason = CoreTicketService::sanitizeHtml((string) ($data['reason'] ?? ''));
+                if (CoreTicketService::extractPlainText($sanitizedReason) === '') {
+                    throw ValidationException::withMessages([
+                        'reason' => ['Please enter a reason for reopening this ticket.'],
+                    ]);
+                }
+
+                if (count($attachments) > self::MAX_ATTACHMENTS) {
+                    throw ValidationException::withMessages([
+                        'attachments' => ['You may upload at most ' . self::MAX_ATTACHMENTS . ' attachments when reopening.'],
+                    ]);
+                }
+
+                $now = now()->utc();
+
+                $updated = $this->ticketLifecycleService->reopen($locked, $customer, [
+                    'timestamp' => $now,
+                ]);
+
+                $message = TicketMessage::create([
+                    'ticket_id' => $updated->getKey(),
+                    'author_type' => Customer::class,
+                    'author_id' => $customer->getKey(),
+                    'message_type' => TicketMessage::TYPE_CUSTOMER_REPLY,
+                    'body' => $sanitizedReason,
+                    'is_internal' => false,
+                    'is_read' => false,
+                    'read_at' => null,
+                ]);
+
+                foreach ($attachments as $file) {
+                    $uploaded = $this->attachmentService->upload(
+                        $file,
+                        'tickets/' . $updated->getKey() . '/messages/' . $message->getKey(),
+                        $message,
+                        'local',
+                        'private',
+                        false,
+                        'ticket_reply',
+                        true,
+                        null
+                    );
+
+                    if (! $uploaded) {
+                        throw new RuntimeException('Failed to store reopening attachment.');
+                    }
+
+                    $uploadedFiles[] = [
+                        'disk' => $uploaded->disk ?? 'local',
+                        'path' => $uploaded->file_path,
+                    ];
+                }
+
+                $updated->last_customer_reply_at = $now;
+                $updated->save();
+
+                $this->ticketActivityService->record(
+                    ticket: $updated,
+                    action: TicketActivity::ACTION_CUSTOMER_REPLIED,
+                    actor: $customer,
+                    description: 'Customer replied',
+                    meta: ['message_id' => $message->getKey()],
+                    isInternal: false,
+                    createdAt: $now
+                );
+
+                return array_merge($this->formatLifecycleResponse($updated, $customer), [
+                    'message_id' => (int) $message->getKey(),
+                ]);
+            });
+        } catch (\Throwable $exception) {
+            foreach ($uploadedFiles as $fileMeta) {
+                if (! empty($fileMeta['path'])) {
+                    Storage::disk($fileMeta['disk'])->delete($fileMeta['path']);
+                }
+            }
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * Cancel an eligible unread open customer ticket without deleting it.
+     *
+     * @return array<string, mixed>
+     */
+    public function cancelTicket(Customer $customer, int $ticketId): array
+    {
+        return DB::transaction(function () use ($customer, $ticketId): array {
+            $locked = $this->lockCustomerTicketForLifecycle($customer, $ticketId);
+
+            if (
+                ! $this->isCustomerAndProjectEligibleForLifecycle($locked, $customer)
+                || ! $this->canEditTicket($locked, $customer)
+            ) {
+                abort(403, 'You cannot cancel this ticket in its current state.');
+            }
+
+            $updated = $this->ticketLifecycleService->cancel($locked, $customer);
+
+            return $this->formatLifecycleResponse($updated, $customer);
+        });
+    }
+
+    /**
+     * Lock a customer-owned non-system-project ticket row for lifecycle transitions.
+     */
+    protected function lockCustomerTicketForLifecycle(Customer $customer, int $ticketId): Ticket
+    {
+        return $this->baseCustomerQuery($customer)
+            ->whereKey($ticketId)
+            ->with([
+                'project:id,name,project_code,customer_id,status_id,is_active,is_system,deleted_at',
+                'project.projectStatus:id,type,deleted_at',
+                'status:id,name,color,type,deleted_at',
+            ])
+            ->lockForUpdate()
+            ->firstOrFail();
+    }
+
+    /**
+     * Build a customer-safe lifecycle response payload.
+     *
+     * @return array<string, mixed>
+     */
+    protected function formatLifecycleResponse(Ticket $ticket, Customer $customer): array
+    {
+        $ticket->loadMissing([
+            'project:id,name,project_code,customer_id,status_id,is_active,is_system,deleted_at',
+            'project.projectStatus:id,type,deleted_at',
+            'status:id,name,color,type,deleted_at',
+        ]);
+
+        return [
+            'ticket_id' => (int) $ticket->getKey(),
+            'status' => $ticket->status ? [
+                'name' => (string) $ticket->status->name,
+                'color' => $this->sanitizeColor($ticket->status->color, '#6B7280'),
+                'type' => (string) $ticket->status->type,
+            ] : null,
+            'actions' => $this->getLifecycleActions($ticket, $customer),
+        ];
     }
 
     /**
@@ -1321,11 +1615,17 @@ class TicketService
             TicketActivity::ACTION_PRIORITY_CHANGED => 'Priority updated',
             TicketActivity::ACTION_CUSTOMER_REPLIED => 'Customer replied',
             TicketActivity::ACTION_STAFF_REPLIED => 'Support Team replied',
-            TicketActivity::ACTION_STATUS_CHANGED => 'Status updated',
+            TicketActivity::ACTION_STATUS_CHANGED => ($activity->meta['trigger'] ?? null) === 'customer_reply'
+                ? 'Ticket status updated after customer reply'
+                : 'Status updated',
             TicketActivity::ACTION_RESOLVED => 'Ticket resolved',
             TicketActivity::ACTION_REOPENED => 'Ticket reopened',
-            TicketActivity::ACTION_CLOSED => 'Ticket closed',
-            TicketActivity::ACTION_CANCELLED => 'Ticket cancelled',
+            TicketActivity::ACTION_CLOSED => $activity->actor_type === Customer::class
+                ? 'Ticket closed after customer confirmation.'
+                : 'Ticket closed',
+            TicketActivity::ACTION_CANCELLED => $activity->actor_type === Customer::class
+                ? 'Ticket cancelled by customer.'
+                : 'Ticket cancelled',
             default => 'Ticket updated',
         };
 
