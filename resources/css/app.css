@@ -149,6 +149,97 @@
     color: #eab308;
     stroke: #eab308;
 }
+
+/* Reusable read-only rich-text rendering for Administrator Ticket Descriptions & Messages */
+.pms-rich-text.ql-editor {
+    height: auto;
+    min-height: 0;
+    line-height: 1.6;
+    white-space: normal;
+    word-break: break-word;
+}
+
+.pms-rich-text.ql-editor > :first-child {
+    margin-top: 0;
+}
+
+.pms-rich-text.ql-editor p {
+    margin-bottom: 0.5rem;
+}
+
+.pms-rich-text.ql-editor p:last-child {
+    margin-bottom: 0;
+}
+
+.pms-rich-text.ql-editor h1 { font-size: 1.375rem; font-weight: 700; margin: 0.75rem 0 0.375rem; }
+.pms-rich-text.ql-editor h2 { font-size: 1.25rem; font-weight: 700; margin: 0.75rem 0 0.375rem; }
+.pms-rich-text.ql-editor h3 { font-size: 1.125rem; font-weight: 600; margin: 0.625rem 0 0.25rem; }
+.pms-rich-text.ql-editor h4 { font-size: 1rem; font-weight: 600; margin: 0.5rem 0 0.25rem; }
+
+.pms-rich-text.ql-editor ul,
+.pms-rich-text.ql-editor ol {
+    padding-left: 1.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.pms-rich-text.ql-editor ul {
+    list-style-type: disc;
+}
+
+.pms-rich-text.ql-editor ol {
+    list-style-type: decimal;
+}
+
+.pms-rich-text.ql-editor li {
+    display: list-item;
+    padding-left: 0;
+}
+
+.pms-rich-text.ql-editor li > .ql-ui {
+    display: none;
+}
+
+.pms-rich-text.ql-editor li.ql-indent-1 { margin-left: 1.5rem; }
+.pms-rich-text.ql-editor li.ql-indent-2 { margin-left: 3rem; }
+.pms-rich-text.ql-editor li.ql-indent-3 { margin-left: 4.5rem; }
+.pms-rich-text.ql-editor ul li.ql-indent-1 { list-style-type: circle; }
+.pms-rich-text.ql-editor ul li.ql-indent-2 { list-style-type: square; }
+.pms-rich-text.ql-editor ol li.ql-indent-1 { list-style-type: lower-alpha; }
+.pms-rich-text.ql-editor ol li.ql-indent-2 { list-style-type: lower-roman; }
+
+.pms-rich-text.ql-editor blockquote {
+    border-left: 4px solid #cbd5e1;
+    padding-left: 0.875rem;
+    margin: 0.5rem 0;
+    color: inherit;
+    opacity: 0.85;
+}
+
+.pms-rich-text.ql-editor a {
+    color: #22c55e;
+    text-decoration: underline;
+}
+
+.pms-rich-text.ql-editor table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0.625rem 0;
+    table-layout: auto;
+}
+
+.pms-rich-text.ql-editor th,
+.pms-rich-text.ql-editor td {
+    border: 1px solid #d1d5db;
+    padding: 0.5rem 0.75rem;
+    text-align: left;
+    vertical-align: top;
+}
+
+.dark .pms-rich-text.ql-editor th,
+.dark .pms-rich-text.ql-editor td {
+    border-color: #374151;
+}
+}
 .dark .dark\:text-warning-500, .dark .dark\:stroke-warning-500 {
     color: #eab308;
     stroke: #eab308;

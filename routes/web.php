@@ -1009,8 +1009,11 @@ Route::middleware([
     Route::get('tickets/create', [TicketController::class, 'create'])->middleware('permission.type:ticket.create')->name('tickets.create');
     Route::get('tickets/projects/search', [TicketController::class, 'searchProjects'])->middleware('permission.type:ticket.create')->name('tickets.projects.search');
     Route::post('tickets', [TicketController::class, 'store'])->middleware('permission.type:ticket.create')->name('tickets.store');
+    Route::get('tickets/{ticket}', [TicketController::class, 'show'])->whereNumber('ticket')->middleware('permission.type:ticket.view')->name('tickets.show');
     Route::get('tickets/{ticket}/edit', [TicketController::class, 'edit'])->whereNumber('ticket')->middleware('permission.type:ticket.edit')->name('tickets.edit');
     Route::match(['put', 'patch'], 'tickets/{ticket}', [TicketController::class, 'update'])->whereNumber('ticket')->middleware('permission.type:ticket.edit')->name('tickets.update');
+    Route::post('tickets/{ticket}/reply', [TicketController::class, 'reply'])->whereNumber('ticket')->middleware('permission.type:ticket.reply')->name('tickets.reply');
+    Route::patch('tickets/{ticket}/mark-as-read', [TicketController::class, 'markAsRead'])->whereNumber('ticket')->middleware('permission.type:ticket.view')->name('tickets.mark_as_read');
     Route::get('tickets/{ticket}/attachments/{attachment}/preview', [TicketController::class, 'previewAttachment'])->whereNumber(['ticket', 'attachment'])->middleware('permission.type:ticket.view')->name('tickets.attachments.preview');
 
     /*

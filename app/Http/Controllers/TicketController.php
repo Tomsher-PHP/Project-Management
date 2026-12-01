@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\TicketFilterRequest;
+use App\Http\Requests\TicketMarkAsReadRequest;
+use App\Http\Requests\TicketReplyRequest;
 use App\Http\Requests\TicketStoreRequest;
 use App\Http\Requests\TicketUpdateRequest;
 use App\Services\TicketService;
@@ -133,10 +135,95 @@ class TicketController extends Controller
     }
 
     /**
-     * Stream an authorised initial ticket attachment preview.
+     * Display an accessible ticket's details, conversation history, and activity timeline.
+     */
+    public function show(Request $request, int $ticket): View|JsonResponse
+    {
+        $user = $request->user();
+        $messagesPage = max(1, $request->integer('messages_page', 1));
+        $details = $this->ticketService->getTicketDetails($user, $ticket, 20, $messagesPage);
+
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'status' => true,
+                'data' => [
+                    'ticket' => $details['ticket'],
+                    'unread' => $details['unread'],
+                    'messages_last_page' => $details['messages']->lastPage(),
+                    'header_html' => view('tickets.partials.detail-header', [
+                        'ticket' => $details['ticket'],
+                    ])->render(),
+                    'info_html' => view('tickets.partials.ticket-information', [
+                        'ticket' => $details['ticket'],
+                    ])->render(),
+                    'description_html' => view('tickets.partials.description', [
+                        'ticket' => $details['ticket'],
+                    ])->render(),
+                    'conversation_html' => view('tickets.partials.conversation', [
+                        'ticket' => $details['ticket'],
+                        'messages' => $details['messages'],
+                    ])->render(),
+                    'reply_html' => view('tickets.partials.reply-form', [
+                        'ticket' => $details['ticket'],
+                    ])->render(),
+                    'timeline_html' => view('tickets.partials.activity-timeline', [
+                        'activities' => $details['activities'],
+                    ])->render(),
+                ],
+            ], Response::HTTP_OK);
+        }
+
+        return view('tickets.show', array_merge($details, [
+            'pageTitle' => $details['ticket']['ticket_number'] . ' — ' . $details['ticket']['subject'],
+        ]));
+    }
+
+    /**
+     * Submit a public staff reply or private internal note on an accessible ticket.
+     */
+    public function reply(TicketReplyRequest $request, int $ticket): JsonResponse
+    {
+        $result = $this->ticketService->replyToTicket(
+            $request->user(),
+            $ticket,
+            $request->validated(),
+            $request->file('attachments', [])
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => $result['message_type'] === \App\Models\TicketMessage::TYPE_INTERNAL_NOTE
+                ? 'Internal note added successfully.'
+                : 'Reply sent successfully.',
+            'data' => $result,
+        ], Response::HTTP_CREATED);
+    }
+
+    /**
+     * Idempotently acknowledge displayed unread customer communication for the internal team.
+     */
+    public function markAsRead(TicketMarkAsReadRequest $request, int $ticket): JsonResponse
+    {
+        $validated = $request->validated();
+
+        $result = $this->ticketService->markTicketAsRead(
+            $request->user(),
+            $ticket,
+            $validated['message_ids'] ?? [],
+            (bool) ($validated['acknowledge_initial'] ?? true)
+        );
+
+        return response()->json([
+            'status' => true,
+            'data' => $result,
+        ], Response::HTTP_OK);
+    }
+
+    /**
+     * Stream an authorised initial or conversation ticket attachment preview.
      */
     public function previewAttachment(Request $request, int $ticket, int $attachment): StreamedResponse
     {
-        return $this->ticketService->previewInitialAttachment($request->user(), $ticket, $attachment);
+        return $this->ticketService->previewTicketAttachment($request->user(), $ticket, $attachment);
     }
 }

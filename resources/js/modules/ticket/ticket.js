@@ -12,6 +12,29 @@ function updateSidebarUnreadBadge(count) {
     });
 }
 
+function createQuillInstance(editorEl, placeholder) {
+    if (!editorEl || !window.Quill) {
+        return null;
+    }
+
+    return new window.Quill(editorEl, {
+        theme: 'snow',
+        placeholder,
+        modules: {
+            table: true,
+            toolbar: [
+                [{ header: [1, 2, 3, 4, false] }],
+                ['bold', 'italic', 'underline', 'strike'],
+                [{ list: 'ordered' }, { list: 'bullet' }],
+                [{ indent: '-1' }, { indent: '+1' }],
+                [{ align: [] }],
+                ['blockquote', 'link', 'table'],
+                ['clean'],
+            ],
+        },
+    });
+}
+
 function renderSelectedFiles(container, files, onRemove) {
     if (!container) return;
     container.innerHTML = '';
@@ -64,85 +87,61 @@ function setSelectOptions(selectEl, items, selectedValue = '') {
     });
 }
 
-function initAdministratorTicketsPage() {
-    const root = document.querySelector('[data-ticket-page-root]');
-    if (!root || root.dataset.ticketPageInitialized === 'true') {
-        return;
+function handleSessionExpired(response) {
+    if (response.status === 401 || response.status === 419) {
+        window.location.href = '/login';
+        return true;
     }
+    return false;
+}
 
-    root.dataset.ticketPageInitialized = 'true';
-
-    const indexUrl = root.dataset.indexUrl;
+function initTicketFormModal(root, onSaved) {
     const createUrl = root.dataset.createUrl;
     const storeUrl = root.dataset.storeUrl;
     const editUrlTemplate = root.dataset.editUrlTemplate;
     const updateUrlTemplate = root.dataset.updateUrlTemplate;
 
-    const summaryContainer = root.querySelector('[data-ticket-summary-container]');
-    const listContainer = root.querySelector('[data-ticket-list-container]');
-
     const modal = root.querySelector('[data-ticket-modal]');
-    const modalLoading = modal?.querySelector('[data-ticket-modal-loading]');
-    const modalContent = modal?.querySelector('[data-ticket-modal-content]');
-    const modalTitle = modal?.querySelector('[data-ticket-modal-title]');
-    const modalSubtitle = modal?.querySelector('[data-ticket-modal-subtitle]');
-    const form = modal?.querySelector('[data-ticket-form]');
-    const formAlert = modal?.querySelector('[data-ticket-form-alert]');
+    if (!modal) {
+        return { openCreateModal: () => {}, openEditModal: () => {} };
+    }
 
-    const projectCreateGroup = modal?.querySelector('[data-ticket-project-create-group]');
-    const projectSelect = modal?.querySelector('[data-ticket-project-select]');
-    const projectReadonlyGroup = modal?.querySelector('[data-ticket-project-readonly-group]');
-    const projectReadonlyEl = modal?.querySelector('[data-ticket-project-readonly]');
-    const customerDisplayEl = modal?.querySelector('[data-ticket-customer-display]');
+    const modalLoading = modal.querySelector('[data-ticket-modal-loading]');
+    const modalContent = modal.querySelector('[data-ticket-modal-content]');
+    const modalTitle = modal.querySelector('[data-ticket-modal-title]');
+    const modalSubtitle = modal.querySelector('[data-ticket-modal-subtitle]');
+    const form = modal.querySelector('[data-ticket-form]');
+    const formAlert = modal.querySelector('[data-ticket-form-alert]');
 
-    const categorySelect = modal?.querySelector('[data-ticket-category-select]');
-    const prioritySelect = modal?.querySelector('[data-ticket-priority-select]');
-    const subjectInput = modal?.querySelector('[data-ticket-subject-input]');
+    const projectCreateGroup = modal.querySelector('[data-ticket-project-create-group]');
+    const projectSelect = modal.querySelector('[data-ticket-project-select]');
+    const projectReadonlyGroup = modal.querySelector('[data-ticket-project-readonly-group]');
+    const projectReadonlyEl = modal.querySelector('[data-ticket-project-readonly]');
+    const customerDisplayEl = modal.querySelector('[data-ticket-customer-display]');
 
-    const descriptionCreateGroup = modal?.querySelector('[data-ticket-description-create-group]');
-    const descriptionEditorEl = modal?.querySelector('[data-ticket-description-editor]');
-    const descriptionReadonlyGroup = modal?.querySelector('[data-ticket-description-readonly-group]');
-    const descriptionReadonlyEl = modal?.querySelector('[data-ticket-description-readonly]');
+    const categorySelect = modal.querySelector('[data-ticket-category-select]');
+    const prioritySelect = modal.querySelector('[data-ticket-priority-select]');
+    const subjectInput = modal.querySelector('[data-ticket-subject-input]');
 
-    const attachmentsCreateGroup = modal?.querySelector('[data-ticket-attachments-create-group]');
-    const attachmentsInput = modal?.querySelector('[data-ticket-attachments-input]');
-    const selectedFilesBox = modal?.querySelector('[data-ticket-selected-files]');
-    const attachmentsReadonlyGroup = modal?.querySelector('[data-ticket-attachments-readonly-group]');
-    const existingAttachmentsBox = modal?.querySelector('[data-ticket-existing-attachments]');
+    const descriptionCreateGroup = modal.querySelector('[data-ticket-description-create-group]');
+    const descriptionEditorEl = modal.querySelector('[data-ticket-description-editor]');
+    const descriptionReadonlyGroup = modal.querySelector('[data-ticket-description-readonly-group]');
+    const descriptionReadonlyEl = modal.querySelector('[data-ticket-description-readonly]');
 
-    const submitBtn = modal?.querySelector('[data-ticket-submit]');
-    const submitLabel = modal?.querySelector('[data-ticket-submit-label]');
+    const attachmentsCreateGroup = modal.querySelector('[data-ticket-attachments-create-group]');
+    const attachmentsInput = modal.querySelector('[data-ticket-attachments-input]');
+    const selectedFilesBox = modal.querySelector('[data-ticket-selected-files]');
+    const attachmentsReadonlyGroup = modal.querySelector('[data-ticket-attachments-readonly-group]');
+    const existingAttachmentsBox = modal.querySelector('[data-ticket-existing-attachments]');
+
+    const submitBtn = modal.querySelector('[data-ticket-submit]');
+    const submitLabel = modal.querySelector('[data-ticket-submit-label]');
 
     let mode = 'create';
     let editingTicketId = null;
     let descriptionQuill = null;
     let selectedFiles = [];
     let isSubmitting = false;
-
-    const ensureDescriptionQuill = () => {
-        if (!descriptionEditorEl || descriptionQuill || !window.Quill) {
-            return descriptionQuill;
-        }
-
-        descriptionQuill = new window.Quill(descriptionEditorEl, {
-            theme: 'snow',
-            placeholder: 'Describe the issue...',
-            modules: {
-                table: true,
-                toolbar: [
-                    [{ header: [1, 2, 3, 4, false] }],
-                    ['bold', 'italic', 'underline', 'strike'],
-                    [{ list: 'ordered' }, { list: 'bullet' }],
-                    [{ indent: '-1' }, { indent: '+1' }],
-                    [{ align: [] }],
-                    ['blockquote', 'link', 'table'],
-                    ['clean'],
-                ],
-            },
-        });
-
-        return descriptionQuill;
-    };
 
     const clearErrors = () => {
         if (!form) return;
@@ -174,7 +173,6 @@ function initAdministratorTicketsPage() {
     };
 
     const showModalLoading = () => {
-        if (!modal) return;
         modal.classList.remove('hidden');
         modal.setAttribute('aria-hidden', 'false');
         modalLoading?.classList.remove('hidden');
@@ -187,7 +185,7 @@ function initAdministratorTicketsPage() {
     };
 
     const closeModal = () => {
-        if (!modal || isSubmitting) return;
+        if (isSubmitting) return;
         modal.classList.add('hidden');
         modal.setAttribute('aria-hidden', 'true');
         modalLoading?.classList.add('hidden');
@@ -195,43 +193,8 @@ function initAdministratorTicketsPage() {
         resetModalFields();
     };
 
-    const refreshListing = async (targetUrl = window.location.href) => {
-        try {
-            const response = await fetch(targetUrl, {
-                headers: {
-                    Accept: 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
-            });
-
-            if (response.status === 401 || response.status === 419) {
-                window.location.href = '/login';
-                return;
-            }
-
-            const result = await response.json();
-            if (!response.ok || !result.status) return;
-
-            const data = result.data || {};
-            if (summaryContainer && typeof data.summary_html === 'string') {
-                summaryContainer.innerHTML = data.summary_html;
-            }
-            if (listContainer && typeof data.list_html === 'string') {
-                listContainer.innerHTML = data.list_html;
-            }
-            if (typeof data.unread_count !== 'undefined') {
-                updateSidebarUnreadBadge(data.unread_count);
-            }
-            if (targetUrl !== window.location.href) {
-                window.history.replaceState({}, '', targetUrl);
-            }
-        } catch (error) {
-            console.error(error);
-        }
-    };
-
     const openCreateModal = async () => {
-        if (!createUrl || !modal) return;
+        if (!createUrl) return;
         mode = 'create';
         resetModalFields();
         showModalLoading();
@@ -243,6 +206,7 @@ function initAdministratorTicketsPage() {
                     'X-Requested-With': 'XMLHttpRequest',
                 },
             });
+            if (handleSessionExpired(response)) return;
             const result = await response.json();
             if (!response.ok || !result.status) {
                 throw new Error(result.message || 'Unable to load ticket form.');
@@ -267,7 +231,9 @@ function initAdministratorTicketsPage() {
             attachmentsReadonlyGroup?.classList.add('hidden');
 
             showModalContent();
-            ensureDescriptionQuill();
+            if (!descriptionQuill) {
+                descriptionQuill = createQuillInstance(descriptionEditorEl, 'Describe the issue...');
+            }
         } catch (error) {
             closeModal();
             Alert.error(error.message || 'Unable to load ticket form.');
@@ -275,7 +241,7 @@ function initAdministratorTicketsPage() {
     };
 
     const openEditModal = async (ticketId) => {
-        if (!editUrlTemplate || !modal) return;
+        if (!editUrlTemplate) return;
         mode = 'edit';
         resetModalFields();
         editingTicketId = ticketId;
@@ -289,6 +255,7 @@ function initAdministratorTicketsPage() {
                     'X-Requested-With': 'XMLHttpRequest',
                 },
             });
+            if (handleSessionExpired(response)) return;
             const result = await response.json();
             if (!response.ok || !result.status) {
                 throw new Error(result.message || 'Unable to load ticket details.');
@@ -355,7 +322,7 @@ function initAdministratorTicketsPage() {
     };
 
     if (projectSelect) {
-        const syncCustomerFromProject = () => {
+        projectSelect.addEventListener('change', () => {
             if (mode !== 'create' || !customerDisplayEl) return;
             const val = projectSelect.value;
             if (!val) {
@@ -364,9 +331,7 @@ function initAdministratorTicketsPage() {
             }
             const optionData = projectSelect.tomselect?.options?.[val];
             customerDisplayEl.textContent = optionData?.customer_name || 'Customer linked to selected project';
-        };
-
-        projectSelect.addEventListener('change', syncCustomerFromProject);
+        });
     }
 
     if (attachmentsInput) {
@@ -387,17 +352,15 @@ function initAdministratorTicketsPage() {
         });
     }
 
-    if (modal) {
-        modal.querySelectorAll('[data-ticket-modal-close]').forEach((btn) => {
-            btn.addEventListener('click', closeModal);
-        });
+    modal.querySelectorAll('[data-ticket-modal-close]').forEach((btn) => {
+        btn.addEventListener('click', closeModal);
+    });
 
-        document.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape' && !modal.classList.contains('hidden')) {
-                closeModal();
-            }
-        });
-    }
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !modal.classList.contains('hidden')) {
+            closeModal();
+        }
+    });
 
     if (form) {
         form.addEventListener('submit', async (event) => {
@@ -445,10 +408,7 @@ function initAdministratorTicketsPage() {
                     body: formData,
                 });
 
-                if (response.status === 401 || response.status === 419) {
-                    window.location.href = '/login';
-                    return;
-                }
+                if (handleSessionExpired(response)) return;
 
                 const result = await response.json().catch(() => ({}));
 
@@ -476,7 +436,9 @@ function initAdministratorTicketsPage() {
                 isSubmitting = false;
                 closeModal();
                 Alert.success(result.message || 'Ticket saved successfully.');
-                await refreshListing(window.location.href);
+                if (typeof onSaved === 'function') {
+                    await onSaved();
+                }
             } catch (error) {
                 Alert.error(error.message || 'Unable to save ticket.');
             } finally {
@@ -487,10 +449,59 @@ function initAdministratorTicketsPage() {
         });
     }
 
+    return { openCreateModal, openEditModal };
+}
+
+function initAdministratorTicketsPage() {
+    const root = document.querySelector('[data-ticket-page-root]');
+    if (!root || root.dataset.ticketPageInitialized === 'true') {
+        return;
+    }
+
+    root.dataset.ticketPageInitialized = 'true';
+
+    const indexUrl = root.dataset.indexUrl;
+    const summaryContainer = root.querySelector('[data-ticket-summary-container]');
+    const listContainer = root.querySelector('[data-ticket-list-container]');
+
+    const refreshListing = async (targetUrl = window.location.href) => {
+        try {
+            const response = await fetch(targetUrl, {
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+
+            if (handleSessionExpired(response)) return;
+
+            const result = await response.json();
+            if (!response.ok || !result.status) return;
+
+            const data = result.data || {};
+            if (summaryContainer && typeof data.summary_html === 'string') {
+                summaryContainer.innerHTML = data.summary_html;
+            }
+            if (listContainer && typeof data.list_html === 'string') {
+                listContainer.innerHTML = data.list_html;
+            }
+            if (typeof data.unread_count !== 'undefined') {
+                updateSidebarUnreadBadge(data.unread_count);
+            }
+            if (targetUrl !== window.location.href) {
+                window.history.replaceState({}, '', targetUrl);
+            }
+        } catch (error) {
+            console.error(error);
+        }
+    };
+
+    const modalApi = initTicketFormModal(root, () => refreshListing(window.location.href));
+
     root.addEventListener('click', (event) => {
         const createBtn = event.target.closest('[data-ticket-create-trigger]');
         if (createBtn) {
-            openCreateModal();
+            modalApi.openCreateModal();
             return;
         }
 
@@ -498,7 +509,7 @@ function initAdministratorTicketsPage() {
         if (editBtn) {
             const ticketId = editBtn.getAttribute('data-ticket-edit-trigger');
             if (ticketId) {
-                openEditModal(ticketId);
+                modalApi.openEditModal(ticketId);
             }
             return;
         }
@@ -532,6 +543,298 @@ function initAdministratorTicketsPage() {
     }
 }
 
+function initAdministratorTicketDetailPage() {
+    const root = document.querySelector('[data-ticket-detail-root]');
+    if (!root || root.dataset.ticketDetailInitialized === 'true') {
+        return;
+    }
+
+    root.dataset.ticketDetailInitialized = 'true';
+
+    const showUrl = root.dataset.showUrl;
+    const replyUrl = root.dataset.replyUrl;
+    const markReadUrl = root.dataset.markReadUrl;
+
+    const headerContainer = root.querySelector('[data-ticket-detail-header-container]');
+    const infoContainer = root.querySelector('[data-ticket-info-container]');
+    const descriptionContainer = root.querySelector('[data-ticket-description-container]');
+    const conversationContainer = root.querySelector('[data-ticket-conversation-container]');
+    const replyContainer = root.querySelector('[data-ticket-reply-container]');
+    const timelineContainer = root.querySelector('[data-ticket-timeline-container]');
+
+    let replyQuill = null;
+    let replySelectedFiles = [];
+    let isSubmittingReply = false;
+
+    const acknowledgeUnread = async (acknowledgeInitial, messageIds) => {
+        if (!markReadUrl) return;
+        if (!acknowledgeInitial && (!Array.isArray(messageIds) || !messageIds.length)) {
+            return;
+        }
+
+        try {
+            const response = await fetch(markReadUrl, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-TOKEN': getCsrfToken(),
+                },
+                body: JSON.stringify({
+                    acknowledge_initial: Boolean(acknowledgeInitial),
+                    message_ids: Array.isArray(messageIds) ? messageIds : [],
+                }),
+            });
+
+            if (!response.ok) return;
+
+            const result = await response.json().catch(() => ({}));
+            if (result.status && result.data && typeof result.data.unread_count !== 'undefined') {
+                updateSidebarUnreadBadge(result.data.unread_count);
+            }
+        } catch {
+            // Non-blocking read acknowledgment
+        }
+    };
+
+    const bindReplyForm = () => {
+        if (!replyContainer) return;
+
+        const replyForm = replyContainer.querySelector('[data-ticket-reply-form]');
+        const typeSelect = replyContainer.querySelector('[data-ticket-reply-type-select]');
+        const visibilityHint = replyContainer.querySelector('[data-ticket-reply-visibility-hint]');
+        const replyEditorEl = replyContainer.querySelector('[data-ticket-reply-editor]');
+        const replyAlert = replyContainer.querySelector('[data-ticket-reply-alert]');
+        const replyAttachmentsInput = replyContainer.querySelector('[data-ticket-reply-attachments-input]');
+        const replySelectedFilesBox = replyContainer.querySelector('[data-ticket-reply-selected-files]');
+        const replySubmitBtn = replyContainer.querySelector('[data-ticket-reply-submit]');
+        const replySubmitLabel = replyContainer.querySelector('[data-ticket-reply-submit-label]');
+
+        replyQuill = createQuillInstance(replyEditorEl, 'Write your reply or internal note...');
+        replySelectedFiles = [];
+
+        if (typeSelect && window.TomSelect && !typeSelect.tomselect) {
+            new window.TomSelect(typeSelect, {
+                create: false,
+                controlInput: null,
+                allowEmptyOption: false,
+            });
+        }
+
+        const syncReplyTypeUi = () => {
+            if (!typeSelect) return;
+            const isInternal = typeSelect.value === 'internal_note';
+            if (visibilityHint) {
+                visibilityHint.textContent = isInternal
+                    ? 'This note is visible only to internal employees.'
+                    : 'This reply will be visible to the customer.';
+            }
+            if (replySubmitLabel && !isSubmittingReply) {
+                replySubmitLabel.textContent = isInternal ? 'Add Internal Note' : 'Send Reply';
+            }
+        };
+
+        if (typeSelect) {
+            typeSelect.addEventListener('change', syncReplyTypeUi);
+            syncReplyTypeUi();
+        }
+
+        if (replyAttachmentsInput) {
+            const redrawReplyFiles = () => {
+                renderSelectedFiles(replySelectedFilesBox, replySelectedFiles, (index) => {
+                    replySelectedFiles.splice(index, 1);
+                    redrawReplyFiles();
+                });
+            };
+
+            replyAttachmentsInput.addEventListener('change', () => {
+                const incoming = Array.from(replyAttachmentsInput.files || []);
+                if (incoming.length) {
+                    replySelectedFiles = replySelectedFiles.concat(incoming).slice(0, 5);
+                    redrawReplyFiles();
+                }
+                replyAttachmentsInput.value = '';
+            });
+        }
+
+        if (replyForm && replyUrl) {
+            replyForm.addEventListener('submit', async (event) => {
+                event.preventDefault();
+                if (isSubmittingReply) return;
+
+                if (replyAlert) {
+                    replyAlert.textContent = '';
+                    replyAlert.classList.add('hidden');
+                }
+                replyForm.querySelectorAll('[data-ticket-reply-error-for]').forEach((el) => {
+                    el.textContent = '';
+                    el.classList.add('hidden');
+                });
+
+                const messageType = typeSelect?.value || 'staff_reply';
+                const htmlBody = replyQuill ? replyQuill.root.innerHTML : '';
+                const plainBody = replyQuill ? replyQuill.getText().trim() : '';
+
+                const formData = new FormData();
+                formData.append('message_type', messageType);
+                formData.append('body', plainBody === '' ? '' : htmlBody);
+                replySelectedFiles.forEach((file) => {
+                    formData.append('attachments[]', file);
+                });
+
+                isSubmittingReply = true;
+                if (replySubmitBtn) replySubmitBtn.disabled = true;
+                if (replySubmitLabel) replySubmitLabel.textContent = 'Submitting...';
+
+                try {
+                    const response = await fetch(replyUrl, {
+                        method: 'POST',
+                        headers: {
+                            Accept: 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'X-CSRF-TOKEN': getCsrfToken(),
+                        },
+                        body: formData,
+                    });
+
+                    if (handleSessionExpired(response)) return;
+
+                    const result = await response.json().catch(() => ({}));
+
+                    if (response.status === 422) {
+                        Object.entries(result.errors || {}).forEach(([field, messages]) => {
+                            const normalized = field.startsWith('attachments.') ? 'attachments.0' : field;
+                            const errorEl = replyForm.querySelector(`[data-ticket-reply-error-for="${normalized}"]`)
+                                || replyForm.querySelector(`[data-ticket-reply-error-for="${field}"]`);
+                            if (errorEl) {
+                                errorEl.textContent = Array.isArray(messages) ? messages[0] : String(messages);
+                                errorEl.classList.remove('hidden');
+                            }
+                        });
+                        if (replyAlert && result.message) {
+                            replyAlert.textContent = result.message;
+                            replyAlert.classList.remove('hidden');
+                        }
+                        return;
+                    }
+
+                    if (!response.ok || !result.status) {
+                        throw new Error(result.message || 'Unable to submit message.');
+                    }
+
+                    if (replyQuill) {
+                        replyQuill.setContents([]);
+                    }
+                    replySelectedFiles = [];
+                    renderSelectedFiles(replySelectedFilesBox, replySelectedFiles, () => {});
+                    Alert.success(result.message || 'Message submitted successfully.');
+                    await refreshDetailSections(showUrl, true);
+                } catch (error) {
+                    Alert.error(error.message || 'Unable to submit message.');
+                } finally {
+                    isSubmittingReply = false;
+                    if (replySubmitBtn) replySubmitBtn.disabled = false;
+                    syncReplyTypeUi();
+                }
+            });
+        }
+    };
+
+    const refreshDetailSections = async (targetUrl = showUrl, jumpToLastMessagesPage = false) => {
+        if (!targetUrl) return;
+
+        try {
+            const response = await fetch(targetUrl, {
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+
+            if (handleSessionExpired(response)) return;
+
+            const result = await response.json();
+            if (!response.ok || !result.status) return;
+
+            const data = result.data || {};
+            if (jumpToLastMessagesPage && Number(data.messages_last_page) > 1 && targetUrl === showUrl) {
+                const separator = showUrl.includes('?') ? '&' : '?';
+                await refreshDetailSections(`${showUrl}${separator}messages_page=${data.messages_last_page}`, false);
+                return;
+            }
+
+            if (headerContainer && typeof data.header_html === 'string') {
+                headerContainer.innerHTML = data.header_html;
+            }
+            if (infoContainer && typeof data.info_html === 'string') {
+                infoContainer.innerHTML = data.info_html;
+            }
+            if (descriptionContainer && typeof data.description_html === 'string') {
+                descriptionContainer.innerHTML = data.description_html;
+            }
+            if (conversationContainer && typeof data.conversation_html === 'string') {
+                conversationContainer.innerHTML = data.conversation_html;
+                if (jumpToLastMessagesPage || targetUrl.includes('messages_page=')) {
+                    const scrollBox = conversationContainer.querySelector('[data-ticket-conversation-scroll]');
+                    if (scrollBox) {
+                        scrollBox.scrollTop = scrollBox.scrollHeight;
+                    }
+                }
+            }
+            if (replyContainer && typeof data.reply_html === 'string') {
+                replyContainer.innerHTML = data.reply_html;
+                bindReplyForm();
+            }
+            if (timelineContainer && typeof data.timeline_html === 'string') {
+                timelineContainer.innerHTML = data.timeline_html;
+            }
+
+            if (data.unread) {
+                acknowledgeUnread(data.unread.acknowledge_initial, data.unread.message_ids);
+            }
+        } catch (error) {
+            console.error(error);
+        }
+    };
+
+    const modalApi = initTicketFormModal(root, () => refreshDetailSections(showUrl));
+
+    root.addEventListener('click', (event) => {
+        const editBtn = event.target.closest('[data-ticket-edit-trigger]');
+        if (editBtn) {
+            const ticketId = editBtn.getAttribute('data-ticket-edit-trigger');
+            if (ticketId) {
+                modalApi.openEditModal(ticketId);
+            }
+        }
+    });
+
+    if (conversationContainer) {
+        conversationContainer.addEventListener('click', (event) => {
+            const pageLink = event.target.closest('a[href]');
+            if (!pageLink) return;
+            const href = pageLink.getAttribute('href');
+            if (!href || !href.includes('messages_page=')) return;
+            event.preventDefault();
+            refreshDetailSections(href);
+        });
+    }
+
+    bindReplyForm();
+
+    // Acknowledge unread customer communication rendered on initial load
+    const initialAck = root.dataset.acknowledgeInitial === '1';
+    let initialMessageIds = [];
+    try {
+        initialMessageIds = JSON.parse(root.dataset.unreadMessageIds || '[]');
+    } catch {
+        initialMessageIds = [];
+    }
+    acknowledgeUnread(initialAck, initialMessageIds);
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     initAdministratorTicketsPage();
+    initAdministratorTicketDetailPage();
 });

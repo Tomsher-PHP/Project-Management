@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Attachment;
 use App\Models\Customer;
 use App\Models\Project;
 use App\Models\ProjectStatus;
@@ -422,19 +423,540 @@ class TicketService
     }
 
     /**
-     * Stream an authorised initial ticket attachment preview for an internal employee.
+     * Stream an authorised ticket or conversation-message attachment preview for an internal employee.
      */
     public function previewInitialAttachment(User $user, int $ticketId, int $attachmentId): StreamedResponse
     {
+        return $this->previewTicketAttachment($user, $ticketId, $attachmentId);
+    }
+
+    /**
+     * Stream an authorised attachment belonging to an accessible ticket or its non-deleted messages.
+     */
+    public function previewTicketAttachment(User $user, int $ticketId, int $attachmentId): StreamedResponse
+    {
         $ticket = $this->findAccessibleOrFail($user, $ticketId);
 
-        $attachment = $ticket->attachments()
+        $attachment = Attachment::query()
+            ->whereKey($attachmentId)
             ->where('is_active', true)
             ->whereNull('deleted_at')
-            ->whereKey($attachmentId)
+            ->where(function (Builder $parentQuery) use ($ticket) {
+                $parentQuery->where(function (Builder $ticketParent) use ($ticket) {
+                    $ticketParent->where('link_type', Ticket::class)
+                        ->where('link_id', $ticket->getKey());
+                })->orWhere(function (Builder $messageParent) use ($ticket) {
+                    $messageParent->where('link_type', TicketMessage::class)
+                        ->whereIn('link_id', function ($subQuery) use ($ticket) {
+                            $subQuery->select('id')
+                                ->from('ticket_messages')
+                                ->where('ticket_id', $ticket->getKey())
+                                ->whereNull('deleted_at');
+                        });
+                });
+            })
             ->firstOrFail();
 
         return $this->attachmentService->download($attachment, true);
+    }
+
+    /**
+     * Retrieve complete administrator ticket details, paginated conversation,
+     * public/internal activities, reply eligibility, and internal unread context.
+     *
+     * @return array<string, mixed>
+     */
+    public function getTicketDetails(User $user, int $ticketId, int $messagesPerPage = 20, int $messagesPage = 1): array
+    {
+        $ticket = $this->accessibleQuery($user)
+            ->with([
+                'customer:id,name,customer_code,is_active,deleted_at',
+                'project:id,name,project_code,customer_id,status_id,is_active,is_system,deleted_at',
+                'project.projectStatus:id,type,deleted_at',
+                'project.customer:id,is_active,deleted_at',
+                'category:id,name,color,deleted_at',
+                'status:id,name,color,type,deleted_at',
+                'assignee:id,name,deleted_at',
+                'createdBy',
+                'attachments' => function ($attachmentQuery) {
+                    $attachmentQuery->where('is_active', true)->whereNull('deleted_at')->orderBy('id');
+                },
+            ])
+            ->where('tickets.id', $ticketId)
+            ->firstOrFail();
+
+        $perPage = max(1, min(50, $messagesPerPage));
+        $messagesPaginator = $ticket->messages()
+            ->whereIn('ticket_messages.message_type', [
+                TicketMessage::TYPE_CUSTOMER_REPLY,
+                TicketMessage::TYPE_STAFF_REPLY,
+                TicketMessage::TYPE_INTERNAL_NOTE,
+            ])
+            ->chronological()
+            ->with([
+                'author',
+                'attachments' => function ($attachmentQuery) {
+                    $attachmentQuery->where('is_active', true)->whereNull('deleted_at')->orderBy('id');
+                },
+            ])
+            ->paginate($perPage, ['*'], 'messages_page', max(1, $messagesPage))
+            ->withQueryString();
+
+        $unreadCustomerMessageIds = [];
+        $messages = $messagesPaginator->through(function (TicketMessage $message) use ($ticket, &$unreadCustomerMessageIds): array {
+            if (
+                $message->message_type === TicketMessage::TYPE_CUSTOMER_REPLY
+                && ! $message->is_internal
+                && ! $message->is_read
+            ) {
+                $unreadCustomerMessageIds[] = (int) $message->id;
+            }
+
+            $authorName = $message->author?->name;
+            if (! $authorName) {
+                $authorName = $message->author_type === Customer::class ? 'Customer' : 'Support Staff';
+            }
+
+            return [
+                'id' => (int) $message->id,
+                'message_type' => (string) $message->message_type,
+                'type_label' => $message->type_label,
+                'is_internal' => (bool) $message->is_internal,
+                'is_customer' => $message->message_type === TicketMessage::TYPE_CUSTOMER_REPLY,
+                'author_name' => (string) $authorName,
+                'body' => (string) $message->body,
+                'created_at' => AppServiceProvider::formatAppDateTime($message->created_at, '—'),
+                'attachments' => $this->transformAdministratorAttachments($message->attachments, (int) $ticket->id),
+            ];
+        });
+
+        $activities = $this->getTicketActivities($ticket);
+
+        $createdBy = $ticket->createdBy;
+        $creatorTypeLabel = $ticket->created_by_type === Customer::class ? 'Customer' : 'Employee';
+        $creatorName = $createdBy?->name ?: ($ticket->created_by_type === Customer::class ? 'Customer' : 'System');
+
+        $replyEligibility = $this->getReplyEligibility($ticket, $user);
+        $canEdit = ($user->is_super_admin || $user->can('ticket.edit')) && ! $ticket->trashed();
+        $unreadInitial = ! $ticket->is_read && $ticket->created_by_type === Customer::class;
+
+        return [
+            'ticket' => [
+                'id' => (int) $ticket->id,
+                'ticket_number' => (string) $ticket->ticket_number,
+                'subject' => (string) $ticket->subject,
+                'description' => (string) $ticket->description,
+                'customer' => [
+                    'name' => (string) ($ticket->customer?->name ?? '—'),
+                    'customer_code' => (string) ($ticket->customer?->customer_code ?? '—'),
+                ],
+                'project' => [
+                    'name' => (string) ($ticket->project?->name ?? '—'),
+                    'project_code' => (string) ($ticket->project?->project_code ?? '—'),
+                ],
+                'category' => $ticket->category ? [
+                    'name' => (string) $ticket->category->name,
+                    'color' => (string) ($ticket->category->color ?: '#64748B'),
+                ] : null,
+                'status' => $ticket->status ? [
+                    'name' => (string) $ticket->status->name,
+                    'color' => (string) ($ticket->status->color ?: '#6B7280'),
+                    'type' => (string) $ticket->status->type,
+                ] : null,
+                'priority' => [
+                    'value' => (string) $ticket->priority,
+                    'label' => $ticket->priority_label,
+                    'meta' => $ticket->priority_meta,
+                ],
+                'assignee_name' => (string) ($ticket->assignee?->name ?? 'Unassigned'),
+                'created_by_name' => (string) $creatorName,
+                'created_by_type_label' => $creatorTypeLabel,
+                'created_at' => AppServiceProvider::formatAppDateTime($ticket->created_at, '—'),
+                'last_internal_activity_at' => AppServiceProvider::formatAppDateTime(
+                    $ticket->last_internal_activity_at ?? $ticket->created_at,
+                    '—'
+                ),
+                'attachments' => $this->transformAdministratorAttachments($ticket->attachments, (int) $ticket->id),
+                'can_edit' => $canEdit,
+                'can_public_reply' => $replyEligibility['can_public_reply'],
+                'can_internal_note' => $replyEligibility['can_internal_note'],
+                'can_reply' => $replyEligibility['can_public_reply'] || $replyEligibility['can_internal_note'],
+            ],
+            'messages' => $messages,
+            'activities' => $activities,
+            'unread' => [
+                'has_unread' => $unreadInitial || ! empty($unreadCustomerMessageIds),
+                'acknowledge_initial' => $unreadInitial,
+                'message_ids' => $unreadCustomerMessageIds,
+            ],
+        ];
+    }
+
+    /**
+     * Determine whether an internal employee can post a public reply or internal note on a ticket.
+     *
+     * @return array{can_public_reply: bool, can_internal_note: bool}
+     */
+    public function getReplyEligibility(Ticket $ticket, User $user): array
+    {
+        if (! $user->is_super_admin && ! $user->can('ticket.reply')) {
+            return ['can_public_reply' => false, 'can_internal_note' => false];
+        }
+
+        if (! $user->is_active || $user->delete_status || $user->trashed() || $ticket->trashed()) {
+            return ['can_public_reply' => false, 'can_internal_note' => false];
+        }
+
+        $project = $ticket->project;
+        if (! $project || $project->trashed() || ! $project->is_active || $project->is_system) {
+            return ['can_public_reply' => false, 'can_internal_note' => false];
+        }
+
+        $projectStatus = $project->projectStatus;
+        if (
+            ! $projectStatus
+            || $projectStatus->trashed()
+            || ! in_array($projectStatus->type, self::ELIGIBLE_PROJECT_STATUS_TYPES, true)
+        ) {
+            return ['can_public_reply' => false, 'can_internal_note' => false];
+        }
+
+        $statusType = (string) ($ticket->status?->type ?? '');
+
+        $canInternalNote = in_array($statusType, [
+            TicketStatus::TYPE_OPEN,
+            TicketStatus::TYPE_IN_PROGRESS,
+            TicketStatus::TYPE_AWAITING_CUSTOMER,
+            TicketStatus::TYPE_ON_HOLD,
+            TicketStatus::TYPE_RESOLVED,
+        ], true);
+
+        $projectCustomer = $project->customer;
+        $customerMatchesProject = $projectCustomer !== null
+            && ! $projectCustomer->trashed()
+            && $projectCustomer->is_active
+            && (int) $project->customer_id === (int) $ticket->customer_id;
+
+        $canPublicReply = $customerMatchesProject && in_array($statusType, [
+            TicketStatus::TYPE_OPEN,
+            TicketStatus::TYPE_IN_PROGRESS,
+            TicketStatus::TYPE_AWAITING_CUSTOMER,
+            TicketStatus::TYPE_ON_HOLD,
+        ], true);
+
+        return [
+            'can_public_reply' => $canPublicReply,
+            'can_internal_note' => $canInternalNote,
+        ];
+    }
+
+    /**
+     * Create a public staff reply or private internal note inside a locked transaction.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<int, \Illuminate\Http\UploadedFile>  $attachments
+     * @return array<string, mixed>
+     */
+    public function replyToTicket(User $user, int $ticketId, array $data, array $attachments = []): array
+    {
+        if (! $user->is_super_admin && ! $user->can('ticket.reply')) {
+            abort(403, 'You are not authorised to reply to tickets.');
+        }
+
+        $messageType = (string) ($data['message_type'] ?? '');
+        if (! in_array($messageType, [TicketMessage::TYPE_STAFF_REPLY, TicketMessage::TYPE_INTERNAL_NOTE], true)) {
+            throw ValidationException::withMessages([
+                'message_type' => ['Unsupported message type selected.'],
+            ]);
+        }
+
+        $sanitizedBody = self::sanitizeHtml((string) ($data['body'] ?? ''));
+        if (self::extractPlainText($sanitizedBody) === '') {
+            throw ValidationException::withMessages([
+                'body' => ['Please enter a message before submitting.'],
+            ]);
+        }
+
+        if (count($attachments) > 5) {
+            throw ValidationException::withMessages([
+                'attachments' => ['You may upload at most 5 attachments per message.'],
+            ]);
+        }
+
+        $uploadedFiles = [];
+
+        try {
+            return DB::transaction(function () use ($user, $ticketId, $messageType, $sanitizedBody, $attachments, &$uploadedFiles): array {
+                $locked = $this->accessibleQuery($user)
+                    ->whereKey($ticketId)
+                    ->with([
+                        'project:id,name,project_code,customer_id,status_id,is_active,is_system,deleted_at',
+                        'project.projectStatus:id,type,deleted_at',
+                        'project.customer:id,is_active,deleted_at',
+                        'status:id,name,color,type,deleted_at',
+                    ])
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $eligibility = $this->getReplyEligibility($locked, $user);
+                $isInternal = $messageType === TicketMessage::TYPE_INTERNAL_NOTE;
+
+                if ($isInternal && ! $eligibility['can_internal_note']) {
+                    abort(403, 'Internal notes are not permitted for this ticket in its current state.');
+                }
+
+                if (! $isInternal && ! $eligibility['can_public_reply']) {
+                    abort(403, 'Public replies are not permitted for this ticket in its current state.');
+                }
+
+                $now = now()->utc();
+
+                $message = TicketMessage::create([
+                    'ticket_id' => $locked->getKey(),
+                    'author_type' => User::class,
+                    'author_id' => $user->getKey(),
+                    'message_type' => $messageType,
+                    'body' => $sanitizedBody,
+                    'is_internal' => $isInternal,
+                    'is_read' => $isInternal,
+                    'read_at' => null,
+                ]);
+
+                if ($isInternal) {
+                    $message->is_read = true;
+                    $message->save();
+                }
+
+                foreach ($attachments as $file) {
+                    $uploaded = $this->attachmentService->upload(
+                        $file,
+                        'tickets/' . $locked->getKey() . '/messages/' . $message->getKey(),
+                        $message,
+                        'local',
+                        'private',
+                        false,
+                        $isInternal ? 'ticket_internal_note' : 'ticket_reply',
+                        true,
+                        (int) $user->getKey()
+                    );
+
+                    if (! $uploaded) {
+                        throw new RuntimeException('Failed to store conversation attachment.');
+                    }
+
+                    $uploadedFiles[] = [
+                        'disk' => $uploaded->disk ?? 'local',
+                        'path' => $uploaded->file_path,
+                    ];
+                }
+
+                if ($isInternal) {
+                    $locked->last_internal_activity_at = $now;
+                } else {
+                    if ($locked->first_staff_response_at === null) {
+                        $locked->first_staff_response_at = $now;
+                    }
+                    $locked->last_staff_reply_at = $now;
+                    $locked->last_public_activity_at = $now;
+                    $locked->last_internal_activity_at = $now;
+                }
+                $locked->save();
+
+                $this->ticketActivityService->record(
+                    ticket: $locked,
+                    action: $isInternal ? TicketActivity::ACTION_INTERNAL_NOTE_ADDED : TicketActivity::ACTION_STAFF_REPLIED,
+                    actor: $user,
+                    description: $isInternal ? 'Internal note added' : 'Support Team replied',
+                    meta: ['message_id' => $message->getKey()],
+                    isInternal: $isInternal,
+                    createdAt: $now
+                );
+
+                return [
+                    'message_id' => (int) $message->getKey(),
+                    'message_type' => $messageType,
+                ];
+            });
+        } catch (\Throwable $exception) {
+            foreach ($uploadedFiles as $fileMeta) {
+                if (! empty($fileMeta['path'])) {
+                    Storage::disk($fileMeta['disk'])->delete($fileMeta['path']);
+                }
+            }
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * Idempotently acknowledge displayed unread customer communication without mutating activity timestamps.
+     *
+     * @param  array<int, int>  $messageIds
+     * @return array{unread_count: int}
+     */
+    public function markTicketAsRead(User $user, int $ticketId, array $messageIds = [], bool $acknowledgeInitial = true): array
+    {
+        DB::transaction(function () use ($user, $ticketId, $messageIds, $acknowledgeInitial): void {
+            $locked = $this->accessibleQuery($user)
+                ->whereKey($ticketId)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $now = now()->utc();
+
+            if ($acknowledgeInitial && $locked->created_by_type === Customer::class && ! $locked->is_read) {
+                DB::table('tickets')
+                    ->where('id', $locked->getKey())
+                    ->where('created_by_type', Customer::class)
+                    ->where('is_read', false)
+                    ->update([
+                        'is_read' => true,
+                        'read_at' => $now,
+                    ]);
+            }
+
+            $normalizedIds = array_values(array_unique(array_filter(array_map('intval', $messageIds), fn (int $id): bool => $id > 0)));
+            if (! empty($normalizedIds)) {
+                DB::table('ticket_messages')
+                    ->where('ticket_id', $locked->getKey())
+                    ->whereIn('id', $normalizedIds)
+                    ->where('message_type', TicketMessage::TYPE_CUSTOMER_REPLY)
+                    ->where('is_internal', false)
+                    ->where('is_read', false)
+                    ->whereNull('deleted_at')
+                    ->update([
+                        'is_read' => true,
+                        'read_at' => $now,
+                    ]);
+            }
+        });
+
+        $request = request();
+        if ($request) {
+            $request->attributes->remove('internal_ticket_unread_count_' . $user->getKey());
+        }
+
+        return [
+            'unread_count' => $this->getInternalUnreadTicketCount($user),
+        ];
+    }
+
+    /**
+     * Transform public and internal ticket activities for the administrator timeline.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function getTicketActivities(Ticket $ticket): Collection
+    {
+        $activities = $ticket->activities()
+            ->with('actor')
+            ->chronological()
+            ->limit(150)
+            ->get();
+
+        $categoryIds = collect();
+        foreach ($activities as $activity) {
+            if ($activity->action === TicketActivity::ACTION_CATEGORY_CHANGED) {
+                if (isset($activity->old_values['category_id'])) {
+                    $categoryIds->push((int) $activity->old_values['category_id']);
+                }
+                if (isset($activity->new_values['category_id'])) {
+                    $categoryIds->push((int) $activity->new_values['category_id']);
+                }
+            }
+        }
+
+        $categoryNames = $categoryIds->isNotEmpty()
+            ? TicketCategory::withTrashed()->whereIn('id', $categoryIds->unique())->pluck('name', 'id')
+            : collect();
+
+        $userIds = collect();
+        foreach ($activities as $activity) {
+            if (in_array($activity->action, [TicketActivity::ACTION_ASSIGNED, TicketActivity::ACTION_REASSIGNED], true)) {
+                if (isset($activity->new_values['assigned_to'])) {
+                    $userIds->push((int) $activity->new_values['assigned_to']);
+                }
+            }
+        }
+
+        $userNames = $userIds->isNotEmpty()
+            ? User::withTrashed()->whereIn('id', $userIds->unique())->pluck('name', 'id')
+            : collect();
+
+        $priorities = Ticket::priorityLabels();
+
+        return $activities->map(function (TicketActivity $activity) use ($categoryNames, $userNames, $priorities): array {
+            $actorName = $activity->actor?->name ?? 'System';
+            $old = $activity->old_values ?? [];
+            $new = $activity->new_values ?? [];
+
+            $label = match ($activity->action) {
+                TicketActivity::ACTION_CREATED => 'Ticket created',
+                TicketActivity::ACTION_UPDATED => 'Ticket subject updated',
+                TicketActivity::ACTION_CATEGORY_CHANGED => sprintf(
+                    'Category changed from %s to %s',
+                    $categoryNames[$old['category_id'] ?? 0] ?? 'Unknown',
+                    $categoryNames[$new['category_id'] ?? 0] ?? 'Unknown'
+                ),
+                TicketActivity::ACTION_PRIORITY_CHANGED => sprintf(
+                    'Priority changed from %s to %s',
+                    $priorities[$old['priority'] ?? ''] ?? ucfirst((string) ($old['priority'] ?? '—')),
+                    $priorities[$new['priority'] ?? ''] ?? ucfirst((string) ($new['priority'] ?? '—'))
+                ),
+                TicketActivity::ACTION_ASSIGNED, TicketActivity::ACTION_REASSIGNED => isset($new['assigned_to'])
+                    ? 'Ticket assigned to ' . ($userNames[(int) $new['assigned_to']] ?? 'Staff')
+                    : 'Ticket assigned',
+                TicketActivity::ACTION_UNASSIGNED => 'Ticket unassigned',
+                TicketActivity::ACTION_CUSTOMER_REPLIED => 'Customer replied',
+                TicketActivity::ACTION_STAFF_REPLIED => 'Staff replied',
+                TicketActivity::ACTION_INTERNAL_NOTE_ADDED => 'Internal note added',
+                TicketActivity::ACTION_STATUS_CHANGED => sprintf(
+                    'Status changed from %s to %s',
+                    $old['status_name'] ?? 'Unknown',
+                    $new['status_name'] ?? 'Unknown'
+                ),
+                TicketActivity::ACTION_RESOLVED => 'Ticket marked as resolved',
+                TicketActivity::ACTION_REOPENED => 'Ticket reopened',
+                TicketActivity::ACTION_CLOSED => 'Ticket closed',
+                TicketActivity::ACTION_CANCELLED => 'Ticket cancelled',
+                default => TicketActivity::actions()[$activity->action] ?? 'Ticket updated',
+            };
+
+            return [
+                'id' => (int) $activity->id,
+                'action' => (string) $activity->action,
+                'label' => $label,
+                'actor_name' => (string) $actorName,
+                'is_internal' => (bool) $activity->is_internal,
+                'created_at' => AppServiceProvider::formatAppDateTime($activity->created_at, '—'),
+            ];
+        })->values();
+    }
+
+    /**
+     * Transform attachments into safe administrator view DTOs.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function transformAdministratorAttachments(Collection $attachments, int $ticketId): array
+    {
+        return $attachments->map(function (Attachment $attachment) use ($ticketId): array {
+            $bytes = (int) $attachment->file_size;
+            $sizeFormatted = $bytes >= 1048576
+                ? number_format($bytes / 1048576, 1) . ' MB'
+                : ($bytes >= 1024 ? number_format($bytes / 1024, 1) . ' KB' : $bytes . ' B');
+
+            return [
+                'id' => (int) $attachment->id,
+                'file_name' => (string) $attachment->file_name,
+                'size_formatted' => $sizeFormatted,
+                'mime_type' => (string) $attachment->mime_type,
+                'preview_url' => route('tickets.attachments.preview', [
+                    'ticket' => $ticketId,
+                    'attachment' => $attachment->id,
+                ]),
+            ];
+        })->values()->all();
     }
 
     /**

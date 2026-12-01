@@ -70,7 +70,7 @@
                 <div class="md:col-span-2 hidden" data-ticket-description-readonly-group>
                     <label class="mb-2 block text-sm font-semibold text-bgray-900 dark:text-white">Description</label>
                     <div class="max-h-[220px] overflow-y-auto rounded-lg border border-bgray-200 bg-bgray-50 p-4 dark:border-darkblack-400 dark:bg-darkblack-500">
-                        <div class="ql-editor !p-0 text-sm text-bgray-800 dark:text-bgray-300" style="white-space: normal;" data-ticket-description-readonly></div>
+                        <div class="pms-rich-text ql-editor !p-0 text-sm text-bgray-800 dark:text-bgray-300" data-ticket-description-readonly></div>
                     </div>
                 </div>
 

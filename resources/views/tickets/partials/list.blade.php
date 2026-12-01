@@ -58,7 +58,9 @@
                                     <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-red-500" title="Unread customer communication" aria-label="Unread"></span>
                                 @endif
                                 <div class="min-w-0">
-                                    <p class="text-sm font-semibold text-bgray-900 dark:text-white">{{ $ticket->subject }}</p>
+                                    <a href="{{ route('tickets.show', $ticket->id) }}" class="text-sm font-semibold text-bgray-900 transition hover:text-success-400 dark:text-white dark:hover:text-success-300">
+                                        {{ $ticket->subject }}
+                                    </a>
                                     <p class="mt-0.5 text-xs font-medium text-bgray-600 dark:text-bgray-300">{{ $ticket->ticket_number }}</p>
                                 </div>
                             </div>
@@ -96,6 +98,7 @@
                         </td>
                         <td class="py-4 pl-4 pr-4 whitespace-nowrap">
                             <div class="flex items-center gap-2">
+                                <x-view-button :action="route('tickets.show', $ticket->id)" title="View ticket" aria-label="View ticket" />
                                 @can('ticket.edit')
                                     <x-edit-button action="javascript:void(0)" data-ticket-edit-trigger="{{ $ticket->id }}" title="Edit ticket" aria-label="Edit ticket" />
                                 @endcan
