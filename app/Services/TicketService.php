@@ -72,7 +72,8 @@ class TicketService
 
     public function __construct(
         protected TicketActivityService $ticketActivityService,
-        protected AttachmentService $attachmentService
+        protected AttachmentService $attachmentService,
+        protected TicketLifecycleService $ticketLifecycleService
     ) {}
 
     /**
@@ -538,7 +539,16 @@ class TicketService
 
         $replyEligibility = $this->getReplyEligibility($ticket, $user);
         $canEdit = ($user->is_super_admin || $user->can('ticket.edit')) && ! $ticket->trashed();
+        $canManageAssignment = $this->canManageAssignment($ticket, $user);
+        $canManageStatus = $this->canManageStatus($ticket, $user);
         $unreadInitial = ! $ticket->is_read && $ticket->created_by_type === Customer::class;
+
+        $actions = [
+            'can_edit' => $canEdit,
+            'can_reply' => $replyEligibility['can_public_reply'] || $replyEligibility['can_internal_note'],
+            'can_manage_assignment' => $canManageAssignment,
+            'can_manage_status' => $canManageStatus,
+        ];
 
         return [
             'ticket' => [
@@ -559,6 +569,7 @@ class TicketService
                     'color' => (string) ($ticket->category->color ?: '#64748B'),
                 ] : null,
                 'status' => $ticket->status ? [
+                    'id' => (int) $ticket->status->id,
                     'name' => (string) $ticket->status->name,
                     'color' => (string) ($ticket->status->color ?: '#6B7280'),
                     'type' => (string) $ticket->status->type,
@@ -569,6 +580,7 @@ class TicketService
                     'meta' => $ticket->priority_meta,
                 ],
                 'assignee_name' => (string) ($ticket->assignee?->name ?? 'Unassigned'),
+                'is_assigned' => $ticket->assigned_to !== null,
                 'created_by_name' => (string) $creatorName,
                 'created_by_type_label' => $creatorTypeLabel,
                 'created_at' => AppServiceProvider::formatAppDateTime($ticket->created_at, '—'),
@@ -580,8 +592,12 @@ class TicketService
                 'can_edit' => $canEdit,
                 'can_public_reply' => $replyEligibility['can_public_reply'],
                 'can_internal_note' => $replyEligibility['can_internal_note'],
-                'can_reply' => $replyEligibility['can_public_reply'] || $replyEligibility['can_internal_note'],
+                'can_reply' => $actions['can_reply'],
+                'can_manage_assignment' => $canManageAssignment,
+                'can_manage_status' => $canManageStatus,
+                'actions' => $actions,
             ],
+            'actions' => $actions,
             'messages' => $messages,
             'activities' => $activities,
             'unread' => [
@@ -842,6 +858,401 @@ class TicketService
     }
 
     /**
+     * Validate shared employee, ticket, and project eligibility for assignment and status mutations.
+     */
+    protected function isProjectAndUserEligibleForTicketMutation(Ticket $ticket, User $user): bool
+    {
+        if (! $user->is_active || $user->delete_status || $user->trashed() || $ticket->trashed()) {
+            return false;
+        }
+
+        $project = $ticket->project;
+        if (! $project || $project->trashed() || ! $project->is_active || $project->is_system) {
+            return false;
+        }
+
+        $projectStatus = $project->projectStatus;
+
+        return $projectStatus !== null
+            && ! $projectStatus->trashed()
+            && in_array($projectStatus->type, self::ELIGIBLE_PROJECT_STATUS_TYPES, true);
+    }
+
+    /**
+     * Determine whether an employee can manage ticket assignment.
+     */
+    public function canManageAssignment(Ticket $ticket, User $user): bool
+    {
+        if (! $user->is_super_admin && ! $user->can('ticket.edit')) {
+            return false;
+        }
+
+        if (! $this->isProjectAndUserEligibleForTicketMutation($ticket, $user)) {
+            return false;
+        }
+
+        return in_array((string) ($ticket->status?->type ?? ''), [
+            TicketStatus::TYPE_OPEN,
+            TicketStatus::TYPE_IN_PROGRESS,
+            TicketStatus::TYPE_AWAITING_CUSTOMER,
+            TicketStatus::TYPE_ON_HOLD,
+            TicketStatus::TYPE_RESOLVED,
+        ], true);
+    }
+
+    /**
+     * Retrieve active project members eligible to be assigned to tickets on the given project.
+     *
+     * @return Collection<int, User>
+     */
+    public function getEligibleAssignees(Project $project): Collection
+    {
+        return $project->activeMembers()
+            ->where('users.is_active', true)
+            ->where('users.delete_status', 0)
+            ->whereNull('users.deleted_at')
+            ->orderBy('users.name')
+            ->get(['users.id', 'users.name', 'users.is_super_admin'])
+            ->filter(fn (User $member): bool => $member->is_super_admin || $member->can('ticket.view'))
+            ->values();
+    }
+
+    /**
+     * Retrieve authorised assignment modal dependencies for an accessible ticket.
+     *
+     * @return array<string, mixed>
+     */
+    public function getAssignmentDependencies(User $user, int $ticketId): array
+    {
+        $ticket = $this->accessibleQuery($user)
+            ->with([
+                'project:id,name,project_code,status_id,is_active,is_system,deleted_at',
+                'project.projectStatus:id,type,deleted_at',
+                'status:id,name,color,type,deleted_at',
+                'assignee:id,name,deleted_at',
+            ])
+            ->where('tickets.id', $ticketId)
+            ->firstOrFail();
+
+        if (! $this->canManageAssignment($ticket, $user)) {
+            abort(403, 'Assignment cannot be modified for this ticket in its current state.');
+        }
+
+        $eligible = $this->getEligibleAssignees($ticket->project);
+        $currentAssignee = $ticket->assignee;
+        $currentIsEligible = $currentAssignee
+            ? $eligible->contains(fn (User $member): bool => (int) $member->getKey() === (int) $currentAssignee->getKey())
+            : false;
+
+        return [
+            'ticket_id' => (int) $ticket->getKey(),
+            'current_assignee' => $currentAssignee ? [
+                'id' => (int) $currentAssignee->getKey(),
+                'name' => (string) $currentAssignee->name,
+                'is_eligible' => $currentIsEligible,
+            ] : null,
+            'eligible_assignees' => $eligible->map(fn (User $member): array => [
+                'id' => (int) $member->getKey(),
+                'name' => (string) $member->name,
+                'project_role' => (string) ($member->pivot?->project_role ?? ''),
+            ])->values(),
+        ];
+    }
+
+    /**
+     * Assign, reassign, or unassign an accessible ticket inside a locked transaction.
+     *
+     * @return array<string, mixed>
+     */
+    public function assignTicket(User $user, int $ticketId, ?int $assignedTo): array
+    {
+        if (! $user->is_super_admin && ! $user->can('ticket.edit')) {
+            abort(403, 'You are not authorised to manage ticket assignment.');
+        }
+
+        return DB::transaction(function () use ($user, $ticketId, $assignedTo): array {
+            $locked = $this->accessibleQuery($user)
+                ->whereKey($ticketId)
+                ->with([
+                    'project:id,name,project_code,status_id,is_active,is_system,deleted_at',
+                    'project.projectStatus:id,type,deleted_at',
+                    'status:id,name,color,type,deleted_at',
+                    'assignee:id,name,deleted_at',
+                ])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! $this->canManageAssignment($locked, $user)) {
+                abort(403, 'Assignment cannot be modified for this ticket in its current state.');
+            }
+
+            $currentAssigneeId = $locked->assigned_to !== null ? (int) $locked->assigned_to : null;
+            $targetAssigneeId = $assignedTo !== null && $assignedTo > 0 ? $assignedTo : null;
+
+            if ($currentAssigneeId === $targetAssigneeId) {
+                return [
+                    'ticket_id' => (int) $locked->getKey(),
+                    'assigned_to' => $currentAssigneeId,
+                    'assignee_name' => (string) ($locked->assignee?->name ?? 'Unassigned'),
+                    'changed' => false,
+                ];
+            }
+
+            $targetUser = null;
+            if ($targetAssigneeId !== null) {
+                $targetUser = $this->getEligibleAssignees($locked->project)
+                    ->first(fn (User $member): bool => (int) $member->getKey() === $targetAssigneeId);
+
+                if (! $targetUser) {
+                    throw ValidationException::withMessages([
+                        'assigned_to' => ['The selected employee is not an eligible active member of this project.'],
+                    ]);
+                }
+            }
+
+            $previousName = $locked->assignee?->name;
+            $now = now()->utc();
+
+            $locked->assigned_to = $targetAssigneeId;
+            $locked->last_internal_activity_at = $now;
+            $locked->save();
+
+            if ($currentAssigneeId === null && $targetUser !== null) {
+                $action = TicketActivity::ACTION_ASSIGNED;
+                $description = "Ticket assigned to {$targetUser->name}.";
+            } elseif ($currentAssigneeId !== null && $targetUser !== null) {
+                $action = TicketActivity::ACTION_REASSIGNED;
+                $description = sprintf(
+                    'Ticket reassigned from %s to %s.',
+                    $previousName ?: 'Previous Staff',
+                    $targetUser->name
+                );
+            } else {
+                $action = TicketActivity::ACTION_UNASSIGNED;
+                $description = sprintf('%s was unassigned from the ticket.', $previousName ?: 'Employee');
+            }
+
+            $this->ticketActivityService->record(
+                ticket: $locked,
+                action: $action,
+                actor: $user,
+                description: $description,
+                oldValues: ['assigned_to' => $currentAssigneeId],
+                newValues: ['assigned_to' => $targetAssigneeId],
+                isInternal: true,
+                createdAt: $now
+            );
+
+            return [
+                'ticket_id' => (int) $locked->getKey(),
+                'assigned_to' => $targetAssigneeId,
+                'assignee_name' => $targetUser ? (string) $targetUser->name : 'Unassigned',
+                'changed' => true,
+            ];
+        });
+    }
+
+    /**
+     * Determine whether an employee can manage status transitions for a ticket.
+     */
+    public function canManageStatus(Ticket $ticket, User $user): bool
+    {
+        if (! $user->is_super_admin && ! $user->can('ticket.edit')) {
+            return false;
+        }
+
+        if (! $this->isProjectAndUserEligibleForTicketMutation($ticket, $user)) {
+            return false;
+        }
+
+        if (! $ticket->status || $ticket->status->trashed()) {
+            return false;
+        }
+
+        return $this->getAvailableStatusTransitions($ticket, $user)->isNotEmpty();
+    }
+
+    /**
+     * Retrieve active TicketStatus records permitted by the administrator transition matrix.
+     *
+     * @return Collection<int, TicketStatus>
+     */
+    public function getAvailableStatusTransitions(Ticket $ticket, User $user): Collection
+    {
+        $currentStatus = $ticket->status;
+        if (! $currentStatus) {
+            return collect();
+        }
+
+        $allowedTypes = $this->ticketLifecycleService->allowedTargetTypesFor(
+            (string) $currentStatus->type,
+            $user,
+            true
+        );
+
+        if (empty($allowedTypes)) {
+            return collect();
+        }
+
+        return TicketStatus::query()
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->whereIn('type', $allowedTypes)
+            ->whereKeyNot($currentStatus->getKey())
+            ->orderBy('sort_order', 'asc')
+            ->orderBy('id', 'asc')
+            ->get(['id', 'name', 'type', 'color']);
+    }
+
+    /**
+     * Retrieve authorised Change Status modal dependencies.
+     *
+     * @return array<string, mixed>
+     */
+    public function getStatusDependencies(User $user, int $ticketId): array
+    {
+        $ticket = $this->accessibleQuery($user)
+            ->with([
+                'project:id,name,project_code,status_id,is_active,is_system,deleted_at',
+                'project.projectStatus:id,type,deleted_at',
+                'status:id,name,color,type,deleted_at',
+            ])
+            ->where('tickets.id', $ticketId)
+            ->firstOrFail();
+
+        if (! $this->canManageStatus($ticket, $user)) {
+            abort(403, 'Status cannot be changed for this ticket in its current state.');
+        }
+
+        $currentStatus = $ticket->status;
+        $currentType = (string) $currentStatus->type;
+
+        $available = $this->getAvailableStatusTransitions($ticket, $user)->map(function (TicketStatus $status) use ($currentType): array {
+            $targetType = (string) $status->type;
+            $isReopen = $this->ticketLifecycleService->isReopeningTransition($currentType, $targetType);
+            $requiresReason = $isReopen || $targetType === TicketStatus::TYPE_CANCELLED;
+
+            $confirmationMessage = null;
+            if ($targetType === TicketStatus::TYPE_RESOLVED && $currentType !== TicketStatus::TYPE_RESOLVED) {
+                $confirmationMessage = 'Mark this ticket as resolved? The customer can confirm the resolution or reopen the ticket.';
+            } elseif ($targetType === TicketStatus::TYPE_CLOSED) {
+                $confirmationMessage = 'Close this ticket? The customer will no longer be able to reply or reopen it.';
+            } elseif ($targetType === TicketStatus::TYPE_CANCELLED) {
+                $confirmationMessage = 'Cancel this ticket? A cancelled ticket cannot be reopened.';
+            } elseif ($isReopen) {
+                $confirmationMessage = 'Reopen this ticket and make it active again?';
+            }
+
+            return [
+                'id' => (int) $status->id,
+                'name' => (string) $status->name,
+                'type' => $targetType,
+                'color' => (string) ($status->color ?: '#6B7280'),
+                'requires_reason' => $requiresReason,
+                'requires_confirmation' => $confirmationMessage !== null,
+                'confirmation_message' => $confirmationMessage,
+            ];
+        })->values();
+
+        return [
+            'ticket_id' => (int) $ticket->getKey(),
+            'current_status' => [
+                'id' => (int) $currentStatus->id,
+                'name' => (string) $currentStatus->name,
+                'type' => $currentType,
+                'color' => (string) ($currentStatus->color ?: '#6B7280'),
+            ],
+            'available_statuses' => $available,
+        ];
+    }
+
+    /**
+     * Transition an accessible ticket to an authorised target TicketStatus via TicketLifecycleService.
+     *
+     * @return array<string, mixed>
+     */
+    public function updateTicketStatus(User $user, int $ticketId, int $statusId, ?string $reason = null): array
+    {
+        if (! $user->is_super_admin && ! $user->can('ticket.edit')) {
+            abort(403, 'You are not authorised to change ticket status.');
+        }
+
+        return DB::transaction(function () use ($user, $ticketId, $statusId, $reason): array {
+            $locked = $this->accessibleQuery($user)
+                ->whereKey($ticketId)
+                ->with([
+                    'project:id,name,project_code,status_id,is_active,is_system,deleted_at',
+                    'project.projectStatus:id,type,deleted_at',
+                    'status:id,name,color,type,deleted_at',
+                ])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! $this->isProjectAndUserEligibleForTicketMutation($locked, $user)) {
+                abort(403, 'Status cannot be changed for this ticket in its current project state.');
+            }
+
+            $targetStatus = TicketStatus::query()
+                ->whereKey($statusId)
+                ->where('is_active', true)
+                ->whereNull('deleted_at')
+                ->first();
+
+            if (! $targetStatus) {
+                throw ValidationException::withMessages([
+                    'status_id' => ['The selected ticket status is invalid or inactive.'],
+                ]);
+            }
+
+            $currentStatus = $locked->status;
+            if ($currentStatus && (int) $currentStatus->getKey() === (int) $targetStatus->getKey()) {
+                return [
+                    'ticket_id' => (int) $locked->getKey(),
+                    'status_id' => (int) $currentStatus->getKey(),
+                    'status_name' => (string) $currentStatus->name,
+                    'status_type' => (string) $currentStatus->type,
+                    'changed' => false,
+                ];
+            }
+
+            if ($currentStatus && ! $this->ticketLifecycleService->canTransitionStatus($currentStatus, $targetStatus, $user)) {
+                throw ValidationException::withMessages([
+                    'status_id' => ['This ticket cannot be transitioned to the selected status.'],
+                ]);
+            }
+
+            $fromType = (string) ($currentStatus?->type ?? '');
+            $toType = (string) $targetStatus->type;
+            $requiresReason = $this->ticketLifecycleService->isReopeningTransition($fromType, $toType)
+                || $toType === TicketStatus::TYPE_CANCELLED;
+
+            $trimmedReason = trim((string) $reason);
+            if ($requiresReason && $trimmedReason === '') {
+                throw ValidationException::withMessages([
+                    'reason' => ['Please provide a reason for this status change.'],
+                ]);
+            }
+
+            $updated = $this->ticketLifecycleService->changeStatus(
+                ticket: $locked,
+                targetStatus: $targetStatus,
+                actor: $user,
+                options: [
+                    'meta' => $trimmedReason !== '' ? ['internal_reason' => $trimmedReason] : null,
+                ]
+            );
+
+            return [
+                'ticket_id' => (int) $updated->getKey(),
+                'status_id' => (int) $targetStatus->getKey(),
+                'status_name' => (string) $targetStatus->name,
+                'status_type' => $toType,
+                'changed' => true,
+            ];
+        });
+    }
+
+    /**
      * Transform public and internal ticket activities for the administrator timeline.
      *
      * @return Collection<int, array<string, mixed>>
@@ -872,7 +1283,10 @@ class TicketService
 
         $userIds = collect();
         foreach ($activities as $activity) {
-            if (in_array($activity->action, [TicketActivity::ACTION_ASSIGNED, TicketActivity::ACTION_REASSIGNED], true)) {
+            if (in_array($activity->action, [TicketActivity::ACTION_ASSIGNED, TicketActivity::ACTION_REASSIGNED, TicketActivity::ACTION_UNASSIGNED], true)) {
+                if (isset($activity->old_values['assigned_to'])) {
+                    $userIds->push((int) $activity->old_values['assigned_to']);
+                }
                 if (isset($activity->new_values['assigned_to'])) {
                     $userIds->push((int) $activity->new_values['assigned_to']);
                 }
@@ -903,10 +1317,17 @@ class TicketService
                     $priorities[$old['priority'] ?? ''] ?? ucfirst((string) ($old['priority'] ?? '—')),
                     $priorities[$new['priority'] ?? ''] ?? ucfirst((string) ($new['priority'] ?? '—'))
                 ),
-                TicketActivity::ACTION_ASSIGNED, TicketActivity::ACTION_REASSIGNED => isset($new['assigned_to'])
+                TicketActivity::ACTION_ASSIGNED => isset($new['assigned_to'])
                     ? 'Ticket assigned to ' . ($userNames[(int) $new['assigned_to']] ?? 'Staff')
                     : 'Ticket assigned',
-                TicketActivity::ACTION_UNASSIGNED => 'Ticket unassigned',
+                TicketActivity::ACTION_REASSIGNED => sprintf(
+                    'Ticket reassigned from %s to %s',
+                    isset($old['assigned_to']) ? ($userNames[(int) $old['assigned_to']] ?? 'Staff') : 'Unassigned',
+                    isset($new['assigned_to']) ? ($userNames[(int) $new['assigned_to']] ?? 'Staff') : 'Staff'
+                ),
+                TicketActivity::ACTION_UNASSIGNED => isset($old['assigned_to'])
+                    ? ($userNames[(int) $old['assigned_to']] ?? 'Employee') . ' was unassigned from the ticket'
+                    : 'Ticket unassigned',
                 TicketActivity::ACTION_CUSTOMER_REPLIED => 'Customer replied',
                 TicketActivity::ACTION_STAFF_REPLIED => 'Staff replied',
                 TicketActivity::ACTION_INTERNAL_NOTE_ADDED => 'Internal note added',
@@ -927,6 +1348,7 @@ class TicketService
                 'action' => (string) $activity->action,
                 'label' => $label,
                 'actor_name' => (string) $actorName,
+                'reason' => isset($activity->meta['internal_reason']) ? (string) $activity->meta['internal_reason'] : null,
                 'is_internal' => (bool) $activity->is_internal,
                 'created_at' => AppServiceProvider::formatAppDateTime($activity->created_at, '—'),
             ];

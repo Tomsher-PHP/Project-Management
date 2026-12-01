@@ -800,6 +800,354 @@ function initAdministratorTicketDetailPage() {
 
     const modalApi = initTicketFormModal(root, () => refreshDetailSections(showUrl));
 
+    // --- Assignment Modal ---
+    const assignmentModal = root.querySelector('[data-ticket-assignment-modal]');
+    const assignmentLoading = assignmentModal?.querySelector('[data-ticket-assignment-loading]');
+    const assignmentContent = assignmentModal?.querySelector('[data-ticket-assignment-content]');
+    const assignmentForm = assignmentModal?.querySelector('[data-ticket-assignment-form]');
+    const assignmentAlert = assignmentModal?.querySelector('[data-ticket-assignment-alert]');
+    const assignmentIneligibleNote = assignmentModal?.querySelector('[data-ticket-assignment-ineligible-note]');
+    const assignmentSelect = assignmentModal?.querySelector('[data-ticket-assignment-select]');
+    const assignmentSubmitBtn = assignmentModal?.querySelector('[data-ticket-assignment-submit]');
+    const assignmentSubmitLabel = assignmentModal?.querySelector('[data-ticket-assignment-submit-label]');
+    let currentAssignedId = null;
+    let isSubmittingAssignment = false;
+
+    const closeAssignmentModal = () => {
+        if (!assignmentModal || isSubmittingAssignment) return;
+        assignmentModal.classList.add('hidden');
+        assignmentModal.setAttribute('aria-hidden', 'true');
+        assignmentLoading?.classList.add('hidden');
+        assignmentContent?.classList.add('hidden');
+    };
+
+    const openAssignmentModal = async () => {
+        const optionsUrl = root.dataset.assignmentOptionsUrl;
+        if (!assignmentModal || !optionsUrl) return;
+
+        if (assignmentAlert) {
+            assignmentAlert.textContent = '';
+            assignmentAlert.classList.add('hidden');
+        }
+        if (assignmentIneligibleNote) {
+            assignmentIneligibleNote.textContent = '';
+            assignmentIneligibleNote.classList.add('hidden');
+        }
+        assignmentForm?.querySelectorAll('[data-ticket-assignment-error-for]').forEach((el) => {
+            el.textContent = '';
+            el.classList.add('hidden');
+        });
+
+        assignmentModal.classList.remove('hidden');
+        assignmentModal.setAttribute('aria-hidden', 'false');
+        assignmentLoading?.classList.remove('hidden');
+        assignmentContent?.classList.add('hidden');
+
+        try {
+            const response = await fetch(optionsUrl, {
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            });
+            if (handleSessionExpired(response)) return;
+            const result = await response.json();
+            if (!response.ok || !result.status) {
+                throw new Error(result.message || 'Unable to load assignment options.');
+            }
+
+            const data = result.data || {};
+            const current = data.current_assignee || null;
+            currentAssignedId = current ? String(current.id) : '';
+
+            const options = [{ value: '', label: 'Unassigned' }].concat(
+                (data.eligible_assignees || []).map((u) => ({
+                    value: u.id,
+                    label: u.project_role ? `${u.name} (${u.project_role.replace('_', ' ')})` : u.name,
+                }))
+            );
+
+            setSelectOptions(assignmentSelect, options, current && current.is_eligible ? current.id : '');
+
+            if (current && !current.is_eligible && assignmentIneligibleNote) {
+                assignmentIneligibleNote.textContent = `Current assignee "${current.name}" is no longer an active eligible project member. Select an eligible member or Unassigned.`;
+                assignmentIneligibleNote.classList.remove('hidden');
+            }
+
+            assignmentLoading?.classList.add('hidden');
+            assignmentContent?.classList.remove('hidden');
+        } catch (error) {
+            closeAssignmentModal();
+            Alert.error(error.message || 'Unable to load assignment options.');
+        }
+    };
+
+    if (assignmentModal) {
+        assignmentModal.querySelectorAll('[data-ticket-assignment-modal-close]').forEach((btn) => {
+            btn.addEventListener('click', closeAssignmentModal);
+        });
+    }
+
+    if (assignmentForm) {
+        assignmentForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            if (isSubmittingAssignment) return;
+
+            const updateUrl = root.dataset.assignmentUpdateUrl;
+            if (!updateUrl) return;
+
+            const selectedVal = assignmentSelect?.value || '';
+            if (currentAssignedId && selectedVal === '') {
+                const decision = await Alert.confirm({
+                    title: 'Remove Assignment',
+                    text: 'Are you sure you want to remove the current ticket assignment?',
+                    icon: 'warning',
+                    confirmText: 'Remove Assignment',
+                    cancelText: 'Cancel',
+                });
+                if (!decision.isConfirmed) return;
+            }
+
+            isSubmittingAssignment = true;
+            if (assignmentSubmitBtn) assignmentSubmitBtn.disabled = true;
+            if (assignmentSubmitLabel) assignmentSubmitLabel.textContent = 'Saving...';
+
+            try {
+                const response = await fetch(updateUrl, {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': getCsrfToken(),
+                    },
+                    body: JSON.stringify({
+                        assigned_to: selectedVal === '' ? null : Number(selectedVal),
+                    }),
+                });
+                if (handleSessionExpired(response)) return;
+                const result = await response.json().catch(() => ({}));
+
+                if (response.status === 422) {
+                    Object.entries(result.errors || {}).forEach(([field, messages]) => {
+                        const errorEl = assignmentForm.querySelector(`[data-ticket-assignment-error-for="${field}"]`);
+                        if (errorEl) {
+                            errorEl.textContent = Array.isArray(messages) ? messages[0] : String(messages);
+                            errorEl.classList.remove('hidden');
+                        }
+                    });
+                    if (assignmentAlert && result.message) {
+                        assignmentAlert.textContent = result.message;
+                        assignmentAlert.classList.remove('hidden');
+                    }
+                    return;
+                }
+
+                if (!response.ok || !result.status) {
+                    throw new Error(result.message || 'Unable to update ticket assignment.');
+                }
+
+                isSubmittingAssignment = false;
+                closeAssignmentModal();
+                Alert.success(result.message || 'Ticket assignment updated.');
+                await refreshDetailSections(showUrl);
+            } catch (error) {
+                Alert.error(error.message || 'Unable to update ticket assignment.');
+            } finally {
+                isSubmittingAssignment = false;
+                if (assignmentSubmitBtn) assignmentSubmitBtn.disabled = false;
+                if (assignmentSubmitLabel) assignmentSubmitLabel.textContent = 'Save Assignment';
+            }
+        });
+    }
+
+    // --- Status Modal ---
+    const statusModal = root.querySelector('[data-ticket-status-modal]');
+    const statusLoading = statusModal?.querySelector('[data-ticket-status-loading]');
+    const statusContent = statusModal?.querySelector('[data-ticket-status-content]');
+    const statusForm = statusModal?.querySelector('[data-ticket-status-form]');
+    const statusAlert = statusModal?.querySelector('[data-ticket-status-alert]');
+    const statusCurrentEl = statusModal?.querySelector('[data-ticket-status-current]');
+    const statusSelect = statusModal?.querySelector('[data-ticket-status-select]');
+    const statusReasonGroup = statusModal?.querySelector('[data-ticket-status-reason-group]');
+    const statusReasonInput = statusModal?.querySelector('[data-ticket-status-reason-input]');
+    const statusSubmitBtn = statusModal?.querySelector('[data-ticket-status-submit]');
+    const statusSubmitLabel = statusModal?.querySelector('[data-ticket-status-submit-label]');
+    let statusOptionsMap = {};
+    let isSubmittingStatus = false;
+
+    const syncStatusReasonField = () => {
+        if (!statusSelect || !statusReasonGroup) return;
+        const meta = statusOptionsMap[statusSelect.value];
+        const requiresReason = Boolean(meta?.requires_reason);
+        statusReasonGroup.classList.toggle('hidden', !requiresReason);
+        if (!requiresReason && statusReasonInput) {
+            statusReasonInput.value = '';
+        }
+    };
+
+    const closeStatusModal = () => {
+        if (!statusModal || isSubmittingStatus) return;
+        statusModal.classList.add('hidden');
+        statusModal.setAttribute('aria-hidden', 'true');
+        statusLoading?.classList.add('hidden');
+        statusContent?.classList.add('hidden');
+        if (statusReasonInput) statusReasonInput.value = '';
+    };
+
+    const openStatusModal = async () => {
+        const optionsUrl = root.dataset.statusOptionsUrl;
+        if (!statusModal || !optionsUrl) return;
+
+        if (statusAlert) {
+            statusAlert.textContent = '';
+            statusAlert.classList.add('hidden');
+        }
+        statusForm?.querySelectorAll('[data-ticket-status-error-for]').forEach((el) => {
+            el.textContent = '';
+            el.classList.add('hidden');
+        });
+        if (statusReasonInput) statusReasonInput.value = '';
+
+        statusModal.classList.remove('hidden');
+        statusModal.setAttribute('aria-hidden', 'false');
+        statusLoading?.classList.remove('hidden');
+        statusContent?.classList.add('hidden');
+
+        try {
+            const response = await fetch(optionsUrl, {
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            });
+            if (handleSessionExpired(response)) return;
+            const result = await response.json();
+            if (!response.ok || !result.status) {
+                throw new Error(result.message || 'Unable to load available statuses.');
+            }
+
+            const data = result.data || {};
+            if (statusCurrentEl) {
+                statusCurrentEl.textContent = data.current_status?.name || '—';
+            }
+
+            statusOptionsMap = {};
+            const options = (data.available_statuses || []).map((s) => {
+                statusOptionsMap[String(s.id)] = s;
+                return { value: s.id, label: s.name };
+            });
+
+            setSelectOptions(statusSelect, [{ value: '', label: 'Select status' }].concat(options), '');
+            syncStatusReasonField();
+
+            statusLoading?.classList.add('hidden');
+            statusContent?.classList.remove('hidden');
+        } catch (error) {
+            closeStatusModal();
+            Alert.error(error.message || 'Unable to load available statuses.');
+        }
+    };
+
+    if (statusSelect) {
+        statusSelect.addEventListener('change', syncStatusReasonField);
+    }
+
+    if (statusModal) {
+        statusModal.querySelectorAll('[data-ticket-status-modal-close]').forEach((btn) => {
+            btn.addEventListener('click', closeStatusModal);
+        });
+    }
+
+    if (statusForm) {
+        statusForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            if (isSubmittingStatus) return;
+
+            const updateUrl = root.dataset.statusUpdateUrl;
+            if (!updateUrl) return;
+
+            if (statusAlert) {
+                statusAlert.textContent = '';
+                statusAlert.classList.add('hidden');
+            }
+            statusForm.querySelectorAll('[data-ticket-status-error-for]').forEach((el) => {
+                el.textContent = '';
+                el.classList.add('hidden');
+            });
+
+            const selectedStatusId = statusSelect?.value || '';
+            const selectedMeta = statusOptionsMap[selectedStatusId];
+            if (selectedMeta?.requires_confirmation && selectedMeta?.confirmation_message) {
+                const decision = await Alert.confirm({
+                    title: 'Confirm Status Change',
+                    text: selectedMeta.confirmation_message,
+                    icon: 'warning',
+                    confirmText: 'Confirm',
+                    cancelText: 'Cancel',
+                });
+                if (!decision.isConfirmed) return;
+            }
+
+            isSubmittingStatus = true;
+            if (statusSubmitBtn) statusSubmitBtn.disabled = true;
+            if (statusSubmitLabel) statusSubmitLabel.textContent = 'Updating...';
+
+            try {
+                const response = await fetch(updateUrl, {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': getCsrfToken(),
+                    },
+                    body: JSON.stringify({
+                        status_id: selectedStatusId ? Number(selectedStatusId) : null,
+                        reason: statusReasonInput?.value?.trim() || null,
+                    }),
+                });
+                if (handleSessionExpired(response)) return;
+                const result = await response.json().catch(() => ({}));
+
+                if (response.status === 422) {
+                    Object.entries(result.errors || {}).forEach(([field, messages]) => {
+                        const errorEl = statusForm.querySelector(`[data-ticket-status-error-for="${field}"]`);
+                        if (errorEl) {
+                            errorEl.textContent = Array.isArray(messages) ? messages[0] : String(messages);
+                            errorEl.classList.remove('hidden');
+                        }
+                    });
+                    if (statusAlert && result.message) {
+                        statusAlert.textContent = result.message;
+                        statusAlert.classList.remove('hidden');
+                    }
+                    return;
+                }
+
+                if (!response.ok || !result.status) {
+                    await refreshDetailSections(showUrl);
+                    throw new Error(result.message || 'Unable to update ticket status.');
+                }
+
+                isSubmittingStatus = false;
+                closeStatusModal();
+                Alert.success(result.message || 'Ticket status updated.');
+                await refreshDetailSections(showUrl);
+            } catch (error) {
+                Alert.error(error.message || 'Unable to update ticket status.');
+            } finally {
+                isSubmittingStatus = false;
+                if (statusSubmitBtn) statusSubmitBtn.disabled = false;
+                if (statusSubmitLabel) statusSubmitLabel.textContent = 'Update Status';
+            }
+        });
+    }
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        if (assignmentModal && !assignmentModal.classList.contains('hidden')) {
+            closeAssignmentModal();
+        }
+        if (statusModal && !statusModal.classList.contains('hidden')) {
+            closeStatusModal();
+        }
+    });
+
     root.addEventListener('click', (event) => {
         const editBtn = event.target.closest('[data-ticket-edit-trigger]');
         if (editBtn) {
@@ -807,6 +1155,16 @@ function initAdministratorTicketDetailPage() {
             if (ticketId) {
                 modalApi.openEditModal(ticketId);
             }
+            return;
+        }
+
+        if (event.target.closest('[data-ticket-assignment-trigger]')) {
+            openAssignmentModal();
+            return;
+        }
+
+        if (event.target.closest('[data-ticket-status-trigger]')) {
+            openStatusModal();
         }
     });
 

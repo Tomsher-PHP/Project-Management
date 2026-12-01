@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\TicketAssignmentRequest;
 use App\Http\Requests\TicketFilterRequest;
 use App\Http\Requests\TicketMarkAsReadRequest;
 use App\Http\Requests\TicketReplyRequest;
+use App\Http\Requests\TicketStatusUpdateRequest;
 use App\Http\Requests\TicketStoreRequest;
 use App\Http\Requests\TicketUpdateRequest;
 use App\Services\TicketService;
@@ -148,6 +150,7 @@ class TicketController extends Controller
                 'status' => true,
                 'data' => [
                     'ticket' => $details['ticket'],
+                    'actions' => $details['actions'],
                     'unread' => $details['unread'],
                     'messages_last_page' => $details['messages']->lastPage(),
                     'header_html' => view('tickets.partials.detail-header', [
@@ -225,5 +228,72 @@ class TicketController extends Controller
     public function previewAttachment(Request $request, int $ticket, int $attachment): StreamedResponse
     {
         return $this->ticketService->previewTicketAttachment($request->user(), $ticket, $attachment);
+    }
+
+    /**
+     * Retrieve eligible project members for manual ticket assignment.
+     */
+    public function assignmentOptions(Request $request, int $ticket): JsonResponse
+    {
+        return response()->json([
+            'status' => true,
+            'data' => $this->ticketService->getAssignmentDependencies($request->user(), $ticket),
+        ], Response::HTTP_OK);
+    }
+
+    /**
+     * Assign, reassign, or unassign an accessible ticket.
+     */
+    public function updateAssignment(TicketAssignmentRequest $request, int $ticket): JsonResponse
+    {
+        $assignedTo = $request->validated('assigned_to');
+        $result = $this->ticketService->assignTicket(
+            $request->user(),
+            $ticket,
+            $assignedTo !== null ? (int) $assignedTo : null
+        );
+
+        $message = match (true) {
+            ! $result['changed'] => 'Ticket assignment unchanged.',
+            $result['assigned_to'] === null => 'Ticket assignment removed.',
+            default => 'Ticket assignment updated successfully.',
+        };
+
+        return response()->json([
+            'status' => true,
+            'message' => $message,
+            'data' => $result,
+        ], Response::HTTP_OK);
+    }
+
+    /**
+     * Retrieve permitted target statuses for an accessible ticket.
+     */
+    public function statusOptions(Request $request, int $ticket): JsonResponse
+    {
+        return response()->json([
+            'status' => true,
+            'data' => $this->ticketService->getStatusDependencies($request->user(), $ticket),
+        ], Response::HTTP_OK);
+    }
+
+    /**
+     * Transition an accessible ticket to an authorised target status.
+     */
+    public function updateStatus(TicketStatusUpdateRequest $request, int $ticket): JsonResponse
+    {
+        $validated = $request->validated();
+        $result = $this->ticketService->updateTicketStatus(
+            $request->user(),
+            $ticket,
+            (int) $validated['status_id'],
+            $validated['reason'] ?? null
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => $result['changed'] ? 'Ticket status updated successfully.' : 'Ticket status unchanged.',
+            'data' => $result,
+        ], Response::HTTP_OK);
     }
 }

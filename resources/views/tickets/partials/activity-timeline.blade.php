@@ -17,6 +17,11 @@
                     <p class="mt-0.5 text-xs text-bgray-600 dark:text-bgray-300">
                         {{ $activity['actor_name'] }} · {{ $activity['created_at'] }}
                     </p>
+                    @if (! empty($activity['reason']))
+                        <p class="mt-1 text-xs text-bgray-800 dark:text-bgray-300">
+                            Reason: {{ $activity['reason'] }}
+                        </p>
+                    @endif
                 </li>
             @endforeach
         </ol>

@@ -9,6 +9,10 @@
         data-mark-read-url="{{ route('tickets.mark_as_read', $ticket['id']) }}"
         data-edit-url-template="{{ route('tickets.edit', ['ticket' => '__TICKET__']) }}"
         data-update-url-template="{{ route('tickets.update', ['ticket' => '__TICKET__']) }}"
+        data-assignment-options-url="{{ route('tickets.assignment.options', $ticket['id']) }}"
+        data-assignment-update-url="{{ route('tickets.assignment.update', $ticket['id']) }}"
+        data-status-options-url="{{ route('tickets.status.options', $ticket['id']) }}"
+        data-status-update-url="{{ route('tickets.status.update', $ticket['id']) }}"
         data-acknowledge-initial="{{ $unread['acknowledge_initial'] ? '1' : '0' }}"
         data-unread-message-ids='@json($unread['message_ids'])'
     >
@@ -46,6 +50,8 @@
         </div>
 
         @include('tickets.partials.ticket-form-modal')
+        @include('tickets.partials.assignment-modal')
+        @include('tickets.partials.status-modal')
     </div>
 @endsection
 

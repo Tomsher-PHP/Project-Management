@@ -34,6 +34,64 @@ class TicketLifecycleService
         ],
     ];
 
+    /**
+     * Permitted administrator-initiated status type transitions.
+     *
+     * @var array<string, array<int, string>>
+     */
+    private const USER_ALLOWED_TRANSITIONS = [
+        TicketStatus::TYPE_OPEN => [
+            TicketStatus::TYPE_IN_PROGRESS,
+            TicketStatus::TYPE_AWAITING_CUSTOMER,
+            TicketStatus::TYPE_ON_HOLD,
+            TicketStatus::TYPE_RESOLVED,
+            TicketStatus::TYPE_CANCELLED,
+        ],
+        TicketStatus::TYPE_IN_PROGRESS => [
+            TicketStatus::TYPE_OPEN,
+            TicketStatus::TYPE_AWAITING_CUSTOMER,
+            TicketStatus::TYPE_ON_HOLD,
+            TicketStatus::TYPE_RESOLVED,
+            TicketStatus::TYPE_CANCELLED,
+        ],
+        TicketStatus::TYPE_AWAITING_CUSTOMER => [
+            TicketStatus::TYPE_OPEN,
+            TicketStatus::TYPE_IN_PROGRESS,
+            TicketStatus::TYPE_ON_HOLD,
+            TicketStatus::TYPE_RESOLVED,
+            TicketStatus::TYPE_CANCELLED,
+        ],
+        TicketStatus::TYPE_ON_HOLD => [
+            TicketStatus::TYPE_OPEN,
+            TicketStatus::TYPE_IN_PROGRESS,
+            TicketStatus::TYPE_AWAITING_CUSTOMER,
+            TicketStatus::TYPE_RESOLVED,
+            TicketStatus::TYPE_CANCELLED,
+        ],
+        TicketStatus::TYPE_RESOLVED => [
+            TicketStatus::TYPE_CLOSED,
+            TicketStatus::TYPE_OPEN,
+            TicketStatus::TYPE_IN_PROGRESS,
+        ],
+        TicketStatus::TYPE_CLOSED => [
+            TicketStatus::TYPE_OPEN,
+        ],
+        TicketStatus::TYPE_CANCELLED => [],
+    ];
+
+    /**
+     * Status types where an administrator may switch between custom statuses of the same type.
+     *
+     * @var array<int, string>
+     */
+    private const USER_SAME_TYPE_SWITCHABLE = [
+        TicketStatus::TYPE_OPEN,
+        TicketStatus::TYPE_IN_PROGRESS,
+        TicketStatus::TYPE_AWAITING_CUSTOMER,
+        TicketStatus::TYPE_ON_HOLD,
+        TicketStatus::TYPE_RESOLVED,
+    ];
+
     public function __construct(
         protected TicketActivityService $ticketActivityService
     ) {}
@@ -56,10 +114,54 @@ class TicketLifecycleService
         }
 
         if ($actor instanceof User) {
-            return true;
+            return in_array($toType, self::USER_ALLOWED_TRANSITIONS[$fromType] ?? [], true);
         }
 
         return false;
+    }
+
+    /**
+     * Determine whether the given actor can transition from one TicketStatus record to another,
+     * including administrator same-type custom status switching.
+     */
+    public function canTransitionStatus(TicketStatus $fromStatus, TicketStatus $toStatus, Model $actor): bool
+    {
+        if ((int) $fromStatus->getKey() === (int) $toStatus->getKey()) {
+            return false;
+        }
+
+        $fromType = (string) $fromStatus->type;
+        $toType = (string) $toStatus->type;
+
+        if ($fromType === $toType) {
+            return $actor instanceof User
+                && in_array($fromType, self::USER_SAME_TYPE_SWITCHABLE, true);
+        }
+
+        return $this->canTransition($fromType, $toType, $actor);
+    }
+
+    /**
+     * Retrieve permitted target static status types for the given source type and actor.
+     *
+     * @return array<int, string>
+     */
+    public function allowedTargetTypesFor(string $fromType, Model $actor, bool $includeSameType = false): array
+    {
+        if ($actor instanceof Customer) {
+            return self::CUSTOMER_ALLOWED_TRANSITIONS[$fromType] ?? [];
+        }
+
+        if (! ($actor instanceof User)) {
+            return [];
+        }
+
+        $allowed = self::USER_ALLOWED_TRANSITIONS[$fromType] ?? [];
+        if ($includeSameType && in_array($fromType, self::USER_SAME_TYPE_SWITCHABLE, true)) {
+            $allowed[] = $fromType;
+        }
+
+        return array_values(array_unique($allowed));
     }
 
     /**
@@ -164,7 +266,15 @@ class TicketLifecycleService
 
             $targetType = (string) $resolvedTarget->type;
 
-            if (! $this->canTransition($currentType, $targetType, $actor)) {
+            if ($currentStatus && (int) $resolvedTarget->getKey() === (int) $currentStatus->getKey()) {
+                return $locked;
+            }
+
+            $isAllowed = $currentStatus
+                ? $this->canTransitionStatus($currentStatus, $resolvedTarget, $actor)
+                : $this->canTransition($currentType, $targetType, $actor);
+
+            if (! $isAllowed) {
                 throw ValidationException::withMessages([
                     'status' => ['This ticket cannot be transitioned from its current status.'],
                 ]);
@@ -178,8 +288,13 @@ class TicketLifecycleService
                 'status_type' => $currentType,
             ];
 
-            if ($currentType === TicketStatus::TYPE_RESOLVED && $targetType === TicketStatus::TYPE_OPEN && $locked->resolved_at !== null) {
-                $oldValues['resolved_at'] = $locked->resolved_at->toIso8601String();
+            if ($this->isReopeningTransition($currentType, $targetType)) {
+                if ($locked->resolved_at !== null) {
+                    $oldValues['resolved_at'] = $locked->resolved_at->toIso8601String();
+                }
+                if ($locked->closed_at !== null) {
+                    $oldValues['closed_at'] = $locked->closed_at->toIso8601String();
+                }
             }
 
             $newValues = [
@@ -196,7 +311,7 @@ class TicketLifecycleService
             $locked->save();
 
             $action = $options['action'] ?? $this->inferActionForTargetType($currentType, $targetType);
-            $description = $options['description'] ?? $this->defaultDescription($action, $resolvedTarget);
+            $description = $options['description'] ?? $this->defaultDescription($action, $resolvedTarget, $actor);
             $isInternal = (bool) ($options['is_internal'] ?? false);
 
             $this->ticketActivityService->record(
@@ -218,7 +333,21 @@ class TicketLifecycleService
     }
 
     /**
-     * Close a resolved ticket (e.g., customer resolution confirmation).
+     * Resolve an active ticket.
+     *
+     * @param  array<string, mixed>  $options
+     */
+    public function resolve(Ticket $ticket, Model $actor, array $options = []): Ticket
+    {
+        return $this->changeStatus($ticket, TicketStatus::TYPE_RESOLVED, $actor, array_merge([
+            'action' => TicketActivity::ACTION_RESOLVED,
+            'description' => 'Ticket marked as resolved.',
+            'is_internal' => false,
+        ], $options));
+    }
+
+    /**
+     * Close a resolved ticket (e.g., customer resolution confirmation or staff closure).
      *
      * @param  array<string, mixed>  $options
      */
@@ -228,13 +357,13 @@ class TicketLifecycleService
             'action' => TicketActivity::ACTION_CLOSED,
             'description' => $actor instanceof Customer
                 ? 'Ticket closed after customer confirmation.'
-                : 'Ticket closed.',
+                : 'Ticket closed by Support Team.',
             'is_internal' => false,
         ], $options));
     }
 
     /**
-     * Reopen a resolved ticket back to the active default Open status.
+     * Reopen a resolved or closed ticket.
      *
      * @param  array<string, mixed>  $options
      */
@@ -244,7 +373,7 @@ class TicketLifecycleService
             'action' => TicketActivity::ACTION_REOPENED,
             'description' => $actor instanceof Customer
                 ? 'Ticket reopened by customer.'
-                : 'Ticket reopened.',
+                : 'Ticket reopened by Support Team.',
             'is_internal' => false,
         ], $options));
     }
@@ -260,9 +389,18 @@ class TicketLifecycleService
             'action' => TicketActivity::ACTION_CANCELLED,
             'description' => $actor instanceof Customer
                 ? 'Ticket cancelled by customer.'
-                : 'Ticket cancelled.',
+                : 'Ticket cancelled by Support Team.',
             'is_internal' => false,
         ], $options));
+    }
+
+    /**
+     * Determine whether a transition represents reopening from Resolved/Closed back to Open/In Progress.
+     */
+    public function isReopeningTransition(string $fromType, string $toType): bool
+    {
+        return in_array($fromType, [TicketStatus::TYPE_RESOLVED, TicketStatus::TYPE_CLOSED], true)
+            && in_array($toType, [TicketStatus::TYPE_OPEN, TicketStatus::TYPE_IN_PROGRESS], true);
     }
 
     /**
@@ -274,14 +412,18 @@ class TicketLifecycleService
         string $toType,
         CarbonInterface $timestamp
     ): void {
+        if ($fromType === $toType) {
+            return;
+        }
+
         if ($toType === TicketStatus::TYPE_CLOSED) {
-            // Preserve existing resolved_at when confirming resolution
+            // Preserve existing resolved_at when closing
             $ticket->closed_at = $timestamp;
 
             return;
         }
 
-        if ($fromType === TicketStatus::TYPE_RESOLVED && $toType === TicketStatus::TYPE_OPEN) {
+        if ($this->isReopeningTransition($fromType, $toType)) {
             $ticket->resolved_at = null;
             $ticket->closed_at = null;
             $ticket->cancelled_at = null;
@@ -302,7 +444,11 @@ class TicketLifecycleService
 
     protected function inferActionForTargetType(string $fromType, string $toType): string
     {
-        if ($fromType === TicketStatus::TYPE_RESOLVED && $toType === TicketStatus::TYPE_OPEN) {
+        if ($fromType === $toType) {
+            return TicketActivity::ACTION_STATUS_CHANGED;
+        }
+
+        if ($this->isReopeningTransition($fromType, $toType)) {
             return TicketActivity::ACTION_REOPENED;
         }
 
@@ -314,12 +460,18 @@ class TicketLifecycleService
         };
     }
 
-    protected function defaultDescription(string $action, TicketStatus $targetStatus): string
+    protected function defaultDescription(string $action, TicketStatus $targetStatus, ?Model $actor = null): string
     {
         return match ($action) {
-            TicketActivity::ACTION_CLOSED => 'Ticket closed after customer confirmation.',
-            TicketActivity::ACTION_REOPENED => 'Ticket reopened.',
-            TicketActivity::ACTION_CANCELLED => 'Ticket cancelled.',
+            TicketActivity::ACTION_CLOSED => $actor instanceof Customer
+                ? 'Ticket closed after customer confirmation.'
+                : 'Ticket closed by Support Team.',
+            TicketActivity::ACTION_REOPENED => $actor instanceof Customer
+                ? 'Ticket reopened by customer.'
+                : 'Ticket reopened by Support Team.',
+            TicketActivity::ACTION_CANCELLED => $actor instanceof Customer
+                ? 'Ticket cancelled by customer.'
+                : 'Ticket cancelled by Support Team.',
             TicketActivity::ACTION_RESOLVED => 'Ticket marked as resolved.',
             default => "Ticket status changed to {$targetStatus->name}.",
         };
