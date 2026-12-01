@@ -8,8 +8,10 @@
         </span>
     </div>
 
-    <div class="ql-editor !p-0 mt-3 text-sm text-bgray-800 dark:text-bgray-300">
-        {!! $message['body'] !!}
+    <div class="overflow-x-auto">
+        <div class="cp-rich-text ql-editor !p-0 mt-3 text-sm text-bgray-800 dark:text-bgray-300">
+            {!! $message['body'] !!}
+        </div>
     </div>
 
     @if (! empty($message['attachments']))
@@ -21,7 +23,7 @@
                             <p class="truncate text-sm font-medium text-bgray-900 dark:text-white">{{ $attachment['name'] }}</p>
                             <p class="text-xs text-bgray-600 dark:text-bgray-300">{{ $attachment['size_formatted'] }}</p>
                         </div>
-                        <x-view-button :action="$attachment['download_url']" title="Download attachment" aria-label="Download attachment" />
+                        <x-view-button :action="$attachment['download_url']" target="_blank" title="Open attachment" aria-label="Open attachment" />
                     </li>
                 @endforeach
             </ul>

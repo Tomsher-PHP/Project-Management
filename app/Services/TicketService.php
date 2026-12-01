@@ -397,8 +397,63 @@ class TicketService
     public static function sanitizeHtml(string $content): string
     {
         $config = \HTMLPurifier_Config::createDefault();
-        $config->set('HTML.Allowed', 'p,br,strong,b,em,i,u,s,ol,ul,li,a[href|title|target],h1,h2,h3,blockquote,code,pre');
+        $config->set('HTML.DefinitionID', 'ticket-quill-html');
+        $config->set('HTML.DefinitionRev', 1);
+        $config->set('HTML.Allowed', implode(',', [
+            'p[class]',
+            'br',
+            'strong',
+            'b',
+            'em',
+            'i',
+            'u',
+            's',
+            'span[class]',
+            'ol[class]',
+            'ul[class]',
+            'li[class|data-list]',
+            'a[href|title|target|rel]',
+            'h1[class]',
+            'h2[class]',
+            'h3[class]',
+            'h4[class]',
+            'h5[class]',
+            'h6[class]',
+            'blockquote[class]',
+            'code',
+            'pre[class]',
+            'table[class]',
+            'thead',
+            'tbody',
+            'tfoot',
+            'tr',
+            'th[colspan|rowspan]',
+            'td[colspan|rowspan|data-row]',
+            'colgroup',
+            'col[width]',
+        ]));
         $config->set('Attr.AllowedFrameTargets', ['_blank']);
+        $config->set('Attr.AllowedRel', ['noopener', 'noreferrer']);
+        $config->set('URI.AllowedSchemes', ['http' => true, 'https' => true, 'mailto' => true]);
+        $config->set('Attr.AllowedClasses', [
+            'ql-align-center',
+            'ql-align-right',
+            'ql-align-justify',
+            'ql-indent-1',
+            'ql-indent-2',
+            'ql-indent-3',
+            'ql-indent-4',
+            'ql-indent-5',
+            'ql-indent-6',
+            'ql-indent-7',
+            'ql-indent-8',
+            'ql-table-better',
+        ]);
+
+        if ($def = $config->maybeGetRawHTMLDefinition()) {
+            $def->addAttribute('li', 'data-list', 'Enum#bullet,ordered,checked,unchecked');
+            $def->addAttribute('td', 'data-row', 'Text');
+        }
 
         return trim((new \HTMLPurifier($config))->purify($content));
     }

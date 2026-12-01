@@ -50,10 +50,14 @@ export function initCustomerTicketDetail() {
             theme: 'snow',
             placeholder: 'Write your reply...',
             modules: {
+                table: true,
                 toolbar: [
+                    [{ header: [1, 2, 3, 4, false] }],
                     ['bold', 'italic', 'underline', 'strike'],
                     [{ list: 'ordered' }, { list: 'bullet' }],
-                    ['link'],
+                    [{ indent: '-1' }, { indent: '+1' }],
+                    [{ align: [] }],
+                    ['blockquote', 'link', 'table'],
                     ['clean'],
                 ],
             },
@@ -248,6 +252,10 @@ export function initCustomerTicketDetail() {
                 renderReplySelectedFiles();
                 Alert.success(result.message || 'Reply sent successfully.');
                 await refreshDetailSections(showUrl);
+                const scrollBox = conversationContainer?.querySelector('[data-cp-conversation-scroll]');
+                if (scrollBox) {
+                    scrollBox.scrollTop = scrollBox.scrollHeight;
+                }
             } catch (error) {
                 Alert.error(error.message || 'Unable to send reply.');
             } finally {

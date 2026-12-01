@@ -63,10 +63,14 @@ export function initCustomerTicketModal() {
             theme: 'snow',
             placeholder: 'Describe your issue or request...',
             modules: {
+                table: true,
                 toolbar: [
+                    [{ header: [1, 2, 3, 4, false] }],
                     ['bold', 'italic', 'underline', 'strike'],
                     [{ list: 'ordered' }, { list: 'bullet' }],
-                    ['link'],
+                    [{ indent: '-1' }, { indent: '+1' }],
+                    [{ align: [] }],
+                    ['blockquote', 'link', 'table'],
                     ['clean'],
                 ],
             },
@@ -148,6 +152,8 @@ export function initCustomerTicketModal() {
 
             const link = document.createElement('a');
             link.href = att.download_url;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
             link.className = 'min-w-0 flex-1 text-xs font-medium text-bgray-900 hover:underline dark:text-white';
 
             const nameEl = document.createElement('p');
@@ -422,7 +428,8 @@ export function initCustomerTicketModal() {
             showModalContent();
             if (quill) {
                 quill.setContents([]);
-                quill.clipboard.dangerouslyPasteHTML(ticket.description || '');
+                const delta = quill.clipboard.convert({ html: ticket.description || '' });
+                quill.setContents(delta, 'silent');
             }
 
             subjectInput.focus();

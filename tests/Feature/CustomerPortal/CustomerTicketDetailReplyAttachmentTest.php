@@ -448,4 +448,51 @@ class CustomerTicketDetailReplyAttachmentTest extends TestCase
         ])->assertOk();
         $this->assertSame($firstReadAt, $staffReply->fresh()->read_at->toDateTimeString());
     }
+
+    public function test_rich_text_sanitization_scroll_containers_and_inline_attachment_preview(): void
+    {
+        $richHtml = '<h2>Heading</h2><ol><li data-list="bullet" class="ql-indent-1">Bullet</li><li data-list="ordered">Ordered</li></ol><p class="ql-align-center">Centered</p><table><tbody><tr><td>Cell 1</td><td>Cell 2</td></tr></tbody></table><blockquote>Quote</blockquote><a href="https://example.com" target="_blank">Link</a><script>alert(1)</script><img src="x" onerror="alert(1)">';
+
+        $jarA = $this->signInCustomerWithJar($this->customerA);
+        $pdf = UploadedFile::fake()->create('manual.pdf', 100, 'application/pdf');
+        $docx = UploadedFile::fake()->create('spec.docx', 100, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+
+        $createRes = $this->sendJsonWithJar('POST', route('customer.tickets.store', [], false), $jarA, [
+            'project_id' => $this->projectA->id,
+            'subject' => 'Rich Text Ticket',
+            'description' => $richHtml,
+        ], ['attachments' => [$pdf, $docx]])->assertCreated();
+
+        $ticketId = $createRes->json('data.id');
+        $ticket = Ticket::findOrFail($ticketId);
+
+        // Verify supported Quill HTML preserved & unsafe tags removed
+        $this->assertStringContainsString('<h2>Heading</h2>', $ticket->description);
+        $this->assertStringContainsString('data-list="bullet"', $ticket->description);
+        $this->assertStringContainsString('ql-indent-1', $ticket->description);
+        $this->assertStringContainsString('ql-align-center', $ticket->description);
+        $this->assertStringContainsString('<table>', $ticket->description);
+        $this->assertStringContainsString('<td>Cell 1</td>', $ticket->description);
+        $this->assertStringNotContainsString('<script>', $ticket->description);
+        $this->assertStringNotContainsString('<img', $ticket->description);
+
+        // Verify detail page renders cp-rich-text, scroll containers, and target="_blank"
+        $showRes = $this->sendWithJar('GET', route('customer.tickets.show', ['ticket' => $ticketId], false), $jarA);
+        $showRes->assertOk();
+        $showRes->assertSee('cp-rich-text ql-editor', false);
+        $showRes->assertSee('max-h-[350px] overflow-y-auto', false);
+        $showRes->assertSee('target="_blank" rel="noopener noreferrer"', false);
+
+        // Verify inline preview for PDF and download disposition for DOCX
+        $attachments = Attachment::where('link_type', Ticket::class)->where('link_id', $ticketId)->orderBy('id')->get();
+        $pdfRes = $this->sendWithJar('GET', route('customer.tickets.attachments.download', ['ticket' => $ticketId, 'attachment' => $attachments[0]->id], false), $jarA);
+        $pdfRes->assertOk();
+        $this->assertStringContainsString('inline', (string) $pdfRes->headers->get('Content-Disposition'));
+        $this->assertSame('nosniff', $pdfRes->headers->get('X-Content-Type-Options'));
+
+        $docxRes = $this->sendWithJar('GET', route('customer.tickets.attachments.download', ['ticket' => $ticketId, 'attachment' => $attachments[1]->id], false), $jarA);
+        $docxRes->assertOk();
+        $this->assertStringContainsString('attachment', (string) $docxRes->headers->get('Content-Disposition'));
+        $this->assertSame('nosniff', $docxRes->headers->get('X-Content-Type-Options'));
+    }
 }

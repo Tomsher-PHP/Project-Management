@@ -4,7 +4,7 @@
     @if ($messages->isEmpty())
         <p class="text-sm text-bgray-600 dark:text-bgray-300">No replies yet.</p>
     @else
-        <div class="space-y-4">
+        <div class="max-h-[600px] space-y-4 overflow-y-auto pr-1" data-cp-conversation-scroll>
             @foreach ($messages as $message)
                 @include('customer-portal.tickets.partials.conversation-message', ['message' => $message])
             @endforeach

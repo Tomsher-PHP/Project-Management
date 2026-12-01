@@ -1131,7 +1131,7 @@ class TicketService
 
         abort_unless($isAuthorized, 404);
 
-        return $this->attachmentService->download($attachment);
+        return $this->attachmentService->download($attachment, true);
     }
 
     /**

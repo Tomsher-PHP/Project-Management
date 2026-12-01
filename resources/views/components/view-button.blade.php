@@ -1,6 +1,6 @@
-@props(['action' => '#'])
+@props(['action' => '#', 'target' => null])
 
-<a href="{{ $action }}" {{ $attributes->merge([
+<a href="{{ $action }}" @if ($target) target="{{ $target }}" rel="noopener noreferrer" @endif {{ $attributes->merge([
     'class' => 'inline-flex h-9 w-9 items-center justify-center rounded-lg border border-bgray-400 bg-white text-bgray-700 shadow-sm transition duration-200 hover:border-success-300 hover:bg-success-50 hover:text-success-400 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-300 group',
 ]) }}>
     <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">

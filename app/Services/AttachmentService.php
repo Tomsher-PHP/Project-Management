@@ -134,16 +134,43 @@ class AttachmentService
     }
 
     /**
-     * Stream an authorised attachment download from its configured storage disk.
+     * MIME types safe to stream inline in a new browser tab.
+     *
+     * @var array<int, string>
      */
-    public function download(Attachment $attachment): StreamedResponse
+    private const INLINE_PREVIEW_MIMES = [
+        'application/pdf',
+        'image/jpeg',
+        'image/png',
+        'image/webp',
+        'text/plain',
+    ];
+
+    /**
+     * Stream an authorised attachment download or safe inline preview from its configured storage disk.
+     */
+    public function download(Attachment $attachment, bool $inline = false): StreamedResponse
     {
         $disk = $attachment->disk ?? config('filesystems.default');
         abort_unless($attachment->file_path && Storage::disk($disk)->exists($attachment->file_path), 404);
 
+        $filename = $attachment->original_name ?: $attachment->file_name;
+        $mimeType = $attachment->file_type ?: (Storage::disk($disk)->mimeType($attachment->file_path) ?: 'application/octet-stream');
+
+        if ($inline && in_array($mimeType, self::INLINE_PREVIEW_MIMES, true)) {
+            $safeFilename = str_replace(['"', '\\', "\r", "\n"], '_', $filename);
+
+            return Storage::disk($disk)->response($attachment->file_path, $filename, [
+                'Content-Type' => $mimeType,
+                'Content-Disposition' => 'inline; filename="' . $safeFilename . '"',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+
         return Storage::disk($disk)->download(
             $attachment->file_path,
-            $attachment->original_name ?: $attachment->file_name
+            $filename,
+            ['X-Content-Type-Options' => 'nosniff']
         );
     }
 
