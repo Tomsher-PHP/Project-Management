@@ -82,6 +82,16 @@ class TicketStoreRequest extends FormRequest
                 'string',
                 Rule::in(array_keys(Ticket::priorities())),
             ],
+            'attachments' => [
+                'nullable',
+                'array',
+                'max:5',
+            ],
+            'attachments.*' => [
+                'file',
+                'mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,txt',
+                'max:10240',
+            ],
         ];
     }
 
@@ -100,6 +110,9 @@ class TicketStoreRequest extends FormRequest
             'subject.max' => 'The ticket subject may not exceed 255 characters.',
             'description.required' => 'The ticket description is required.',
             'priority.in' => 'The selected ticket priority is invalid.',
+            'attachments.max' => 'You may upload at most 5 attachments.',
+            'attachments.*.mimes' => 'Allowed file types: jpg, jpeg, png, webp, pdf, doc, docx, xls, xlsx, txt.',
+            'attachments.*.max' => 'Each attachment may not exceed 10 MB.',
         ];
     }
 }

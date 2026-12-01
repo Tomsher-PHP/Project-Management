@@ -8,34 +8,44 @@ use App\Models\ProjectStatus;
 use App\Models\Ticket;
 use App\Models\TicketActivity;
 use App\Models\TicketCategory;
+use App\Models\TicketMessage;
 use App\Models\TicketStatus;
 use App\Models\User;
+use App\Providers\AppServiceProvider;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TicketService
 {
+    public const ALLOWED_PER_PAGE = [10, 15, 20, 25, 30, 50, 100];
+
+    public const ALLOWED_SORT_COLUMNS = [
+        'ticket_number',
+        'subject',
+        'customer.name',
+        'project.name',
+        'category.name',
+        'priority',
+        'assignee.name',
+        'status.name',
+        'last_internal_activity_at',
+    ];
+
     /**
      * Allowlisted sortable columns for ticket listing.
      *
      * @var array<int, string>
      */
-    private const SORTABLE_COLUMNS = [
-        'ticket_number',
-        'subject',
-        'priority',
-        'created_at',
-        'updated_at',
-        'last_public_activity_at',
-        'last_internal_activity_at',
-    ];
+    private const SORTABLE_COLUMNS = self::ALLOWED_SORT_COLUMNS;
 
     /**
      * Project status types eligible for new ticket creation.
@@ -104,12 +114,21 @@ class TicketService
         }
 
         $query = $this->accessibleQuery($user)
+            ->select('tickets.*')
             ->with([
                 'customer:id,name,customer_code',
                 'project:id,name,project_code,status_id',
                 'category:id,name,color',
                 'status:id,name,color,type',
                 'assignee:id,name',
+            ])
+            ->withExists([
+                'messages as has_unread_customer_reply' => function (Builder $messageQuery) {
+                    $messageQuery->where('ticket_messages.message_type', TicketMessage::TYPE_CUSTOMER_REPLY)
+                        ->where('ticket_messages.is_internal', false)
+                        ->where('ticket_messages.is_read', false)
+                        ->whereNull('ticket_messages.deleted_at');
+                },
             ]);
 
         if (! empty($filters['search']) && is_string($filters['search'])) {
@@ -120,19 +139,302 @@ class TicketService
         }
 
         $this->applyListingFilters($query, $filters);
-
-        $sortBy = $filters['sort_by'] ?? null;
-        if (is_string($sortBy) && in_array($sortBy, self::SORTABLE_COLUMNS, true)) {
-            $query->sort([
-                'sort_by' => $sortBy,
-                'sort_dir' => $filters['sort_dir'] ?? 'asc',
-            ])->orderByDesc('tickets.id');
-        } else {
-            $query->orderByRaw('COALESCE(tickets.last_internal_activity_at, tickets.created_at) DESC')
-                ->orderByDesc('tickets.id');
-        }
+        $this->applyListingSorting($query, $filters);
 
         return $query->paginate($resolvedPerPage)->withQueryString();
+    }
+
+    /**
+     * Compute accessible ticket summary counts grouped by TicketStatus static type.
+     *
+     * @return array<string, int>
+     */
+    public function getSummaryCounts(User $user): array
+    {
+        $countsByType = $this->accessibleQuery($user)
+            ->join('ticket_statuses', 'tickets.status_id', '=', 'ticket_statuses.id')
+            ->selectRaw('ticket_statuses.type as status_type, COUNT(tickets.id) as aggregate_count')
+            ->groupBy('ticket_statuses.type')
+            ->pluck('aggregate_count', 'status_type');
+
+        $summary = [
+            'total' => 0,
+            TicketStatus::TYPE_OPEN => (int) ($countsByType[TicketStatus::TYPE_OPEN] ?? 0),
+            TicketStatus::TYPE_IN_PROGRESS => (int) ($countsByType[TicketStatus::TYPE_IN_PROGRESS] ?? 0),
+            TicketStatus::TYPE_AWAITING_CUSTOMER => (int) ($countsByType[TicketStatus::TYPE_AWAITING_CUSTOMER] ?? 0),
+            TicketStatus::TYPE_ON_HOLD => (int) ($countsByType[TicketStatus::TYPE_ON_HOLD] ?? 0),
+            TicketStatus::TYPE_RESOLVED => (int) ($countsByType[TicketStatus::TYPE_RESOLVED] ?? 0),
+            TicketStatus::TYPE_CLOSED => (int) ($countsByType[TicketStatus::TYPE_CLOSED] ?? 0),
+            TicketStatus::TYPE_CANCELLED => (int) ($countsByType[TicketStatus::TYPE_CANCELLED] ?? 0),
+        ];
+
+        $summary['total'] = array_sum($summary);
+
+        return $summary;
+    }
+
+    /**
+     * Count accessible tickets with unread customer communication for the internal team.
+     */
+    public function getInternalUnreadTicketCount(User $user): int
+    {
+        $request = request();
+        $cacheKey = 'internal_ticket_unread_count_' . $user->getKey();
+
+        if ($request && $request->attributes->has($cacheKey)) {
+            return (int) $request->attributes->get($cacheKey);
+        }
+
+        $count = (int) $this->accessibleQuery($user)
+            ->where(function (Builder $unreadQuery) {
+                $unreadQuery->where(function (Builder $initialQuery) {
+                    $initialQuery->where('tickets.created_by_type', Customer::class)
+                        ->where('tickets.is_read', false);
+                })->orWhereHas('messages', function (Builder $messageQuery) {
+                    $messageQuery->where('ticket_messages.message_type', TicketMessage::TYPE_CUSTOMER_REPLY)
+                        ->where('ticket_messages.is_internal', false)
+                        ->where('ticket_messages.is_read', false)
+                        ->whereNull('ticket_messages.deleted_at');
+                });
+            })
+            ->count();
+
+        if ($request) {
+            $request->attributes->set($cacheKey, $count);
+        }
+
+        return $count;
+    }
+
+    /**
+     * Prepare scoped filter dropdown options for the administrator ticket listing.
+     *
+     * @return array<string, mixed>
+     */
+    public function getFilterOptions(User $user, ?int $selectedProjectId = null): array
+    {
+        $accessibleCustomerIds = $this->accessibleQuery($user)
+            ->distinct()
+            ->pluck('tickets.customer_id');
+
+        $accessibleProjectCustomerIds = Project::query()
+            ->accessibleBy($user)
+            ->whereNotNull('customer_id')
+            ->distinct()
+            ->pluck('customer_id');
+
+        $customerIds = $accessibleCustomerIds->merge($accessibleProjectCustomerIds)->unique()->filter()->values();
+
+        $customers = Customer::query()
+            ->whereIn('id', $customerIds)
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->toArray();
+
+        $usedCategoryIds = $this->accessibleQuery($user)->distinct()->pluck('tickets.category_id');
+        $categories = TicketCategory::query()
+            ->where(function (Builder $q) use ($usedCategoryIds) {
+                $q->where('is_active', true)->orWhereIn('id', $usedCategoryIds);
+            })
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->toArray();
+
+        $usedStatusIds = $this->accessibleQuery($user)->distinct()->pluck('tickets.status_id');
+        $statuses = TicketStatus::query()
+            ->where(function (Builder $q) use ($usedStatusIds) {
+                $q->where('is_active', true)->orWhereIn('id', $usedStatusIds);
+            })
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->toArray();
+
+        $usedAssigneeIds = $this->accessibleQuery($user)->whereNotNull('tickets.assigned_to')->distinct()->pluck('tickets.assigned_to');
+        $assignees = User::query()
+            ->where(function (Builder $q) use ($usedAssigneeIds) {
+                $q->where(function (Builder $active) {
+                    $active->where('is_active', true)->where('delete_status', 0)->whereNull('deleted_at');
+                })->orWhereIn('id', $usedAssigneeIds);
+            })
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->toArray();
+
+        $selectedProject = null;
+        if ($selectedProjectId) {
+            $project = Project::query()
+                ->accessibleBy($user)
+                ->whereKey($selectedProjectId)
+                ->first(['id', 'name', 'project_code']);
+
+            if ($project) {
+                $selectedProject = [
+                    'id' => (int) $project->id,
+                    'name' => (string) $project->name,
+                    'project_code' => (string) $project->project_code,
+                ];
+            }
+        }
+
+        return [
+            'customers' => $customers,
+            'categories' => $categories,
+            'statuses' => $statuses,
+            'priorities' => Ticket::priorityLabels(),
+            'assignees' => $assignees,
+            'selected_project' => $selectedProject,
+        ];
+    }
+
+    /**
+     * Search eligible projects for administrator ticket creation.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function searchEligibleProjects(User $user, ?string $search = null): Collection
+    {
+        $term = trim((string) $search);
+
+        return Project::query()
+            ->accessibleBy($user)
+            ->where('projects.is_active', true)
+            ->where('projects.is_system', false)
+            ->whereNull('projects.deleted_at')
+            ->whereHas('projectStatus', function (Builder $statusQuery) {
+                $statusQuery->whereNull('deleted_at')
+                    ->whereIn('type', self::ELIGIBLE_PROJECT_STATUS_TYPES);
+            })
+            ->whereHas('customer', function (Builder $customerQuery) {
+                $customerQuery->where('is_active', true)
+                    ->whereNull('deleted_at');
+            })
+            ->when($term !== '', function (Builder $q) use ($term) {
+                $q->where(function (Builder $sub) use ($term) {
+                    $sub->where('projects.name', 'like', "%{$term}%")
+                        ->orWhere('projects.project_code', 'like', "%{$term}%");
+                });
+            })
+            ->with('customer:id,name,customer_code')
+            ->orderBy('projects.name')
+            ->limit(50)
+            ->get(['projects.id', 'projects.name', 'projects.project_code', 'projects.customer_id'])
+            ->map(function (Project $project): array {
+                return [
+                    'id' => (int) $project->id,
+                    'value' => (string) $project->id,
+                    'name' => (string) $project->name,
+                    'text' => (string) $project->name,
+                    'subtype' => $project->project_code ?: '--',
+                    'project_code' => $project->project_code ?: '--',
+                    'customer_name' => (string) ($project->customer?->name ?? '—'),
+                ];
+            });
+    }
+
+    /**
+     * Retrieve Create Ticket modal dependencies.
+     *
+     * @return array<string, mixed>
+     */
+    public function getCreateDependencies(User $user): array
+    {
+        $categories = TicketCategory::query()
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get(['id', 'name', 'is_default']);
+
+        $defaultCategory = $categories->firstWhere('is_default', true);
+
+        return [
+            'categories' => $categories->map(fn (TicketCategory $c): array => [
+                'id' => (int) $c->id,
+                'name' => (string) $c->name,
+                'is_default' => (bool) $c->is_default,
+            ])->values(),
+            'default_category_id' => $defaultCategory ? (int) $defaultCategory->id : null,
+            'priorities' => Ticket::priorityLabels(),
+            'default_priority' => Ticket::DEFAULT_PRIORITY,
+        ];
+    }
+
+    /**
+     * Retrieve authorised Edit Ticket modal dependencies and read-only context.
+     *
+     * @return array<string, mixed>
+     */
+    public function getEditDependencies(User $user, int $ticketId): array
+    {
+        $ticket = $this->accessibleQuery($user)
+            ->with([
+                'customer:id,name,customer_code',
+                'project:id,name,project_code,status_id',
+                'category:id,name,color,is_active,deleted_at',
+                'status:id,name,color,type',
+                'attachments' => function ($attachmentQuery) {
+                    $attachmentQuery->where('is_active', true)->whereNull('deleted_at')->orderBy('id');
+                },
+            ])
+            ->where('tickets.id', $ticketId)
+            ->firstOrFail();
+
+        $categories = TicketCategory::query()
+            ->where(function (Builder $q) use ($ticket) {
+                $q->where(function (Builder $active) {
+                    $active->where('is_active', true)->whereNull('deleted_at');
+                })->orWhere('id', $ticket->category_id);
+            })
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get(['id', 'name', 'is_active', 'deleted_at']);
+
+        return [
+            'ticket' => [
+                'id' => (int) $ticket->id,
+                'ticket_number' => (string) $ticket->ticket_number,
+                'subject' => (string) $ticket->subject,
+                'description' => (string) $ticket->description,
+                'category_id' => (int) $ticket->category_id,
+                'priority' => (string) $ticket->priority,
+                'project_name' => (string) ($ticket->project?->name ?? '—'),
+                'project_code' => (string) ($ticket->project?->project_code ?? '—'),
+                'customer_name' => (string) ($ticket->customer?->name ?? '—'),
+                'attachments' => $ticket->attachments->map(function ($attachment) use ($ticket): array {
+                    return [
+                        'id' => (int) $attachment->id,
+                        'file_name' => (string) $attachment->file_name,
+                        'file_size' => (int) $attachment->file_size,
+                        'mime_type' => (string) $attachment->mime_type,
+                        'is_previewable' => $attachment->isImage() || $attachment->isPdf() || $attachment->mime_type === 'text/plain',
+                        'preview_url' => route('tickets.attachments.preview', ['ticket' => $ticket->id, 'attachment' => $attachment->id]),
+                    ];
+                })->values(),
+            ],
+            'categories' => $categories->map(fn (TicketCategory $c): array => [
+                'id' => (int) $c->id,
+                'name' => (string) $c->name . ((! $c->is_active || $c->trashed()) ? ' (Inactive)' : ''),
+            ])->values(),
+            'priorities' => Ticket::priorityLabels(),
+        ];
+    }
+
+    /**
+     * Stream an authorised initial ticket attachment preview for an internal employee.
+     */
+    public function previewInitialAttachment(User $user, int $ticketId, int $attachmentId): StreamedResponse
+    {
+        $ticket = $this->findAccessibleOrFail($user, $ticketId);
+
+        $attachment = $ticket->attachments()
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->whereKey($attachmentId)
+            ->firstOrFail();
+
+        return $this->attachmentService->download($attachment, true);
     }
 
     /**
@@ -500,10 +802,40 @@ class TicketService
         }
 
         $unassigned = filter_var($filters['unassigned'] ?? false, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
-        if ($unassigned === true) {
+        $assignment = $filters['assignment'] ?? null;
+        if ($unassigned === true || $assignment === 'unassigned') {
             $query->unassigned();
+        } elseif ($assignment === 'assigned') {
+            $query->whereNotNull('tickets.assigned_to');
         } elseif (! empty($filters['assigned_to']) && is_numeric($filters['assigned_to'])) {
             $query->assignedTo((int) $filters['assigned_to']);
+        }
+
+        $readStatus = $filters['read_status'] ?? null;
+        if ($readStatus === 'unread') {
+            $query->where(function (Builder $unreadQuery) {
+                $unreadQuery->where(function (Builder $initialQuery) {
+                    $initialQuery->where('tickets.created_by_type', Customer::class)
+                        ->where('tickets.is_read', false);
+                })->orWhereHas('messages', function (Builder $messageQuery) {
+                    $messageQuery->where('ticket_messages.message_type', TicketMessage::TYPE_CUSTOMER_REPLY)
+                        ->where('ticket_messages.is_internal', false)
+                        ->where('ticket_messages.is_read', false)
+                        ->whereNull('ticket_messages.deleted_at');
+                });
+            });
+        } elseif ($readStatus === 'read') {
+            $query->where(function (Builder $readQuery) {
+                $readQuery->where(function (Builder $initialQuery) {
+                    $initialQuery->where('tickets.created_by_type', '!=', Customer::class)
+                        ->orWhere('tickets.is_read', true);
+                })->whereDoesntHave('messages', function (Builder $messageQuery) {
+                    $messageQuery->where('ticket_messages.message_type', TicketMessage::TYPE_CUSTOMER_REPLY)
+                        ->where('ticket_messages.is_internal', false)
+                        ->where('ticket_messages.is_read', false)
+                        ->whereNull('ticket_messages.deleted_at');
+                });
+            });
         }
 
         if (! empty($filters['created_from']) && is_string($filters['created_from'])) {
@@ -513,6 +845,60 @@ class TicketService
         if (! empty($filters['created_to']) && is_string($filters['created_to'])) {
             $query->whereDate('tickets.created_at', '<=', $filters['created_to']);
         }
+    }
+
+    /**
+     * Apply safe allowlisted database-level sorting.
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    protected function applyListingSorting(Builder $query, array $filters): void
+    {
+        $sortBy = $filters['sort_by'] ?? null;
+        $sortDir = strtolower((string) ($filters['sort_dir'] ?? 'desc')) === 'asc' ? 'asc' : 'desc';
+
+        if (! is_string($sortBy) || ! in_array($sortBy, self::ALLOWED_SORT_COLUMNS, true)) {
+            $query->orderByRaw('COALESCE(tickets.last_internal_activity_at, tickets.created_at) DESC')
+                ->orderByDesc('tickets.id');
+
+            return;
+        }
+
+        match ($sortBy) {
+            'customer.name' => $query
+                ->leftJoin('customers as sort_customers', 'tickets.customer_id', '=', 'sort_customers.id')
+                ->orderBy('sort_customers.name', $sortDir)
+                ->orderByDesc('tickets.id'),
+            'project.name' => $query
+                ->leftJoin('projects as sort_projects', 'tickets.project_id', '=', 'sort_projects.id')
+                ->orderBy('sort_projects.name', $sortDir)
+                ->orderByDesc('tickets.id'),
+            'category.name' => $query
+                ->leftJoin('ticket_categories as sort_categories', 'tickets.category_id', '=', 'sort_categories.id')
+                ->orderBy('sort_categories.name', $sortDir)
+                ->orderByDesc('tickets.id'),
+            'assignee.name' => $query
+                ->leftJoin('users as sort_assignees', 'tickets.assigned_to', '=', 'sort_assignees.id')
+                ->orderByRaw('CASE WHEN tickets.assigned_to IS NULL THEN 1 ELSE 0 END ASC')
+                ->orderBy('sort_assignees.name', $sortDir)
+                ->orderByDesc('tickets.id'),
+            'status.name' => $query
+                ->leftJoin('ticket_statuses as sort_statuses', 'tickets.status_id', '=', 'sort_statuses.id')
+                ->orderBy('sort_statuses.name', $sortDir)
+                ->orderByDesc('tickets.id'),
+            'priority' => $query
+                ->orderByRaw(
+                    "CASE tickets.priority WHEN 'low' THEN 1 WHEN 'medium' THEN 2 WHEN 'high' THEN 3 WHEN 'urgent' THEN 4 ELSE 5 END "
+                    . ($sortDir === 'asc' ? 'ASC' : 'DESC')
+                )
+                ->orderByDesc('tickets.id'),
+            'last_internal_activity_at' => $query
+                ->orderByRaw('COALESCE(tickets.last_internal_activity_at, tickets.created_at) ' . ($sortDir === 'asc' ? 'ASC' : 'DESC'))
+                ->orderByDesc('tickets.id'),
+            default => $query
+                ->orderBy('tickets.' . $sortBy, $sortDir)
+                ->orderByDesc('tickets.id'),
+        };
     }
 
     /**

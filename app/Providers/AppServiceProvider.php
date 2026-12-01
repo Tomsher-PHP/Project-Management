@@ -200,7 +200,7 @@ class AppServiceProvider extends ServiceProvider
             $view->with('userTheme', $userTheme);
         });
 
-        View::composer('layouts.sidebar', SidebarComposer::class);
+        View::composer(['layouts.sidebar', 'layouts.sidebar2'], SidebarComposer::class);
 
         View::composer('customer-portal.partials.sidebar*', function ($view) {
             $guard = (string) config('customer_portal.authentication.guard', 'customer');
