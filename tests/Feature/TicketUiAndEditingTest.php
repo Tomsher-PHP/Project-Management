@@ -417,6 +417,8 @@ class TicketUiAndEditingTest extends TestCase
             'subject' => 'Original Subject',
             'description' => '<p>Original Customer Description</p>',
             'priority' => Ticket::PRIORITY_LOW,
+        ], [
+            UploadedFile::fake()->image('initial-photo.png'),
         ]);
 
         $this->actingAs($user)
@@ -424,7 +426,8 @@ class TicketUiAndEditingTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.ticket.subject', 'Original Subject')
             ->assertJsonPath('data.ticket.project_name', $this->projectA->name)
-            ->assertJsonPath('data.ticket.customer_name', $this->customerA->name);
+            ->assertJsonPath('data.ticket.customer_name', $this->customerA->name)
+            ->assertJsonPath('data.ticket.attachments.0.is_previewable', true);
 
         // Attempt to tamper with protected fields (project_id, customer_id, description, status_id)
         $this->actingAs($user)

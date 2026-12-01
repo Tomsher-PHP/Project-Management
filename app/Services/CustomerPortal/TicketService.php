@@ -87,12 +87,16 @@ class TicketService
         ProjectStatus::TYPE_COMPLETED,
     ];
 
+    protected string $filesystemDisk;
+
     public function __construct(
         protected CoreTicketService $coreTicketService,
         protected TicketActivityService $ticketActivityService,
         protected AttachmentService $attachmentService,
         protected TicketLifecycleService $ticketLifecycleService
-    ) {}
+    ) {
+        $this->filesystemDisk = (string) config('filesystems.default', 'public');
+    }
 
     /**
      * Base ownership query for Customer Portal tickets.
@@ -727,7 +731,7 @@ class TicketService
                 foreach ($attachmentsToRemove as $attachment) {
                     if ($attachment->file_path) {
                         $filesToDeleteAfterCommit[] = [
-                            'disk' => $attachment->disk ?? 'local',
+                            'disk' => $attachment->disk ?? $this->filesystemDisk,
                             'path' => $attachment->file_path,
                         ];
                     }
@@ -739,7 +743,7 @@ class TicketService
                         $file,
                         'tickets/' . $locked->getKey(),
                         $locked,
-                        'local',
+                        $this->filesystemDisk,
                         'private',
                         false,
                         'ticket_initial',
@@ -752,7 +756,7 @@ class TicketService
                     }
 
                     $uploadedFiles[] = [
-                        'disk' => $uploaded->disk ?? 'local',
+                        'disk' => $uploaded->disk ?? $this->filesystemDisk,
                         'path' => $uploaded->file_path,
                     ];
                 }
@@ -1141,7 +1145,7 @@ class TicketService
                         $file,
                         'tickets/' . $locked->getKey() . '/messages/' . $message->getKey(),
                         $message,
-                        'local',
+                        $this->filesystemDisk,
                         'private',
                         false,
                         'ticket_reply',
@@ -1154,7 +1158,7 @@ class TicketService
                     }
 
                     $uploadedFiles[] = [
-                        'disk' => $uploaded->disk ?? 'local',
+                        'disk' => $uploaded->disk ?? $this->filesystemDisk,
                         'path' => $uploaded->file_path,
                     ];
                 }
@@ -1287,7 +1291,7 @@ class TicketService
                         $file,
                         'tickets/' . $updated->getKey() . '/messages/' . $message->getKey(),
                         $message,
-                        'local',
+                        $this->filesystemDisk,
                         'private',
                         false,
                         'ticket_reply',
@@ -1300,7 +1304,7 @@ class TicketService
                     }
 
                     $uploadedFiles[] = [
-                        'disk' => $uploaded->disk ?? 'local',
+                        'disk' => $uploaded->disk ?? $this->filesystemDisk,
                         'path' => $uploaded->file_path,
                     ];
                 }
@@ -1464,7 +1468,7 @@ class TicketService
 
             if ($attachment->file_path) {
                 $fileToDelete = [
-                    'disk' => $attachment->disk ?? 'local',
+                    'disk' => $attachment->disk ?? $this->filesystemDisk,
                     'path' => $attachment->file_path,
                 ];
             }

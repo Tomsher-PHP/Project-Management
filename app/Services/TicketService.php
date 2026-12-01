@@ -70,11 +70,15 @@ class TicketService
         'manager',
     ];
 
+    protected string $filesystemDisk;
+
     public function __construct(
         protected TicketActivityService $ticketActivityService,
         protected AttachmentService $attachmentService,
         protected TicketLifecycleService $ticketLifecycleService
-    ) {}
+    ) {
+        $this->filesystemDisk = (string) config('filesystems.default', 'public');
+    }
 
     /**
      * Base query for tickets accessible to the given internal employee.
@@ -352,7 +356,7 @@ class TicketService
         $defaultCategory = $categories->firstWhere('is_default', true);
 
         return [
-            'categories' => $categories->map(fn (TicketCategory $c): array => [
+            'categories' => $categories->map(fn(TicketCategory $c): array => [
                 'id' => (int) $c->id,
                 'name' => (string) $c->name,
                 'is_default' => (bool) $c->is_default,
@@ -405,17 +409,21 @@ class TicketService
                 'project_code' => (string) ($ticket->project?->project_code ?? '—'),
                 'customer_name' => (string) ($ticket->customer?->name ?? '—'),
                 'attachments' => $ticket->attachments->map(function ($attachment) use ($ticket): array {
+                    $mime = strtolower((string) $attachment->file_type);
+
                     return [
                         'id' => (int) $attachment->id,
                         'file_name' => (string) $attachment->file_name,
                         'file_size' => (int) $attachment->file_size,
-                        'mime_type' => (string) $attachment->mime_type,
-                        'is_previewable' => $attachment->isImage() || $attachment->isPdf() || $attachment->mime_type === 'text/plain',
+                        'mime_type' => (string) $attachment->file_type,
+                        'is_previewable' => str_starts_with($mime, 'image/')
+                            || $mime === 'application/pdf'
+                            || $mime === 'text/plain',
                         'preview_url' => route('tickets.attachments.preview', ['ticket' => $ticket->id, 'attachment' => $attachment->id]),
                     ];
                 })->values(),
             ],
-            'categories' => $categories->map(fn (TicketCategory $c): array => [
+            'categories' => $categories->map(fn(TicketCategory $c): array => [
                 'id' => (int) $c->id,
                 'name' => (string) $c->name . ((! $c->is_active || $c->trashed()) ? ' (Inactive)' : ''),
             ])->values(),
@@ -750,7 +758,7 @@ class TicketService
                         $file,
                         'tickets/' . $locked->getKey() . '/messages/' . $message->getKey(),
                         $message,
-                        'local',
+                        $this->filesystemDisk,
                         'private',
                         false,
                         $isInternal ? 'ticket_internal_note' : 'ticket_reply',
@@ -763,7 +771,7 @@ class TicketService
                     }
 
                     $uploadedFiles[] = [
-                        'disk' => $uploaded->disk ?? 'local',
+                        'disk' => $uploaded->disk ?? $this->filesystemDisk,
                         'path' => $uploaded->file_path,
                     ];
                 }
@@ -833,7 +841,7 @@ class TicketService
                     ]);
             }
 
-            $normalizedIds = array_values(array_unique(array_filter(array_map('intval', $messageIds), fn (int $id): bool => $id > 0)));
+            $normalizedIds = array_values(array_unique(array_filter(array_map('intval', $messageIds), fn(int $id): bool => $id > 0)));
             if (! empty($normalizedIds)) {
                 DB::table('ticket_messages')
                     ->where('ticket_id', $locked->getKey())
@@ -915,7 +923,7 @@ class TicketService
             ->whereNull('users.deleted_at')
             ->orderBy('users.name')
             ->get(['users.id', 'users.name', 'users.is_super_admin'])
-            ->filter(fn (User $member): bool => $member->is_super_admin || $member->can('ticket.view'))
+            ->filter(fn(User $member): bool => $member->is_super_admin || $member->can('ticket.view'))
             ->values();
     }
 
@@ -943,7 +951,7 @@ class TicketService
         $eligible = $this->getEligibleAssignees($ticket->project);
         $currentAssignee = $ticket->assignee;
         $currentIsEligible = $currentAssignee
-            ? $eligible->contains(fn (User $member): bool => (int) $member->getKey() === (int) $currentAssignee->getKey())
+            ? $eligible->contains(fn(User $member): bool => (int) $member->getKey() === (int) $currentAssignee->getKey())
             : false;
 
         return [
@@ -953,7 +961,7 @@ class TicketService
                 'name' => (string) $currentAssignee->name,
                 'is_eligible' => $currentIsEligible,
             ] : null,
-            'eligible_assignees' => $eligible->map(fn (User $member): array => [
+            'eligible_assignees' => $eligible->map(fn(User $member): array => [
                 'id' => (int) $member->getKey(),
                 'name' => (string) $member->name,
                 'project_role' => (string) ($member->pivot?->project_role ?? ''),
@@ -1003,7 +1011,7 @@ class TicketService
             $targetUser = null;
             if ($targetAssigneeId !== null) {
                 $targetUser = $this->getEligibleAssignees($locked->project)
-                    ->first(fn (User $member): bool => (int) $member->getKey() === $targetAssigneeId);
+                    ->first(fn(User $member): bool => (int) $member->getKey() === $targetAssigneeId);
 
                 if (! $targetUser) {
                     throw ValidationException::withMessages([
@@ -1389,7 +1397,7 @@ class TicketService
                 'id' => (int) $attachment->id,
                 'file_name' => (string) $attachment->file_name,
                 'size_formatted' => $sizeFormatted,
-                'mime_type' => (string) $attachment->mime_type,
+                'mime_type' => (string) $attachment->file_type,
                 'preview_url' => route('tickets.attachments.preview', [
                     'ticket' => $ticketId,
                     'attachment' => $attachment->id,
@@ -1482,7 +1490,7 @@ class TicketService
                         $file,
                         'tickets/' . $ticket->getKey(),
                         $ticket,
-                        'local',
+                        $this->filesystemDisk,
                         'private',
                         false,
                         'ticket_initial',
@@ -1495,7 +1503,7 @@ class TicketService
                     }
 
                     $uploadedFiles[] = [
-                        'disk' => $uploaded->disk ?? 'local',
+                        'disk' => $uploaded->disk ?? $this->filesystemDisk,
                         'path' => $uploaded->file_path,
                     ];
                 }
@@ -1850,7 +1858,7 @@ class TicketService
             'priority' => $query
                 ->orderByRaw(
                     "CASE tickets.priority WHEN 'low' THEN 1 WHEN 'medium' THEN 2 WHEN 'high' THEN 3 WHEN 'urgent' THEN 4 ELSE 5 END "
-                    . ($sortDir === 'asc' ? 'ASC' : 'DESC')
+                        . ($sortDir === 'asc' ? 'ASC' : 'DESC')
                 )
                 ->orderByDesc('tickets.id'),
             'last_internal_activity_at' => $query
