@@ -9,9 +9,7 @@
     </div>
 
     <div class="overflow-x-auto">
-        <div class="cp-rich-text ql-editor !p-0 mt-3 text-sm text-bgray-800 dark:text-bgray-300">
-            {!! $message['body'] !!}
-        </div>
+        <div class="cp-rich-text ql-editor !p-0 mt-3 text-sm text-bgray-800 dark:text-bgray-300">{!! $message['body'] !!}</div>
     </div>
 
     @if (! empty($message['attachments']))

@@ -2,12 +2,10 @@
     <h2 class="mb-3 text-base font-semibold text-bgray-900 dark:text-white">Description</h2>
 
     <div class="max-h-[350px] overflow-y-auto overflow-x-auto pr-1">
-        <div class="cp-rich-text ql-editor !p-0 text-sm text-bgray-800 dark:text-bgray-300">
-            {!! $ticket['description'] !!}
-        </div>
+        <div class="cp-rich-text ql-editor !p-0 text-sm text-bgray-800 dark:text-bgray-300">{!! $ticket['description'] !!}</div>
     </div>
 
-    @if (! empty($ticket['attachments']))
+    @if (!empty($ticket['attachments']))
         <div class="mt-5 border-t border-bgray-200 pt-4 dark:border-darkblack-400">
             <h3 class="mb-2.5 text-sm font-semibold text-bgray-900 dark:text-white">Attachments</h3>
             <ul class="space-y-2">

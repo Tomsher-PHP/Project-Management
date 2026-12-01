@@ -63,7 +63,12 @@
     height: auto;
     min-height: 0;
     line-height: 1.6;
+    white-space: normal;
     word-break: break-word;
+}
+
+.cp-rich-text.ql-editor > :first-child {
+    margin-top: 0;
 }
 
 .cp-rich-text.ql-editor p {
@@ -79,20 +84,35 @@
 .cp-rich-text.ql-editor h3 { font-size: 1.125rem; font-weight: 600; margin: 0.625rem 0 0.25rem; }
 .cp-rich-text.ql-editor h4 { font-size: 1rem; font-weight: 600; margin: 0.5rem 0 0.25rem; }
 
-.cp-rich-text.ql-editor ul {
-    list-style-type: disc;
-    padding-left: 1.5rem;
-    margin-bottom: 0.5rem;
-}
-
+.cp-rich-text.ql-editor ul,
 .cp-rich-text.ql-editor ol {
     padding-left: 1.5rem;
     margin-bottom: 0.5rem;
 }
 
-.cp-rich-text.ql-editor ol > li:not([data-list]) {
+.cp-rich-text.ql-editor ul > li,
+.cp-rich-text.ql-editor li[data-list="bullet"] {
+    list-style-type: disc;
+}
+
+.cp-rich-text.ql-editor ol > li:not([data-list]),
+.cp-rich-text.ql-editor li[data-list="ordered"] {
     list-style-type: decimal;
 }
+
+.cp-rich-text.ql-editor li[data-list="bullet"]::before,
+.cp-rich-text.ql-editor li[data-list="ordered"]::before,
+.cp-rich-text.ql-editor li[data-list="bullet"] > .ql-ui::before,
+.cp-rich-text.ql-editor li[data-list="ordered"] > .ql-ui::before {
+    content: none;
+}
+
+.cp-rich-text.ql-editor li[data-list="bullet"].ql-indent-1 { list-style-type: circle; margin-left: 1.5rem; }
+.cp-rich-text.ql-editor li[data-list="bullet"].ql-indent-2 { list-style-type: square; margin-left: 3rem; }
+.cp-rich-text.ql-editor li[data-list="bullet"].ql-indent-3 { list-style-type: disc; margin-left: 4.5rem; }
+.cp-rich-text.ql-editor li[data-list="ordered"].ql-indent-1 { list-style-type: lower-alpha; margin-left: 1.5rem; }
+.cp-rich-text.ql-editor li[data-list="ordered"].ql-indent-2 { list-style-type: lower-roman; margin-left: 3rem; }
+.cp-rich-text.ql-editor li[data-list="ordered"].ql-indent-3 { list-style-type: decimal; margin-left: 4.5rem; }
 
 .cp-rich-text.ql-editor blockquote {
     border-left: 3px solid #cbd5e1;

@@ -5,7 +5,7 @@
 <div class="rounded-lg border border-bgray-200 bg-white p-6 dark:border-darkblack-400 dark:bg-darkblack-600">
     <div class="flex flex-wrap items-start justify-between gap-4 border-b border-bgray-200 pb-4 dark:border-darkblack-400">
         <div class="min-w-0">
-            <p class="text-sm font-medium text-bgray-600 dark:text-bgray-300">{{ $ticket['ticket_number'] }}</p>
+            <p class="text-sm font-medium text-bgray-700 dark:text-bgray-300">{{ $ticket['ticket_number'] }}</p>
             <h1 class="mt-1 text-lg font-bold text-bgray-900 dark:text-white">{{ $ticket['subject'] }}</h1>
         </div>
 
@@ -23,28 +23,31 @@
 
     <dl class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div>
-            <dt class="text-xs font-medium text-bgray-600 dark:text-bgray-300">Project</dt>
+            <dt class="text-xs font-medium text-bgray-700 dark:text-bgray-300">Project</dt>
             <dd class="mt-1 text-sm font-semibold text-bgray-900 dark:text-white">
                 {{ $ticket['project']['name'] ?? '—' }}
+                @if (!empty($ticket['project']['project_code']) && $ticket['project']['project_code'] !== '—')
+                    <span class="text-xs font-medium text-bgray-600 dark:text-bgray-300">({{ $ticket['project']['project_code'] }})</span>
+                @endif
             </dd>
         </div>
 
         <div>
-            <dt class="text-xs font-medium text-bgray-600 dark:text-bgray-300">Category</dt>
+            <dt class="text-xs font-medium text-bgray-700 dark:text-bgray-300">Category</dt>
             <dd class="mt-1 text-sm font-semibold text-bgray-900 dark:text-white">
                 {{ $ticket['category']['name'] ?? '—' }}
             </dd>
         </div>
 
         <div>
-            <dt class="text-xs font-medium text-bgray-600 dark:text-bgray-300">Created Date</dt>
+            <dt class="text-xs font-medium text-bgray-700 dark:text-bgray-300">Created Date</dt>
             <dd class="mt-1 text-sm font-semibold text-bgray-900 dark:text-white">
                 {{ $ticket['created_at'] }}
             </dd>
         </div>
 
         <div>
-            <dt class="text-xs font-medium text-bgray-600 dark:text-bgray-300">Last Updated</dt>
+            <dt class="text-xs font-medium text-bgray-700 dark:text-bgray-300">Last Updated</dt>
             <dd class="mt-1 text-sm font-semibold text-bgray-900 dark:text-white">
                 {{ $ticket['last_public_activity_at'] }}
             </dd>
