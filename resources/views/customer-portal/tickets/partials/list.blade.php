@@ -74,9 +74,11 @@
                                             <span class="mt-2 h-2 w-2 shrink-0 rounded-full bg-success-300" title="Unread update" aria-label="Unread update"></span>
                                         @endif
                                         <div class="min-w-0">
-                                            <p class="text-base font-semibold text-bgray-900 dark:text-white">
-                                                {{ $ticket['subject'] }}
-                                            </p>
+                                            <a href="{{ route('customer.tickets.show', $ticket['id']) }}" class="group inline-block">
+                                                <p class="text-base font-semibold text-bgray-900 transition group-hover:text-success-400 dark:text-white dark:group-hover:text-success-300">
+                                                    {{ $ticket['subject'] }}
+                                                </p>
+                                            </a>
                                             <p class="mt-0.5 text-sm text-bgray-600 dark:text-bgray-300">
                                                 {{ $ticket['ticket_number'] }}
                                             </p>
