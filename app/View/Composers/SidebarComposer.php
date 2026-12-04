@@ -19,7 +19,7 @@ class SidebarComposer
         $user = auth()->user();
 
         $internalTicketUnreadCount = 0;
-        if ($user instanceof User && ($user->is_super_admin || $user->can('ticket.view'))) {
+        if ($user instanceof User && ($user->is_super_admin || $user->canAny(['ticket.view', 'ticket.view_all']))) {
             $internalTicketUnreadCount = $this->ticketService->getInternalUnreadTicketCount($user);
         }
 

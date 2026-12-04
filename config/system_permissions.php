@@ -91,10 +91,11 @@ return [
     ['name' => 'task.quick_task',         'label' => 'Task', 'sort_order' => 7165, 'default_checked' => false],
 
     // Ticket Management
-    ['name' => 'ticket.view',             'label' => 'Ticket',    'sort_order' => 7200, 'default_checked' => false],
+    ['name' => 'ticket.view_all',         'label' => 'Ticket',    'sort_order' => 7200, 'default_checked' => false],
+    ['name' => 'ticket.view',             'label' => 'Ticket',    'sort_order' => 7210, 'default_checked' => false],
     ['name' => 'ticket.create',           'label' => 'Ticket',    'sort_order' => 7220, 'default_checked' => false],
-    ['name' => 'ticket.edit',             'label' => 'Ticket',    'sort_order' => 7240, 'default_checked' => false],
-    ['name' => 'ticket.reply',            'label' => 'Ticket',    'sort_order' => 7260, 'default_checked' => false],
+    ['name' => 'ticket.edit',             'label' => 'Ticket',    'sort_order' => 7230, 'default_checked' => false],
+    ['name' => 'ticket.reply',            'label' => 'Ticket',    'sort_order' => 7240, 'default_checked' => false],
 
     // SCHEDULE SHIFT
     ['name' => 'schedule_shift.view',   'label' => 'Schedule Shift', 'sort_order' => 8000, 'default_checked' => false],

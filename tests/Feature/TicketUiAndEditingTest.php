@@ -47,6 +47,7 @@ class TicketUiAndEditingTest extends TestCase
         Storage::fake('local');
 
         foreach ([
+            'ticket.view_all',
             'ticket.view',
             'ticket.create',
             'ticket.edit',
@@ -134,8 +135,8 @@ class TicketUiAndEditingTest extends TestCase
     {
         $noPermUser = $this->makeEmployee([]);
         $viewOnlyUser = $this->makeEmployee(['ticket.view']);
-        $inactiveUser = $this->makeEmployee(['ticket.view', 'project.view_all_projects'], false, false);
-        $globalUser = $this->makeEmployee(['ticket.view', 'ticket.create', 'ticket.edit', 'project.view_all_projects']);
+        $inactiveUser = $this->makeEmployee(['ticket.view_all', 'ticket.view', 'project.view_all_projects'], false, false);
+        $globalUser = $this->makeEmployee(['ticket.view_all', 'ticket.create', 'ticket.edit', 'project.view_all_projects']);
 
         ProjectMember::create([
             'project_id' => $this->projectA->id,
@@ -191,7 +192,7 @@ class TicketUiAndEditingTest extends TestCase
 
     public function test_sidebar_menus_and_internal_unread_count_rules(): void
     {
-        $user = $this->makeEmployee(['ticket.view', 'meeting.view', 'project.view_all_projects']);
+        $user = $this->makeEmployee(['ticket.view_all', 'meeting.view', 'project.view_all_projects']);
 
         // 1. Customer-created unread ticket (counts as 1)
         $custTicketUnread = app(TicketService::class)->create($this->customerA, [
@@ -266,11 +267,35 @@ class TicketUiAndEditingTest extends TestCase
 
         // Listing must NOT mutate read flags
         $this->assertFalse($custTicketUnread->fresh()->is_read);
+
+        // User with ticket.view_all only (without ticket.view) sees the side menu & unread badge
+        $viewAllOnlyUser = $this->makeEmployee(['ticket.view_all']);
+        $this->actingAs($viewAllOnlyUser)
+            ->get(route('tickets.index'))
+            ->assertOk()
+            ->assertSee(route('tickets.index'), false)
+            ->assertSee('data-ticket-sidebar-unread-badge', false);
+
+        // Super admin sees the side menu & unread badge
+        $superAdmin = $this->makeEmployee([], true, true);
+        $this->actingAs($superAdmin)
+            ->get(route('tickets.index'))
+            ->assertOk()
+            ->assertSee(route('tickets.index'), false)
+            ->assertSee('data-ticket-sidebar-unread-badge', false);
+
+        // User without ticket.view or ticket.view_all does NOT see the ticket side menu
+        $noTicketAccessUser = $this->makeEmployee(['meeting.view']);
+        $this->actingAs($noTicketAccessUser)
+            ->get(route('meetings.index'))
+            ->assertOk()
+            ->assertDontSee(route('tickets.index'), false)
+            ->assertDontSee('data-ticket-sidebar-unread-badge', false);
     }
 
     public function test_listing_summary_filters_sorting_and_pagination(): void
     {
-        $user = $this->makeEmployee(['ticket.view', 'project.view_all_projects']);
+        $user = $this->makeEmployee(['ticket.view_all', 'project.view_all_projects']);
         $service = app(TicketService::class);
 
         $t1 = $service->create($user, [
@@ -320,7 +345,7 @@ class TicketUiAndEditingTest extends TestCase
 
     public function test_creation_with_attachments_and_preview_and_rollback(): void
     {
-        $user = $this->makeEmployee(['ticket.view', 'ticket.create', 'project.view_all_projects']);
+        $user = $this->makeEmployee(['ticket.view_all', 'ticket.create', 'project.view_all_projects']);
 
         $completedProject = Project::create([
             'project_code' => Project::generateProjectCode(),
@@ -390,7 +415,7 @@ class TicketUiAndEditingTest extends TestCase
 
     public function test_failed_attachment_upload_rolls_back_ticket_creation(): void
     {
-        $user = $this->makeEmployee(['ticket.view', 'ticket.create', 'project.view_all_projects']);
+        $user = $this->makeEmployee(['ticket.view_all', 'ticket.create', 'project.view_all_projects']);
 
         $mockAttachmentService = Mockery::mock(AttachmentService::class);
         $mockAttachmentService->shouldReceive('upload')->once()->andReturn(null);
@@ -410,7 +435,7 @@ class TicketUiAndEditingTest extends TestCase
 
     public function test_metadata_editing_and_protected_fields(): void
     {
-        $user = $this->makeEmployee(['ticket.view', 'ticket.edit', 'project.view_all_projects']);
+        $user = $this->makeEmployee(['ticket.view_all', 'ticket.edit', 'project.view_all_projects']);
         $ticket = app(TicketService::class)->create($this->customerA, [
             'project_id' => $this->projectA->id,
             'category_id' => $this->defaultCategory->id,

@@ -51,7 +51,7 @@
     $canViewAttendance = $authUser?->can('attendance.view');
     $canViewHolidays = $authUser?->can('holidays.view');
     $canViewMeetings = $authUser?->canAny(['meeting.view', 'meeting.view_all', 'meeting.create']);
-    $canViewTickets = $isSuperAdmin || ($authUser?->can('ticket.view') ?? false);
+    $canViewTickets = $isSuperAdmin || ($authUser?->canAny(['ticket.view', 'ticket.view_all']) ?? false);
     $internalTicketUnreadCount = (int) ($internalTicketUnreadCount ?? 0);
     $canViewCompanyExpenses = $authUser?->canAny(['expense.view', 'expense.view_all']) ?? false;
     $canViewChequeExpenses = $authUser?->canAny(['check_expense.view', 'check_expense.view_all']) ?? false;

@@ -246,7 +246,7 @@ class Ticket extends Model
             $projectQuery->where('projects.is_system', false);
         });
 
-        if ($user->is_super_admin) {
+        if ($user->is_super_admin || $user->can('ticket.view_all')) {
             return $query;
         }
 
@@ -254,21 +254,8 @@ class Ticket extends Model
             return $query->whereRaw('1 = 0');
         }
 
-        if ($user->can('project.view_all_projects')) {
-            return $query;
-        }
-
-        return $query->where(function (Builder $accessQuery) use ($user) {
-            $accessQuery
-                ->whereHas('project.activeMembers', function (Builder $memberQuery) use ($user) {
-                    $memberQuery->where('users.id', $user->id);
-                })
-                ->orWhere(function (Builder $assignedQuery) use ($user) {
-                    $assignedQuery->where('tickets.assigned_to', $user->id)
-                        ->whereHas('project.activeMembers', function (Builder $memberQuery) use ($user) {
-                            $memberQuery->where('users.id', $user->id);
-                        });
-                });
+        return $query->whereHas('project.activeMembers', function (Builder $memberQuery) use ($user) {
+            $memberQuery->where('users.id', $user->id);
         });
     }
 

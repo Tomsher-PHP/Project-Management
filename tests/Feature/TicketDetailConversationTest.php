@@ -47,6 +47,7 @@ class TicketDetailConversationTest extends TestCase
         Storage::fake('local');
 
         foreach ([
+            'ticket.view_all',
             'ticket.view',
             'ticket.create',
             'ticket.edit',
@@ -182,8 +183,8 @@ class TicketDetailConversationTest extends TestCase
 
     public function test_public_staff_reply_and_internal_note_workflows(): void
     {
-        $staff = $this->makeEmployee(['ticket.view', 'ticket.reply', 'project.view_all_projects']);
-        $viewOnly = $this->makeEmployee(['ticket.view', 'project.view_all_projects']);
+        $staff = $this->makeEmployee(['ticket.view_all', 'ticket.reply', 'project.view_all_projects']);
+        $viewOnly = $this->makeEmployee(['ticket.view_all', 'project.view_all_projects']);
 
         $ticket = app(TicketService::class)->create($this->customerA, [
             'project_id' => $this->projectA->id,
@@ -307,7 +308,7 @@ class TicketDetailConversationTest extends TestCase
 
     public function test_conversation_attachments_preview_isolation_and_rollback(): void
     {
-        $staff = $this->makeEmployee(['ticket.view', 'ticket.reply', 'project.view_all_projects']);
+        $staff = $this->makeEmployee(['ticket.view_all', 'ticket.reply', 'project.view_all_projects']);
         $otherStaff = $this->makeEmployee(['ticket.view']);
 
         $ticket = app(TicketService::class)->create($this->customerA, [
@@ -364,7 +365,7 @@ class TicketDetailConversationTest extends TestCase
 
     public function test_failed_attachment_rolls_back_staff_reply_atomically(): void
     {
-        $staff = $this->makeEmployee(['ticket.view', 'ticket.reply', 'project.view_all_projects']);
+        $staff = $this->makeEmployee(['ticket.view_all', 'ticket.reply', 'project.view_all_projects']);
         $ticket = app(TicketService::class)->create($this->customerA, [
             'project_id' => $this->projectA->id,
             'subject' => 'Rollback Reply Ticket',
@@ -389,7 +390,7 @@ class TicketDetailConversationTest extends TestCase
 
     public function test_internal_read_acknowledgement_idempotency_and_customer_portal_impact(): void
     {
-        $staff = $this->makeEmployee(['ticket.view', 'project.view_all_projects']);
+        $staff = $this->makeEmployee(['ticket.view_all', 'project.view_all_projects']);
         $ticket = app(TicketService::class)->create($this->customerA, [
             'project_id' => $this->projectA->id,
             'subject' => 'Read Tracking Ticket',

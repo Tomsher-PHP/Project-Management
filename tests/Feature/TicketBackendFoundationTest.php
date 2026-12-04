@@ -41,6 +41,7 @@ class TicketBackendFoundationTest extends TestCase
         parent::setUp();
 
         foreach ([
+            'ticket.view_all',
             'ticket.view',
             'ticket.create',
             'ticket.edit',
@@ -170,7 +171,9 @@ class TicketBackendFoundationTest extends TestCase
         $removedMember = $this->makeEmployee(['ticket.view']);
         $inactiveMember = $this->makeEmployee(['ticket.view'], false);
         $unrelated = $this->makeEmployee(['ticket.view']);
-        $viewAll = $this->makeEmployee(['ticket.view', 'project.view_all_projects']);
+        $viewAll = $this->makeEmployee(['ticket.view_all']);
+        $viewWithProjectViewAll = $this->makeEmployee(['ticket.view', 'project.view_all_projects']);
+        $noTicketView = $this->makeEmployee(['ticket.create', 'ticket.edit', 'project.view_all_projects']);
 
         $this->addMember($this->eligibleProject, $member, 'member', true, false);
         $this->addMember($this->eligibleProject, $removedMember, 'member', false, true);
@@ -210,10 +213,14 @@ class TicketBackendFoundationTest extends TestCase
         $sysTicket->last_internal_activity_at = now();
         $sysTicket->save();
 
+        $this->assertTrue(Ticket::accessibleBy($admin)->whereKey($ticket->id)->exists());
+        $this->assertFalse(Ticket::accessibleBy($admin)->whereKey($sysTicket->id)->exists());
         $this->assertTrue(Ticket::accessibleBy($member)->whereKey($ticket->id)->exists());
         $this->assertFalse(Ticket::accessibleBy($removedMember)->whereKey($ticket->id)->exists());
         $this->assertFalse(Ticket::accessibleBy($inactiveMember)->whereKey($ticket->id)->exists());
         $this->assertFalse(Ticket::accessibleBy($unrelated)->whereKey($ticket->id)->exists());
+        $this->assertFalse(Ticket::accessibleBy($viewWithProjectViewAll)->whereKey($ticket->id)->exists());
+        $this->assertFalse(Ticket::accessibleBy($noTicketView)->whereKey($ticket->id)->exists());
         $this->assertTrue(Ticket::accessibleBy($viewAll)->whereKey($ticket->id)->exists());
         $this->assertFalse(Ticket::accessibleBy($viewAll)->whereKey($sysTicket->id)->exists());
 
@@ -352,7 +359,7 @@ class TicketBackendFoundationTest extends TestCase
 
     public function test_metadata_update_and_activity_recording(): void
     {
-        $editor = $this->makeEmployee(['ticket.view', 'ticket.edit', 'project.view_all_projects']);
+        $editor = $this->makeEmployee(['ticket.view_all', 'ticket.edit', 'project.view_all_projects']);
         $ticket = app(TicketService::class)->create($editor, [
             'project_id' => $this->eligibleProject->id,
             'subject' => 'Initial Subject',

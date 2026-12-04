@@ -43,6 +43,7 @@ class TicketAssignmentAndStatusTest extends TestCase
         parent::setUp();
 
         foreach ([
+            'ticket.view_all',
             'ticket.view',
             'ticket.create',
             'ticket.edit',
@@ -122,8 +123,8 @@ class TicketAssignmentAndStatusTest extends TestCase
 
     public function test_manual_assignment_reassignment_unassignment_and_eligibility(): void
     {
-        $editor = $this->makeEmployee(['ticket.view', 'ticket.edit', 'project.view_all_projects']);
-        $viewOnly = $this->makeEmployee(['ticket.view', 'project.view_all_projects']);
+        $editor = $this->makeEmployee(['ticket.view_all', 'ticket.edit', 'project.view_all_projects']);
+        $viewOnly = $this->makeEmployee(['ticket.view_all', 'project.view_all_projects']);
 
         $memberA = $this->makeEmployee(['ticket.view']);
         $memberB = $this->makeEmployee(['ticket.view']);
@@ -236,8 +237,8 @@ class TicketAssignmentAndStatusTest extends TestCase
 
     public function test_administrator_status_transition_matrix_and_custom_statuses(): void
     {
-        $editor = $this->makeEmployee(['ticket.view', 'ticket.edit', 'project.view_all_projects']);
-        $viewOnly = $this->makeEmployee(['ticket.view', 'project.view_all_projects']);
+        $editor = $this->makeEmployee(['ticket.view_all', 'ticket.edit', 'project.view_all_projects']);
+        $viewOnly = $this->makeEmployee(['ticket.view_all', 'project.view_all_projects']);
 
         $customOpen = TicketStatus::create([
             'name' => 'J14 Triage Open',
@@ -357,7 +358,7 @@ class TicketAssignmentAndStatusTest extends TestCase
 
     public function test_administrator_cancellation_workflow_and_terminal_protection(): void
     {
-        $editor = $this->makeEmployee(['ticket.view', 'ticket.edit', 'project.view_all_projects']);
+        $editor = $this->makeEmployee(['ticket.view_all', 'ticket.edit', 'project.view_all_projects']);
         $ticket = app(TicketService::class)->create($this->customerA, [
             'project_id' => $this->projectA->id,
             'subject' => 'Admin Cancel Ticket',

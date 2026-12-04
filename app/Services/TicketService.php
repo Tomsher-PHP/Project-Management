@@ -923,7 +923,7 @@ class TicketService
             ->whereNull('users.deleted_at')
             ->orderBy('users.name')
             ->get(['users.id', 'users.name', 'users.is_super_admin'])
-            ->filter(fn(User $member): bool => $member->is_super_admin || $member->can('ticket.view'))
+            ->filter(fn(User $member): bool => $member->is_super_admin || $member->canAny(['ticket.view', 'ticket.view_all']))
             ->values();
     }
 
@@ -2040,7 +2040,7 @@ class TicketService
                     return false;
                 }
 
-                return $member->is_super_admin || $member->can('ticket.view');
+                return $member->is_super_admin || $member->canAny(['ticket.view', 'ticket.view_all']);
             });
 
             if ($candidate instanceof User) {
