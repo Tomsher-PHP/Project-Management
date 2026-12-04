@@ -152,7 +152,12 @@ class TicketNotificationTest extends TestCase
             'description' => '<p>Need help</p>',
         ]);
 
-        Notification::assertSentTo($superAdmin, TaskAssignedNotification::class);
+        Notification::assertSentTo($superAdmin, TaskAssignedNotification::class, function ($notification) use ($superAdmin, $ticket) {
+            $mail = $notification->toMail($superAdmin);
+
+            return str_contains($mail->subject, $ticket->ticket_number)
+                && str_contains($mail->subject, 'Customer Created Ticket');
+        });
         Notification::assertSentTo($projectMember, TaskAssignedNotification::class, function ($notification, $channels) {
             return $channels === ['database', 'broadcast'];
         });
@@ -205,7 +210,12 @@ class TicketNotificationTest extends TestCase
         Notification::fake();
         app(TicketService::class)->updateTicketStatus($member, $ticket->id, $this->inProgressStatus->id);
 
-        Notification::assertSentTo($superAdmin, TaskAssignedNotification::class);
+        Notification::assertSentTo($superAdmin, TaskAssignedNotification::class, function ($notification) use ($superAdmin, $ticket) {
+            $mail = $notification->toMail($superAdmin);
+
+            return str_contains($mail->subject, $ticket->ticket_number)
+                && str_contains($mail->subject, 'Status Notify Ticket');
+        });
         Notification::assertNotSentTo($member, TaskAssignedNotification::class);
         Notification::assertNotSentTo($nonMember, TaskAssignedNotification::class);
 
@@ -252,7 +262,12 @@ class TicketNotificationTest extends TestCase
             'body' => '<p>Staff reply</p>',
         ]);
 
-        Notification::assertSentTo($superAdmin, TaskAssignedNotification::class);
+        Notification::assertSentTo($superAdmin, TaskAssignedNotification::class, function ($notification) use ($superAdmin, $ticket) {
+            $mail = $notification->toMail($superAdmin);
+
+            return str_contains($mail->subject, $ticket->ticket_number)
+                && str_contains($mail->subject, 'Reply Notify Ticket');
+        });
         Notification::assertNotSentTo($member, TaskAssignedNotification::class);
         Notification::assertNotSentTo($mutedMember, TaskAssignedNotification::class);
         Notification::assertNotSentTo($nonMember, TaskAssignedNotification::class);

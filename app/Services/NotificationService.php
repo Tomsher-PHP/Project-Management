@@ -3108,6 +3108,7 @@ class NotificationService
                 'actor_id' => $actorUserId,
                 'actor_name' => $actorName,
                 'ticket_number' => $ticketNumber,
+                'ticket_subject' => $subject,
             ]
         );
     }
@@ -3150,6 +3151,7 @@ class NotificationService
                 'actor_id' => $actorUserId,
                 'actor_name' => $actorName,
                 'ticket_number' => $ticketNumber,
+                'ticket_subject' => $subject,
             ]
         );
     }
@@ -3174,7 +3176,7 @@ class NotificationService
         $projectName = $ticket->project?->name ?? 'Project';
         $isInternal = (bool) $messageRecord->is_internal;
 
-        $title = $isInternal ? 'Ticket Internal Note Added' : 'New Ticket Reply';
+        $title = $isInternal ? "Ticket Internal Note Added" : "New Ticket Reply {$ticketNumber}";
         $message = $isInternal
             ? "{$actorName} added an internal note on ticket {$ticketNumber}: '{$subject}'."
             : "{$actorName} replied to ticket {$ticketNumber}: '{$subject}'.";
@@ -3198,6 +3200,7 @@ class NotificationService
                 'actor_id' => $actorUserId,
                 'actor_name' => $actorName,
                 'ticket_number' => $ticketNumber,
+                'ticket_subject' => $subject,
             ]
         );
     }
