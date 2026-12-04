@@ -21,12 +21,15 @@
         503 => 'Oops! We are currently undergoing maintenance. Please check back soon.',
     ];
 
+    $isCustomerPortal = request()->is('c-portal', 'c-portal/*') || request()->routeIs('customer.*');
+    $errorLayout = $isCustomerPortal ? 'customer-portal.layouts.app' : 'layouts.master';
+
     $pageTitle = $title ?? ($defaultTitles[$errorCode] ?? 'Error ' . $errorCode);
 
     // Resolve safe Go Back URL
     $currentUrl = request()->fullUrl();
     $currentPath = ltrim(request()->getPathInfo(), '/');
-    $fallbackUrl = url('/');
+    $fallbackUrl = $isCustomerPortal ? route('customer.dashboard') : url('/');
 
     $isValidGetUrl = function ($url) use ($currentUrl, $currentPath) {
         if (empty($url) || $url === '#' || str_starts_with($url, 'javascript:')) {
@@ -48,20 +51,7 @@
             return false;
         }
 
-        $ignoredPatterns = [
-            'api/*',
-            '*/refresh*',
-            '*/chart/*',
-            '*/summary*',
-            '*/worked-time*',
-            '*/running-tasks*',
-            '*/tile-details*',
-            'livewire/*',
-            '_debugbar/*',
-            '*.json',
-            '*.js',
-            '*.css',
-        ];
+        $ignoredPatterns = ['api/*', '*/refresh*', '*/chart/*', '*/summary*', '*/worked-time*', '*/running-tasks*', '*/tile-details*', 'livewire/*', '_debugbar/*', '*.json', '*.js', '*.css'];
 
         foreach ($ignoredPatterns as $pattern) {
             if (\Illuminate\Support\Str::is($pattern, $path)) {
@@ -102,14 +92,16 @@
     $goBackUrl = $goBackUrl ?: $fallbackUrl;
 @endphp
 
-@extends('layouts.master')
+@extends($errorLayout)
 
+@section('title', $pageTitle)
 @section('pageTitle', $pageTitle)
 @section('without-main', true)
-@section('page-content')
-    <div class="flex flex-col items-center justify-center h-screen text-center">
+
+@section($isCustomerPortal ? 'content' : 'page-content')
+    <div class="flex flex-col items-center justify-center {{ $isCustomerPortal ? 'min-h-[calc(100vh-180px)]' : 'h-screen' }} text-center">
         <h1 class="text-xl font-bold text-error-300 dark:text-error-50 lg:text-3xl" style="font-size: 100px;">{{ $errorCode }}</h1>
-        <p class="text-xl mt-4">{{ $defaultMessages[$errorCode ?? 403] ?? 'Oops! Something went wrong.' }}</p>
+        <p class="text-xl mt-4 {{ $isCustomerPortal ? 'text-bgray-900 dark:text-white' : '' }}">{{ $defaultMessages[$errorCode ?? 403] ?? 'Oops! Something went wrong.' }}</p>
         <a href="{{ $goBackUrl }}" class="mt-6 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">
             Go Back
         </a>
