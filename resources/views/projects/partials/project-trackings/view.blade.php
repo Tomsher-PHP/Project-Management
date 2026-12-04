@@ -37,7 +37,7 @@
         @if ($projectTracking->attachments->isNotEmpty())
             <div class="mt-3 space-y-2">
                 @foreach ($projectTracking->attachments as $attachment)
-                    <a href="{{ $attachment->url }}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between rounded-lg border border-bgray-200 px-4 py-3 text-sm transition hover:bg-bgray-50 dark:border-darkblack-400 dark:hover:bg-darkblack-500">
+                    <a href="{{ $attachment->file_path ? route('attachments.view', $attachment) : '#' }}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between rounded-lg border border-bgray-200 px-4 py-3 text-sm transition hover:bg-bgray-50 dark:border-darkblack-400 dark:hover:bg-darkblack-500">
                         <span class="truncate text-bgray-800 dark:text-bgray-200">
                             {{ $attachment->original_name }}
                         </span>

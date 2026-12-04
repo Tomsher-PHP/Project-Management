@@ -3,8 +3,21 @@
 namespace App\Services;
 
 use App\Models\Attachment;
+use App\Models\Broadcast;
+use App\Models\Configuration;
+use App\Models\HandoffRequest;
+use App\Models\LeaveRequest;
+use App\Models\Meeting;
+use App\Models\Project;
+use App\Models\ProjectNote;
+use App\Models\ProjectTracking;
+use App\Models\TaskNote;
+use App\Models\Team;
+use App\Models\User;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use League\Flysystem\UnableToCheckFileExistence;
+use Symfony\Component\HttpFoundation\Response;
 
 class AttachmentService
 {
@@ -26,6 +39,187 @@ class AttachmentService
         }
 
         return Storage::disk($disk)->temporaryUrl($attachment->file_path, now()->addMinutes($minutes));
+    }
+
+    /**
+     * Authorize access to an attachment and build an uncached view response.
+     */
+    public function viewAttachment(Attachment $attachment, User $user, int $minutes = 15): Response
+    {
+        if (! $this->canViewAttachment($attachment, $user)) {
+            abort(Response::HTTP_FORBIDDEN, 'You are not authorized to access this attachment.');
+        }
+
+        $filePath = $this->normalizeAndValidatePath($attachment->file_path);
+        if (! $filePath) {
+            abort(Response::HTTP_NOT_FOUND, 'Attachment file not found.');
+        }
+
+        $disk = $attachment->disk ?? config('filesystems.default');
+
+        try {
+            $storage = Storage::disk($disk);
+
+            try {
+                if (! $storage->exists($filePath)) {
+                    abort(Response::HTTP_NOT_FOUND, 'Attachment file not found.');
+                }
+            } catch (UnableToCheckFileExistence $exception) {
+                if ($disk !== 's3') {
+                    throw $exception;
+                }
+            }
+
+            if ($disk === 's3') {
+                $temporaryUrl = $this->getTemporaryUrl($attachment, $minutes);
+
+                if (! $temporaryUrl) {
+                    abort(Response::HTTP_NOT_FOUND, 'Attachment file not found.');
+                }
+
+                return $this->withNoCacheHeaders(redirect()->away($temporaryUrl));
+            }
+
+            $response = $storage->response($filePath, $attachment->original_name ?: basename($filePath));
+
+            return $this->withNoCacheHeaders($response);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+            throw $exception;
+        } catch (\Throwable $exception) {
+            report($exception);
+            abort(Response::HTTP_INTERNAL_SERVER_ERROR, 'Unable to access attachment.');
+        }
+    }
+
+    /**
+     * Determine whether the given user is authorized to view the attachment.
+     */
+    public function canViewAttachment(Attachment $attachment, User $user): bool
+    {
+        if (! $attachment->link_type || ! $attachment->link_id) {
+            return false;
+        }
+
+        return match ($attachment->link_type) {
+            Project::class => $this->canViewProject($user, Project::withTrashed()->find($attachment->link_id)),
+            ProjectNote::class => $this->canViewProject(
+                $user,
+                ProjectNote::withTrashed()
+                    ->with(['project' => fn ($query) => $query->withTrashed()])
+                    ->find($attachment->link_id)?->project
+            ),
+            ProjectTracking::class => $this->canViewProject(
+                $user,
+                ProjectTracking::with(['project' => fn ($query) => $query->withTrashed()])
+                    ->find($attachment->link_id)?->project
+            ),
+            TaskNote::class => $this->canViewTask(
+                $user,
+                TaskNote::withTrashed()->with('task')->find($attachment->link_id)?->task
+            ),
+            Meeting::class => $this->canViewMeeting($user, Meeting::find($attachment->link_id)),
+            Broadcast::class => $this->canViewBroadcast($user, Broadcast::find($attachment->link_id)),
+            LeaveRequest::class => $this->canViewLeaveRequest($user, LeaveRequest::find($attachment->link_id)),
+            HandoffRequest::class => $this->canViewHandoffRequest($user, HandoffRequest::find($attachment->link_id)),
+            User::class => User::whereKey($attachment->link_id)->exists(),
+            Team::class => Team::whereKey($attachment->link_id)->exists(),
+            Configuration::class => Configuration::whereKey($attachment->link_id)->exists(),
+            default => false,
+        };
+    }
+
+    private function canViewProject(User $user, ?Project $project): bool
+    {
+        if (! $project) {
+            return false;
+        }
+
+        return $user->can('view', $project);
+    }
+
+    private function canViewTask(User $user, mixed $task): bool
+    {
+        if (! $task) {
+            return false;
+        }
+
+        return $user->can('view', $task);
+    }
+
+    private function canViewMeeting(User $user, ?Meeting $meeting): bool
+    {
+        if (! $meeting) {
+            return false;
+        }
+
+        if ($user->is_super_admin || $user->can('meeting.view_all')) {
+            return true;
+        }
+
+        return Meeting::query()
+            ->whereKey($meeting->id)
+            ->accessibleBy($user)
+            ->exists();
+    }
+
+    private function canViewBroadcast(User $user, ?Broadcast $broadcast): bool
+    {
+        if (! $broadcast) {
+            return false;
+        }
+
+        if ($user->is_super_admin || (int) $broadcast->created_by === (int) $user->id) {
+            return true;
+        }
+
+        return $user->can('broadcast.view');
+    }
+
+    private function canViewLeaveRequest(User $user, ?LeaveRequest $leaveRequest): bool
+    {
+        if (! $leaveRequest) {
+            return false;
+        }
+
+        return $user->is_super_admin
+            || (int) $leaveRequest->user_id === (int) $user->id
+            || $user->can('leave.view_all')
+            || $user->can('leave_request.view_all');
+    }
+
+    private function canViewHandoffRequest(User $user, ?HandoffRequest $handoff): bool
+    {
+        if (! $handoff) {
+            return false;
+        }
+
+        return $user->is_super_admin
+            || (int) $handoff->from_user_id === (int) $user->id
+            || (int) $handoff->to_user_id === (int) $user->id
+            || $user->can('handoff.view_all');
+    }
+
+    private function normalizeAndValidatePath(?string $filePath): ?string
+    {
+        if (! is_string($filePath)) {
+            return null;
+        }
+
+        $trimmed = trim($filePath);
+        if ($trimmed === '' || str_contains($trimmed, '..') || str_contains($trimmed, "\0")) {
+            return null;
+        }
+
+        return ltrim($trimmed, '/');
+    }
+
+    private function withNoCacheHeaders(Response $response): Response
+    {
+        $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+        $response->headers->set('Pragma', 'no-cache');
+        $response->headers->set('Expires', '0');
+
+        return $response;
     }
 
     /**
