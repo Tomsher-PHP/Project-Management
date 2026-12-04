@@ -85,6 +85,7 @@ class CustomerProjectListTest extends TestCase
             'project_stage_id' => $stageDesign->id,
             'customer_end_date' => $deliveryDate,
             'is_active' => true,
+            'is_public' => true,
             'is_system' => false,
         ]);
         $projectAlpha->serviceTypes()->attach($serviceWeb->id);
@@ -97,6 +98,7 @@ class CustomerProjectListTest extends TestCase
             'project_stage_id' => null,
             'customer_end_date' => null,
             'is_active' => true,
+            'is_public' => true,
             'is_system' => false,
         ]);
 
@@ -107,6 +109,7 @@ class CustomerProjectListTest extends TestCase
             'status_id' => $statusOtherCustomerOnly->id,
             'project_stage_id' => $stageOtherOnly->id,
             'is_active' => true,
+            'is_public' => true,
             'is_system' => false,
         ]);
         $projectOther->serviceTypes()->attach($serviceOtherOnly->id);
@@ -179,6 +182,7 @@ class CustomerProjectListTest extends TestCase
                 'customer_id' => $customerA->id,
                 'status_id' => $status->id,
                 'is_active' => true,
+                'is_public' => true,
                 'is_system' => false,
                 'created_at' => now()->subMinutes(20 - $i),
             ]);
@@ -188,6 +192,7 @@ class CustomerProjectListTest extends TestCase
             'customer_id' => $customerB->id,
             'status_id' => $status->id,
             'is_active' => true,
+            'is_public' => true,
             'is_system' => false,
         ]);
 

@@ -54,6 +54,7 @@ class ProjectFactory extends Factory
             'domain' => fake()->optional()->domainName(),
             'project_category_ids' => ($catId = ProjectCategory::query()->inRandomOrder()->value('id')) ? [(int) $catId] : null,
             'default_billable' => fake()->boolean(75),
+            'is_public' => false,
             'is_active' => true,
             'sales_person_id' => User::query()->inRandomOrder()->value('id'),
         ];

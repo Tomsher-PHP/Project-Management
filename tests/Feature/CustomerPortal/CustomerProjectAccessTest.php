@@ -98,6 +98,7 @@ class CustomerProjectAccessTest extends TestCase
             'customer_id' => $customerA->id,
             'status_id' => $activeStatus->id,
             'is_active' => true,
+            'is_public' => true,
             'is_system' => false,
         ]);
 
@@ -107,6 +108,7 @@ class CustomerProjectAccessTest extends TestCase
             'customer_id' => $customerA->id,
             'status_id' => $completedStatus->id,
             'is_active' => true,
+            'is_public' => true,
             'is_system' => false,
         ]);
 
@@ -147,6 +149,18 @@ class CustomerProjectAccessTest extends TestCase
             'customer_id' => $customerA->id,
             'status_id' => $activeStatus->id,
             'is_active' => false,
+            'is_public' => true,
+            'is_system' => false,
+        ]);
+
+        // Excluded: non-public (private) project
+        Project::factory()->create([
+            'name' => 'Customer A Private Project',
+            'project_code' => 'PRJ-PRV-001',
+            'customer_id' => $customerA->id,
+            'status_id' => $activeStatus->id,
+            'is_active' => true,
+            'is_public' => false,
             'is_system' => false,
         ]);
 
@@ -177,6 +191,7 @@ class CustomerProjectAccessTest extends TestCase
             'parent_project_id' => $parentOwnedByB->id,
             'status_id' => $activeStatus->id,
             'is_active' => true,
+            'is_public' => true,
             'is_system' => false,
         ]);
         Project::factory()->create([
@@ -203,6 +218,7 @@ class CustomerProjectAccessTest extends TestCase
         $response->assertDontSeeText('Customer A System Project');
         $response->assertDontSeeText('Orphan Null Customer Project');
         $response->assertDontSeeText('Customer A Inactive Project');
+        $response->assertDontSeeText('Customer A Private Project');
         $response->assertDontSeeText('Customer A Deleted Project');
         $response->assertDontSeeText('Parent Owned By B');
         $response->assertDontSeeText('Child Owned By B Under A');
@@ -263,6 +279,7 @@ class CustomerProjectAccessTest extends TestCase
             'sales_person_id' => $salesPerson->id,
             'added_by' => $creator->id,
             'is_active' => true,
+            'is_public' => true,
             'is_system' => false,
         ]);
 

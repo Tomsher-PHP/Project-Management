@@ -36,6 +36,7 @@ class CustomerProjectDetailsTest extends TestCase
             'customer_id' => $disabledCustomer->id,
             'status_id' => $status->id,
             'is_active' => true,
+            'is_public' => true,
             'is_system' => false,
         ]);
         $jar1 = $this->signInCustomerWithJar($disabledCustomer);
@@ -49,6 +50,7 @@ class CustomerProjectDetailsTest extends TestCase
             'customer_id' => $inactiveCustomer->id,
             'status_id' => $status->id,
             'is_active' => true,
+            'is_public' => true,
             'is_system' => false,
         ]);
         $jar2 = $this->signInCustomerWithJar($inactiveCustomer);
@@ -76,6 +78,7 @@ class CustomerProjectDetailsTest extends TestCase
             'customer_id' => $customer->id,
             'status_id' => $status->id,
             'is_active' => true,
+            'is_public' => true,
             'is_system' => false,
         ]);
 
@@ -142,6 +145,7 @@ class CustomerProjectDetailsTest extends TestCase
             'project_stage_id' => $stage->id,
             'customer_end_date' => $customerEndDate,
             'is_active' => true,
+            'is_public' => true,
             'is_system' => false,
         ]);
         $project->serviceTypes()->attach($serviceType->id);
@@ -155,6 +159,7 @@ class CustomerProjectDetailsTest extends TestCase
             'customer_end_date' => null,
             'end_date' => now()->addDays(90),
             'is_active' => true,
+            'is_public' => true,
             'is_system' => false,
         ]);
 
@@ -212,6 +217,15 @@ class CustomerProjectDetailsTest extends TestCase
             'customer_id' => $customerA->id,
             'status_id' => $status->id,
             'is_active' => false,
+            'is_public' => true,
+            'is_system' => false,
+        ]);
+
+        $privateProject = Project::factory()->create([
+            'customer_id' => $customerA->id,
+            'status_id' => $status->id,
+            'is_active' => true,
+            'is_public' => false,
             'is_system' => false,
         ]);
 
@@ -241,6 +255,7 @@ class CustomerProjectDetailsTest extends TestCase
             'customer_id' => $customerA->id,
             'status_id' => $status->id,
             'is_active' => true,
+            'is_public' => true,
             'is_system' => false,
         ]);
         $childOwnedByB->update(['parent_project_id' => $parentOwnedByA->id]);
@@ -251,6 +266,7 @@ class CustomerProjectDetailsTest extends TestCase
             $otherProject->id,
             $systemProject->id,
             $inactiveProject->id,
+            $privateProject->id,
             $deletedProject->id,
             $nullCustomerProject->id,
             $childOwnedByB->id,
@@ -305,6 +321,7 @@ class CustomerProjectDetailsTest extends TestCase
             'sales_person_id' => $salesPerson->id,
             'added_by' => $creator->id,
             'is_active' => true,
+            'is_public' => true,
             'is_system' => false,
         ]);
 
@@ -348,6 +365,7 @@ class CustomerProjectDetailsTest extends TestCase
             'status_id' => $activeStatus->id,
             'project_stage_id' => $stageOne->id,
             'is_active' => true,
+            'is_public' => true,
             'is_system' => false,
         ]);
 

@@ -405,7 +405,7 @@ class ProjectController extends Controller
                         'file_size' => $attachment->file_size,
                         'file_type' => $attachment->file_type,
                         'is_image' => $isImage,
-                        'url' => rescue(fn () => $attachment->url, null, false),
+                        'url' => rescue(fn() => $attachment->url, null, false),
                     ];
                 })->values(),
             ],
@@ -1027,10 +1027,18 @@ class ProjectController extends Controller
             );
         }
 
+        if ($request->has('is_public')) {
+            $isPublic = filter_var($request->input('is_public'), FILTER_VALIDATE_BOOLEAN);
+            if ((bool) $project->is_public !== $isPublic) {
+                $project->update(['is_public' => $isPublic]);
+            }
+        }
+
         return response()->json([
             'success' => true,
             'message' => 'Notification settings updated successfully.',
             'notifications' => $project->notificationPreferences()->pluck('is_enabled', 'notification_type'),
+            'is_public' => (bool) $project->is_public,
         ], Response::HTTP_OK);
     }
 
