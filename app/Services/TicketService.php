@@ -75,7 +75,8 @@ class TicketService
     public function __construct(
         protected TicketActivityService $ticketActivityService,
         protected AttachmentService $attachmentService,
-        protected TicketLifecycleService $ticketLifecycleService
+        protected TicketLifecycleService $ticketLifecycleService,
+        protected NotificationService $notificationService
     ) {
         $this->filesystemDisk = (string) config('filesystems.default', 'public');
     }
@@ -712,7 +713,7 @@ class TicketService
         $uploadedFiles = [];
 
         try {
-            return DB::transaction(function () use ($user, $ticketId, $messageType, $sanitizedBody, $attachments, &$uploadedFiles): array {
+            $result = DB::transaction(function () use ($user, $ticketId, $messageType, $sanitizedBody, $attachments, &$uploadedFiles): array {
                 $locked = $this->accessibleQuery($user)
                     ->whereKey($ticketId)
                     ->with([
@@ -801,8 +802,17 @@ class TicketService
                 return [
                     'message_id' => (int) $message->getKey(),
                     'message_type' => $messageType,
+                    'ticket' => $locked,
+                    'message_model' => $message,
                 ];
             });
+
+            $this->notificationService->notifyTicketReply($result['ticket'], $result['message_model'], $user);
+
+            return [
+                'message_id' => $result['message_id'],
+                'message_type' => $result['message_type'],
+            ];
         } catch (\Throwable $exception) {
             foreach ($uploadedFiles as $fileMeta) {
                 if (! empty($fileMeta['path'])) {
@@ -1202,7 +1212,7 @@ class TicketService
             abort(403, 'You are not authorised to change ticket status.');
         }
 
-        return DB::transaction(function () use ($user, $ticketId, $statusId, $reason): array {
+        $result = DB::transaction(function () use ($user, $ticketId, $statusId, $reason): array {
             $locked = $this->accessibleQuery($user)
                 ->whereKey($ticketId)
                 ->with([
@@ -1273,8 +1283,23 @@ class TicketService
                 'status_name' => (string) $targetStatus->name,
                 'status_type' => $toType,
                 'changed' => true,
+                'ticket' => $updated,
+                'old_status_name' => (string) ($currentStatus?->name ?? 'Open'),
             ];
         });
+
+        if (! empty($result['changed']) && isset($result['ticket'])) {
+            $this->notificationService->notifyTicketStatusChanged(
+                $result['ticket'],
+                $user,
+                $result['old_status_name'],
+                $result['status_name']
+            );
+        }
+
+        unset($result['ticket'], $result['old_status_name']);
+
+        return $result;
     }
 
     /**
@@ -1443,7 +1468,7 @@ class TicketService
         $uploadedFiles = [];
 
         try {
-            return DB::transaction(function () use (
+            $createdTicket = DB::transaction(function () use (
                 $creator,
                 $project,
                 $customer,
@@ -1545,6 +1570,10 @@ class TicketService
                     'assignee:id,name',
                 ]);
             });
+
+            $this->notificationService->notifyTicketCreated($createdTicket, $creator);
+
+            return $createdTicket;
         } catch (\Throwable $exception) {
             foreach ($uploadedFiles as $fileMeta) {
                 if (! empty($fileMeta['path'])) {

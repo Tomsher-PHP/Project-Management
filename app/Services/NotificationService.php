@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Appraisal;
 use App\Models\BreakWorkRequest;
+use App\Models\Customer;
 use App\Models\HandoffRequest;
 use App\Models\LeaveNotificationSetting;
 use App\Models\LeaveRequest;
@@ -16,12 +17,15 @@ use App\Models\Task;
 use App\Models\TaskExtendTimeRequest;
 use App\Models\TaskTimeLogChangeRequest;
 use App\Models\Team;
+use App\Models\Ticket;
+use App\Models\TicketMessage;
 use App\Models\User;
 use App\Models\UserNotificationSetting;
 use App\Notifications\LeaveExternalRecipientNotification;
 use App\Notifications\TaskAssignedNotification;
 use App\Providers\AppServiceProvider;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -3058,5 +3062,182 @@ class NotificationService
                 'assignee_name' => $task->currentAssignee?->name ?? 'Unknown User',
             ]
         );
+    }
+
+    /**
+     * Notify accessible PMS administrator users when a ticket is created.
+     */
+    public function notifyTicketCreated(Ticket $ticket, Model $actor): void
+    {
+        $ticket->loadMissing([
+            'project:id,name',
+            'category:id,name',
+            'status:id,name',
+        ]);
+
+        $recipientIds = $this->getTicketAccessibleRecipientIds($ticket, $actor);
+
+        if ($recipientIds === []) {
+            return;
+        }
+
+        $actorName = $this->ticketActorName($actor);
+        $actorUserId = $actor instanceof User ? (int) $actor->getKey() : null;
+        $ticketNumber = $ticket->ticket_number ?? ('#' . $ticket->getKey());
+        $subject = $ticket->subject ?? 'Ticket';
+        $projectName = $ticket->project?->name ?? 'Project';
+
+        $this->sendToMany(
+            $recipientIds,
+            'New Ticket Created',
+            "{$actorName} created ticket {$ticketNumber}: '{$subject}' in '{$projectName}'.",
+            route('tickets.show', $ticket->getKey()),
+            UserNotificationSetting::TICKET_CREATED,
+            $actorUserId,
+            $ticket->project_id ? (int) $ticket->project_id : null,
+            [
+                'Ticket' => "{$ticketNumber} - {$subject}",
+                'Project' => $projectName,
+                'Category' => $ticket->category?->name ?? '—',
+                'Priority' => $ticket->priority_label,
+                'Status' => $ticket->status?->name ?? 'Open',
+                'Created By' => $actorName,
+            ],
+            [
+                'type' => 'ticket_created',
+                'actor_id' => $actorUserId,
+                'actor_name' => $actorName,
+                'ticket_number' => $ticketNumber,
+            ]
+        );
+    }
+
+    /**
+     * Notify accessible PMS administrator users when a ticket status changes.
+     */
+    public function notifyTicketStatusChanged(Ticket $ticket, Model $actor, string $oldStatus, string $newStatus): void
+    {
+        $ticket->loadMissing(['project:id,name']);
+
+        $recipientIds = $this->getTicketAccessibleRecipientIds($ticket, $actor);
+
+        if ($recipientIds === []) {
+            return;
+        }
+
+        $actorName = $this->ticketActorName($actor);
+        $actorUserId = $actor instanceof User ? (int) $actor->getKey() : null;
+        $ticketNumber = $ticket->ticket_number ?? ('#' . $ticket->getKey());
+        $subject = $ticket->subject ?? 'Ticket';
+        $projectName = $ticket->project?->name ?? 'Project';
+
+        $this->sendToMany(
+            $recipientIds,
+            'Ticket Status Updated',
+            "{$actorName} changed ticket {$ticketNumber} ('{$subject}') status from {$oldStatus} to {$newStatus}.",
+            route('tickets.show', $ticket->getKey()),
+            UserNotificationSetting::TICKET_STATUS_CHANGED,
+            $actorUserId,
+            $ticket->project_id ? (int) $ticket->project_id : null,
+            [
+                'Ticket' => "{$ticketNumber} - {$subject}",
+                'Project' => $projectName,
+                'Status' => "{$oldStatus} to {$newStatus}",
+                'Updated By' => $actorName,
+            ],
+            [
+                'type' => 'ticket_status_changed',
+                'actor_id' => $actorUserId,
+                'actor_name' => $actorName,
+                'ticket_number' => $ticketNumber,
+            ]
+        );
+    }
+
+    /**
+     * Notify accessible PMS administrator users when a reply or internal note is added to a ticket.
+     */
+    public function notifyTicketReply(Ticket $ticket, TicketMessage $messageRecord, Model $actor): void
+    {
+        $ticket->loadMissing(['project:id,name']);
+
+        $recipientIds = $this->getTicketAccessibleRecipientIds($ticket, $actor);
+
+        if ($recipientIds === []) {
+            return;
+        }
+
+        $actorName = $this->ticketActorName($actor);
+        $actorUserId = $actor instanceof User ? (int) $actor->getKey() : null;
+        $ticketNumber = $ticket->ticket_number ?? ('#' . $ticket->getKey());
+        $subject = $ticket->subject ?? 'Ticket';
+        $projectName = $ticket->project?->name ?? 'Project';
+        $isInternal = (bool) $messageRecord->is_internal;
+
+        $title = $isInternal ? 'Ticket Internal Note Added' : 'New Ticket Reply';
+        $message = $isInternal
+            ? "{$actorName} added an internal note on ticket {$ticketNumber}: '{$subject}'."
+            : "{$actorName} replied to ticket {$ticketNumber}: '{$subject}'.";
+
+        $this->sendToMany(
+            $recipientIds,
+            $title,
+            $message,
+            route('tickets.show', $ticket->getKey()),
+            UserNotificationSetting::TICKET_REPLY,
+            $actorUserId,
+            $ticket->project_id ? (int) $ticket->project_id : null,
+            [
+                'Ticket' => "{$ticketNumber} - {$subject}",
+                'Project' => $projectName,
+                'Type' => $isInternal ? 'Internal Note' : 'Public Reply',
+                'Replied By' => $actorName,
+            ],
+            [
+                'type' => 'ticket_reply',
+                'actor_id' => $actorUserId,
+                'actor_name' => $actorName,
+                'ticket_number' => $ticketNumber,
+            ]
+        );
+    }
+
+    /**
+     * Resolve active PMS administrator user IDs who can access the given ticket via Ticket::scopeAccessibleBy().
+     *
+     * @return array<int, int>
+     */
+    private function getTicketAccessibleRecipientIds(Ticket $ticket, ?Model $actor = null): array
+    {
+        if ($ticket->trashed()) {
+            return [];
+        }
+
+        $actorUserId = $actor instanceof User ? (int) $actor->getKey() : null;
+        $recipientIds = [];
+
+        User::query()
+            ->active()
+            ->where('delete_status', false)
+            ->when($actorUserId !== null, fn(Builder $query) => $query->whereKeyNot($actorUserId))
+            ->select(['id', 'is_super_admin', 'is_active', 'delete_status', 'deleted_at'])
+            ->chunkById(100, function (Collection $users) use ($ticket, &$recipientIds): void {
+                foreach ($users as $user) {
+                    if (Ticket::query()->accessibleBy($user)->whereKey($ticket->getKey())->exists()) {
+                        $recipientIds[] = (int) $user->getKey();
+                    }
+                }
+            });
+
+        return array_values(array_unique($recipientIds));
+    }
+
+    private function ticketActorName(Model $actor): string
+    {
+        if ($actor instanceof Customer) {
+            return $actor->name ?? 'Customer';
+        }
+
+        return $actor->name ?? 'A team member';
     }
 }

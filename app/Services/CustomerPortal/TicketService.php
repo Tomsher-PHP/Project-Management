@@ -14,6 +14,7 @@ use App\Models\TicketStatus;
 use App\Models\User;
 use App\Providers\AppServiceProvider;
 use App\Services\AttachmentService;
+use App\Services\NotificationService;
 use App\Services\TicketActivityService;
 use App\Services\TicketLifecycleService;
 use App\Services\TicketService as CoreTicketService;
@@ -93,7 +94,8 @@ class TicketService
         protected CoreTicketService $coreTicketService,
         protected TicketActivityService $ticketActivityService,
         protected AttachmentService $attachmentService,
-        protected TicketLifecycleService $ticketLifecycleService
+        protected TicketLifecycleService $ticketLifecycleService,
+        protected NotificationService $notificationService
     ) {
         $this->filesystemDisk = (string) config('filesystems.default', 'public');
     }
@@ -245,7 +247,7 @@ class TicketService
         return $query
             ->paginate($perPage)
             ->withQueryString()
-            ->through(fn (Ticket $ticket): array => $this->transformTicketListItem($ticket, $customer));
+            ->through(fn(Ticket $ticket): array => $this->transformTicketListItem($ticket, $customer));
     }
 
     /**
@@ -326,7 +328,7 @@ class TicketService
             ->forCustomer($customer)
             ->orderBy('name')
             ->get(['id', 'name', 'project_code'])
-            ->map(fn (Project $project): array => [
+            ->map(fn(Project $project): array => [
                 'id' => (int) $project->id,
                 'name' => (string) $project->name,
                 'project_code' => (string) $project->project_code,
@@ -343,7 +345,7 @@ class TicketService
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get(['id', 'name', 'color'])
-            ->map(fn (TicketCategory $category): array => [
+            ->map(fn(TicketCategory $category): array => [
                 'id' => (int) $category->id,
                 'name' => (string) $category->name,
                 'color' => $this->sanitizeColor($category->color, '#64748B'),
@@ -360,7 +362,7 @@ class TicketService
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get(['id', 'name', 'color', 'type'])
-            ->map(fn (TicketStatus $status): array => [
+            ->map(fn(TicketStatus $status): array => [
                 'id' => (int) $status->id,
                 'name' => (string) $status->name,
                 'color' => $this->sanitizeColor($status->color, '#6B7280'),
@@ -392,7 +394,7 @@ class TicketService
         $projects = $this->eligibleCustomerProjectsQuery($customer)
             ->orderBy('projects.name')
             ->get(['projects.id', 'projects.name', 'projects.project_code'])
-            ->map(fn (Project $project): array => [
+            ->map(fn(Project $project): array => [
                 'id' => (int) $project->id,
                 'name' => (string) $project->name,
                 'project_code' => (string) $project->project_code,
@@ -404,7 +406,7 @@ class TicketService
             ->orderBy('sort_order')
             ->orderBy('id')
             ->get(['id', 'name', 'color', 'is_default'])
-            ->map(fn (TicketCategory $category): array => [
+            ->map(fn(TicketCategory $category): array => [
                 'id' => (int) $category->id,
                 'name' => (string) $category->name,
                 'color' => $this->sanitizeColor($category->color, '#64748B'),
@@ -415,7 +417,7 @@ class TicketService
         $defaultCategory = $categories->firstWhere('is_default', true);
 
         $priorities = collect(Ticket::priorities())
-            ->map(fn (array $meta, string $value): array => [
+            ->map(fn(array $meta, string $value): array => [
                 'value' => $value,
                 'label' => $meta['label'],
                 'color' => $meta['color'],
@@ -505,9 +507,9 @@ class TicketService
         $hasStaffReply = array_key_exists('has_staff_reply', $ticket->getAttributes())
             ? (bool) $ticket->getAttribute('has_staff_reply')
             : $ticket->messages()
-                ->withTrashed()
-                ->where('ticket_messages.message_type', TicketMessage::TYPE_STAFF_REPLY)
-                ->exists();
+            ->withTrashed()
+            ->where('ticket_messages.message_type', TicketMessage::TYPE_STAFF_REPLY)
+            ->exists();
 
         if ($hasStaffReply) {
             return false;
@@ -568,7 +570,7 @@ class TicketService
             ->orderBy('sort_order')
             ->orderBy('id')
             ->get(['id', 'name', 'color', 'is_default', 'is_active'])
-            ->map(fn (TicketCategory $category): array => [
+            ->map(fn(TicketCategory $category): array => [
                 'id' => (int) $category->id,
                 'name' => (string) $category->name . (! $category->is_active ? ' (Inactive)' : ''),
                 'color' => $this->sanitizeColor($category->color, '#64748B'),
@@ -577,7 +579,7 @@ class TicketService
             ->values();
 
         $priorities = collect(Ticket::priorities())
-            ->map(fn (array $meta, string $value): array => [
+            ->map(fn(array $meta, string $value): array => [
                 'value' => $value,
                 'label' => $meta['label'],
                 'color' => $meta['color'],
@@ -676,8 +678,8 @@ class TicketService
                 }
 
                 $removedIds = collect($removedAttachmentIds)
-                    ->filter(fn ($id) => is_numeric($id) && (int) $id > 0)
-                    ->map(fn ($id) => (int) $id)
+                    ->filter(fn($id) => is_numeric($id) && (int) $id > 0)
+                    ->map(fn($id) => (int) $id)
                     ->unique()
                     ->values()
                     ->all();
@@ -901,7 +903,7 @@ class TicketService
             ->chronological()
             ->limit(100)
             ->get()
-            ->map(fn (TicketActivity $activity): array => $this->transformPublicActivity($activity, $customer))
+            ->map(fn(TicketActivity $activity): array => $this->transformPublicActivity($activity, $customer))
             ->values();
 
         $project = $ticket->project;
@@ -1100,7 +1102,7 @@ class TicketService
         $uploadedFiles = [];
 
         try {
-            return DB::transaction(function () use ($customer, $ticketId, $data, $attachments, &$uploadedFiles): array {
+            $result = DB::transaction(function () use ($customer, $ticketId, $data, $attachments, &$uploadedFiles): array {
                 $locked = Ticket::query()
                     ->forCustomer($customer)
                     ->whereKey($ticketId)
@@ -1178,8 +1180,10 @@ class TicketService
                     createdAt: $now
                 );
 
+                $statusChangeData = null;
                 if ($locked->status?->type === TicketStatus::TYPE_AWAITING_CUSTOMER) {
-                    $this->ticketLifecycleService->changeStatus(
+                    $oldStatusName = (string) ($locked->status?->name ?? 'Awaiting Customer');
+                    $updatedTicket = $this->ticketLifecycleService->changeStatus(
                         ticket: $locked,
                         targetStatus: TicketStatus::TYPE_IN_PROGRESS,
                         actor: $customer,
@@ -1194,12 +1198,34 @@ class TicketService
                             'timestamp' => $now,
                         ]
                     );
+                    $statusChangeData = [
+                        'old_status' => $oldStatusName,
+                        'new_status' => (string) ($updatedTicket->status?->name ?? 'In Progress'),
+                    ];
                 }
 
                 return [
                     'message_id' => (int) $message->getKey(),
+                    'ticket' => $locked,
+                    'message_model' => $message,
+                    'status_change' => $statusChangeData,
                 ];
             });
+
+            $this->notificationService->notifyTicketReply($result['ticket'], $result['message_model'], $customer);
+
+            if (! empty($result['status_change'])) {
+                $this->notificationService->notifyTicketStatusChanged(
+                    $result['ticket'],
+                    $customer,
+                    $result['status_change']['old_status'],
+                    $result['status_change']['new_status']
+                );
+            }
+
+            return [
+                'message_id' => $result['message_id'],
+            ];
         } catch (\Throwable $exception) {
             foreach ($uploadedFiles as $fileMeta) {
                 if (! empty($fileMeta['path'])) {
@@ -1218,7 +1244,7 @@ class TicketService
      */
     public function confirmResolution(Customer $customer, int $ticketId): array
     {
-        return DB::transaction(function () use ($customer, $ticketId): array {
+        $result = DB::transaction(function () use ($customer, $ticketId): array {
             $locked = $this->lockCustomerTicketForLifecycle($customer, $ticketId);
 
             if (
@@ -1228,10 +1254,26 @@ class TicketService
                 abort(403, 'You cannot confirm resolution for this ticket in its current state.');
             }
 
+            $oldStatusName = (string) ($locked->status?->name ?? 'Resolved');
             $updated = $this->ticketLifecycleService->close($locked, $customer);
+            $newStatusName = (string) ($updated->status?->name ?? 'Closed');
 
-            return $this->formatLifecycleResponse($updated, $customer);
+            return [
+                'response' => $this->formatLifecycleResponse($updated, $customer),
+                'ticket' => $updated,
+                'old_status' => $oldStatusName,
+                'new_status' => $newStatusName,
+            ];
         });
+
+        $this->notificationService->notifyTicketStatusChanged(
+            $result['ticket'],
+            $customer,
+            $result['old_status'],
+            $result['new_status']
+        );
+
+        return $result['response'];
     }
 
     /**
@@ -1246,7 +1288,7 @@ class TicketService
         $uploadedFiles = [];
 
         try {
-            return DB::transaction(function () use ($customer, $ticketId, $data, $attachments, &$uploadedFiles): array {
+            $result = DB::transaction(function () use ($customer, $ticketId, $data, $attachments, &$uploadedFiles): array {
                 $locked = $this->lockCustomerTicketForLifecycle($customer, $ticketId);
 
                 if (
@@ -1271,9 +1313,11 @@ class TicketService
 
                 $now = now()->utc();
 
+                $oldStatusName = (string) ($locked->status?->name ?? 'Resolved');
                 $updated = $this->ticketLifecycleService->reopen($locked, $customer, [
                     'timestamp' => $now,
                 ]);
+                $newStatusName = (string) ($updated->status?->name ?? 'Open');
 
                 $message = TicketMessage::create([
                     'ticket_id' => $updated->getKey(),
@@ -1322,10 +1366,24 @@ class TicketService
                     createdAt: $now
                 );
 
-                return array_merge($this->formatLifecycleResponse($updated, $customer), [
-                    'message_id' => (int) $message->getKey(),
-                ]);
+                return [
+                    'response' => array_merge($this->formatLifecycleResponse($updated, $customer), [
+                        'message_id' => (int) $message->getKey(),
+                    ]),
+                    'ticket' => $updated,
+                    'old_status' => $oldStatusName,
+                    'new_status' => $newStatusName,
+                ];
             });
+
+            $this->notificationService->notifyTicketStatusChanged(
+                $result['ticket'],
+                $customer,
+                $result['old_status'],
+                $result['new_status']
+            );
+
+            return $result['response'];
         } catch (\Throwable $exception) {
             foreach ($uploadedFiles as $fileMeta) {
                 if (! empty($fileMeta['path'])) {
@@ -1344,7 +1402,7 @@ class TicketService
      */
     public function cancelTicket(Customer $customer, int $ticketId): array
     {
-        return DB::transaction(function () use ($customer, $ticketId): array {
+        $result = DB::transaction(function () use ($customer, $ticketId): array {
             $locked = $this->lockCustomerTicketForLifecycle($customer, $ticketId);
 
             if (
@@ -1354,10 +1412,26 @@ class TicketService
                 abort(403, 'You cannot cancel this ticket in its current state.');
             }
 
+            $oldStatusName = (string) ($locked->status?->name ?? 'Open');
             $updated = $this->ticketLifecycleService->cancel($locked, $customer);
+            $newStatusName = (string) ($updated->status?->name ?? 'Cancelled');
 
-            return $this->formatLifecycleResponse($updated, $customer);
+            return [
+                'response' => $this->formatLifecycleResponse($updated, $customer),
+                'ticket' => $updated,
+                'old_status' => $oldStatusName,
+                'new_status' => $newStatusName,
+            ];
         });
+
+        $this->notificationService->notifyTicketStatusChanged(
+            $result['ticket'],
+            $customer,
+            $result['old_status'],
+            $result['new_status']
+        );
+
+        return $result['response'];
     }
 
     /**
@@ -1536,8 +1610,8 @@ class TicketService
             }
 
             $validIds = collect($messageIds)
-                ->filter(fn ($id) => is_numeric($id) && (int) $id > 0)
-                ->map(fn ($id) => (int) $id)
+                ->filter(fn($id) => is_numeric($id) && (int) $id > 0)
+                ->map(fn($id) => (int) $id)
                 ->unique()
                 ->values()
                 ->all();
@@ -1585,7 +1659,7 @@ class TicketService
      */
     protected function transformAttachments(Collection $attachments, int $ticketId): array
     {
-        return $attachments->map(fn (Attachment $attachment): array => [
+        return $attachments->map(fn(Attachment $attachment): array => [
             'id' => (int) $attachment->id,
             'name' => (string) ($attachment->original_name ?: $attachment->file_name),
             'size_formatted' => $this->formatFileSize((int) $attachment->file_size),
