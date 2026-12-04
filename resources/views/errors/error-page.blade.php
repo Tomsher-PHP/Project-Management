@@ -21,7 +21,7 @@
         503 => 'Oops! We are currently undergoing maintenance. Please check back soon.',
     ];
 
-    $isCustomerPortal = request()->is('c-portal', 'c-portal/*') || request()->routeIs('customer.*');
+    $isCustomerPortal = request()->is('c-portal', 'c-portal/*');
     $errorLayout = $isCustomerPortal ? 'customer-portal.layouts.app' : 'layouts.master';
 
     $pageTitle = $title ?? ($defaultTitles[$errorCode] ?? 'Error ' . $errorCode);
