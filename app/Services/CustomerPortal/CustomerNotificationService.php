@@ -198,11 +198,8 @@ class CustomerNotificationService
     /**
      * Retrieve paginated accessible notifications for a customer.
      */
-    public function getPaginatedNotifications(
-        Customer $customer,
-        string $filter = 'all',
-        ?int $perPage = null,
-    ): LengthAwarePaginator {
+    public function getPaginatedNotifications(Customer $customer, string $filter = 'all', ?int $perPage = null,): LengthAwarePaginator
+    {
         $this->assertValidFilter($filter);
 
         $resolvedPerPage = max(1, $perPage ?? (int) config('customer_portal.notifications.pagination_limit', 20));
@@ -276,7 +273,7 @@ class CustomerNotificationService
     public function resolveSafeActionUrl(CustomerNotification $notification): ?string
     {
         return rescue(
-            fn () => $this->validateActionUrl($notification->action_url, $notification->reference),
+            fn() => $this->validateActionUrl($notification->action_url, $notification->reference),
             null,
             false
         );
@@ -468,11 +465,8 @@ class CustomerNotificationService
      * Hard-delete read Customer Portal notifications older than the retention cutoff in batches.
      * Unread notifications are never deleted.
      */
-    public function pruneExpiredReadNotifications(
-        mixed $retentionDays = null,
-        mixed $chunkSize = 1000,
-        ?CarbonInterface $cutoff = null,
-    ): int {
+    public function pruneExpiredReadNotifications(mixed $retentionDays = null, mixed $chunkSize = 1000, ?CarbonInterface $cutoff = null,): int
+    {
         $days = $this->resolveRetentionDays($retentionDays);
         $validatedChunk = $this->validateCleanupChunkSize($chunkSize);
         $resolvedCutoff = $cutoff ?? now()->subDays($days);
