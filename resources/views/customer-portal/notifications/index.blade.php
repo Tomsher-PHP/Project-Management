@@ -24,36 +24,28 @@
     @endphp
 
     <div class="space-y-6" data-cp-notifications-list-page data-active-filter="{{ $filter }}" data-first-page-url="{{ route('customer.notifications.index', array_filter(['filter' => $filter !== 'all' ? $filter : null])) }}">
-        <!-- Header & Actions -->
-        <div class="flex flex-col gap-4 rounded-xl border border-bgray-200 bg-white p-5 dark:border-darkblack-400 dark:bg-darkblack-600 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <h1 class="text-xl font-bold text-bgray-900 dark:text-white">Notifications</h1>
-                <p class="mt-1 text-sm text-bgray-600 dark:text-bgray-300">
-                    Stay updated on your projects and support tickets.
-                </p>
+        <!-- Filter Tabs & Actions -->
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-bgray-200 pb-3 dark:border-darkblack-400">
+            <div class="flex flex-wrap items-center gap-2">
+                @foreach (['all' => 'All', 'unread' => 'Unread', 'read' => 'Read'] as $key => $label)
+                    @php
+                        $isActive = $filter === $key;
+                        $tabUrl = $key === 'all' ? route('customer.notifications.index') : route('customer.notifications.index', ['filter' => $key]);
+                    @endphp
+                    <a href="{{ $tabUrl }}" class="rounded-lg px-4 py-2 text-xs font-semibold transition {{ $isActive ? 'bg-success-300 text-white' : 'bg-white text-bgray-700 hover:bg-bgray-50 dark:bg-darkblack-600 dark:text-bgray-300 dark:hover:bg-darkblack-500' }}">
+                        {{ $label }}
+                        @if ($key === 'unread')
+                            <span data-cp-notification-tab-unread class="ml-1.5 rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] {{ $unreadCount > 0 ? '' : 'hidden' }}">
+                                {{ $unreadCount > 99 ? '99+' : $unreadCount }}
+                            </span>
+                        @endif
+                    </a>
+                @endforeach
             </div>
 
             <button type="button" data-cp-notification-mark-all class="inline-flex items-center justify-center rounded-lg border border-success-300 bg-success-50 px-4 py-2 text-xs font-semibold text-success-400 transition hover:bg-success-300 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 dark:border-success-400/40 dark:bg-darkblack-500 dark:text-success-300 {{ $unreadCount > 0 ? '' : 'hidden' }}">
                 Mark all as read
             </button>
-        </div>
-
-        <!-- Filter Tabs -->
-        <div class="flex flex-wrap items-center gap-2 border-b border-bgray-200 pb-3 dark:border-darkblack-400">
-            @foreach (['all' => 'All', 'unread' => 'Unread', 'read' => 'Read'] as $key => $label)
-                @php
-                    $isActive = $filter === $key;
-                    $tabUrl = $key === 'all' ? route('customer.notifications.index') : route('customer.notifications.index', ['filter' => $key]);
-                @endphp
-                <a href="{{ $tabUrl }}" class="rounded-lg px-4 py-2 text-xs font-semibold transition {{ $isActive ? 'bg-success-300 text-white' : 'bg-white text-bgray-700 hover:bg-bgray-50 dark:bg-darkblack-600 dark:text-bgray-300 dark:hover:bg-darkblack-500' }}">
-                    {{ $label }}
-                    @if ($key === 'unread')
-                        <span data-cp-notification-tab-unread class="ml-1.5 rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] {{ $unreadCount > 0 ? '' : 'hidden' }}">
-                            {{ $unreadCount > 99 ? '99+' : $unreadCount }}
-                        </span>
-                    @endif
-                </a>
-            @endforeach
         </div>
 
         <!-- Notification List -->
@@ -121,7 +113,7 @@
 
                     <div class="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
                         @if ($isUnread)
-                            <button type="button" data-cp-notification-mark-single data-notification-id="{{ $notification->id }}" class="rounded-lg border border-bgray-300 bg-white px-3 py-1.5 text-xs font-semibold text-bgray-800 transition hover:border-success-300 hover:text-success-400 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-200 dark:hover:border-success-300">
+                            <button type="button" data-cp-notification-mark-single data-notification-id="{{ $notification->id }}" class="rounded-lg border border-bgray-300 bg-white px-3 py-1.5 text-xs font-semibold text-bgray-800 transition hover:border-success-300 hover:text-success-400 dark:border-darkblack-400 dark:bg-white-600 dark:text-bgray-200 dark:hover:border-success-300">
                                 Mark as read
                             </button>
                         @endif
