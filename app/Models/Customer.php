@@ -10,11 +10,12 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\RoutesNotifications;
 use Illuminate\Support\Facades\Auth;
 
 class Customer extends Authenticatable
 {
-    use HasFactory, SoftDeletes, Filterable, Sortable, LogsModelActivity, HasFormOptions;
+    use HasFactory, SoftDeletes, Filterable, Sortable, LogsModelActivity, HasFormOptions, RoutesNotifications;
 
     protected $fillable = [
         'customer_code',
@@ -174,6 +175,15 @@ class Customer extends Authenticatable
     public function unreadNotifications(): HasMany
     {
         return $this->notifications()->whereNull('read_at');
+    }
+
+    /**
+     * Prevent Laravel's default database notification channel from routing to
+     * the internal PMS notifications table or misusing customer_notifications.
+     */
+    public function routeNotificationForDatabase(): never
+    {
+        throw new \LogicException('Customer notifications must use CustomerDatabaseChannel rather than the default database channel.');
     }
 
 

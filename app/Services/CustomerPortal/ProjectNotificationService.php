@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\CustomerNotification;
 use App\Models\Project;
 use App\Models\ProjectStatus;
+use App\Notifications\CustomerPortal\CustomerPortalNotification;
 use Illuminate\Support\Facades\Log;
 
 class ProjectNotificationService
@@ -27,12 +28,12 @@ class ProjectNotificationService
         array $after,
         ?int $publicationEventId = null,
         ?int $statusHistoryId = null,
-    ): ?CustomerNotification {
+    ): bool {
         $wasAccessible = $this->isStateAccessible($before);
         $isAccessible = $this->isStateAccessible($after);
 
         if (! $isAccessible) {
-            return null;
+            return false;
         }
 
         $ownershipChanged = (int) ($before['customer_id'] ?? 0) !== (int) ($after['customer_id'] ?? 0);
@@ -58,42 +59,51 @@ class ProjectNotificationService
             }
         }
 
-        return null;
+        return false;
     }
 
     public function notifyProjectPublished(
         Project $project,
         ?string $eventSuffix = 'created',
         ?int $expectedCustomerId = null,
-    ): ?CustomerNotification {
+    ): bool {
         try {
             $freshProject = $this->loadAccessibleProject($project->getKey());
             if (! $freshProject || ! $freshProject->customer instanceof Customer) {
-                return null;
+                return false;
             }
 
             if ($expectedCustomerId !== null && (int) $freshProject->customer_id !== (int) $expectedCustomerId) {
-                return null;
+                return false;
             }
+
+            if (! $this->customerNotificationService->isCustomerEligible($freshProject->customer)) {
+                return false;
+            }
+
+            $resolvedCustomerId = (int) $freshProject->customer_id;
 
             $dedupeKey = $eventSuffix !== null && $eventSuffix !== ''
                 ? "project:{$freshProject->getKey()}:published:{$eventSuffix}"
                 : null;
 
-            return $this->customerNotificationService->createForCustomer(
-                customer: $freshProject->customer,
+            $freshProject->customer->notify(new CustomerPortalNotification(
+                customerId: $resolvedCustomerId,
                 type: CustomerNotification::TYPE_PROJECT_PUBLISHED,
                 title: 'New project available',
                 message: "Your project {$freshProject->name} is now available in the Customer Portal.",
-                reference: $freshProject,
+                referenceType: Project::class,
+                referenceId: (int) $freshProject->getKey(),
+                actionUrl: route('customer.projects.show', $freshProject, false),
                 data: [
                     'project_id' => (int) $freshProject->getKey(),
                     'project_name' => (string) $freshProject->name,
                     'project_code' => (string) ($freshProject->project_code ?? ''),
                 ],
-                actionUrl: route('customer.projects.show', $freshProject, false),
                 dedupeKey: $dedupeKey,
-            );
+            ));
+
+            return true;
         } catch (\Throwable $exception) {
             Log::error('Customer portal project notification dispatch failed.', [
                 'project_id' => (int) $project->getKey(),
@@ -101,7 +111,7 @@ class ProjectNotificationService
                 'exception_class' => $exception::class,
             ]);
 
-            return null;
+            return false;
         }
     }
 
@@ -111,29 +121,37 @@ class ProjectNotificationService
         ProjectStatus $newStatus,
         ?int $statusHistoryId = null,
         ?int $expectedCustomerId = null,
-    ): ?CustomerNotification {
+    ): bool {
         if ((int) $previousStatus->getKey() === (int) $newStatus->getKey()) {
-            return null;
+            return false;
         }
 
         try {
             $freshProject = $this->loadAccessibleProject($project->getKey());
             if (! $freshProject || ! $freshProject->customer instanceof Customer) {
-                return null;
+                return false;
             }
 
             if ($expectedCustomerId !== null && (int) $freshProject->customer_id !== (int) $expectedCustomerId) {
-                return null;
+                return false;
             }
+
+            if (! $this->customerNotificationService->isCustomerEligible($freshProject->customer)) {
+                return false;
+            }
+
+            $resolvedCustomerId = (int) $freshProject->customer_id;
 
             [$title, $message] = $this->formatStatusChangedContent($freshProject, $previousStatus, $newStatus);
 
-            return $this->customerNotificationService->createForCustomer(
-                customer: $freshProject->customer,
+            $freshProject->customer->notify(new CustomerPortalNotification(
+                customerId: $resolvedCustomerId,
                 type: CustomerNotification::TYPE_PROJECT_STATUS_CHANGED,
                 title: $title,
                 message: $message,
-                reference: $freshProject,
+                referenceType: Project::class,
+                referenceId: (int) $freshProject->getKey(),
+                actionUrl: route('customer.projects.show', $freshProject, false),
                 data: [
                     'project_id' => (int) $freshProject->getKey(),
                     'project_name' => (string) $freshProject->name,
@@ -143,9 +161,10 @@ class ProjectNotificationService
                     'new_status_id' => (int) $newStatus->getKey(),
                     'new_status_name' => (string) $newStatus->name,
                 ],
-                actionUrl: route('customer.projects.show', $freshProject, false),
                 dedupeKey: $statusHistoryId ? "project:{$freshProject->getKey()}:status-change:{$statusHistoryId}" : null,
-            );
+            ));
+
+            return true;
         } catch (\Throwable $exception) {
             Log::error('Customer portal project notification dispatch failed.', [
                 'project_id' => (int) $project->getKey(),
@@ -153,7 +172,7 @@ class ProjectNotificationService
                 'exception_class' => $exception::class,
             ]);
 
-            return null;
+            return false;
         }
     }
 

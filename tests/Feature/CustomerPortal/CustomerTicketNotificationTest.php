@@ -245,8 +245,6 @@ class CustomerTicketNotificationTest extends TestCase
 
     public function test_staff_ticket_creation_notifies_eligible_customer_and_customer_creation_does_not(): void
     {
-        Notification::fake();
-
         $staff = $this->createStaff();
         $customer = $this->createCustomer();
         $project = $this->createProject($customer, $staff);
@@ -276,7 +274,7 @@ class CustomerTicketNotificationTest extends TestCase
 
         // Ticket without a customer produces no notification.
         $ticketWithoutCustomer = new Ticket(['ticket_number' => 'TKT-NOCUST']);
-        $this->assertNull(app(CustomerTicketNotificationService::class)->notifyTicketCreated($ticketWithoutCustomer, $staff));
+        $this->assertFalse(app(CustomerTicketNotificationService::class)->notifyTicketCreated($ticketWithoutCustomer, $staff));
     }
 
     public function test_public_staff_reply_and_attachments_notify_once_while_internal_notes_and_customer_replies_do_not(): void
@@ -505,6 +503,8 @@ class CustomerTicketNotificationTest extends TestCase
         // 2. Notification dispatch failure must be logged and must NOT fail ticket creation
         Log::spy();
         $failingCustomerNotificationService = \Mockery::mock(CustomerNotificationService::class);
+        $failingCustomerNotificationService->shouldReceive('isCustomerEligible')->andReturn(true);
+        $failingCustomerNotificationService->shouldReceive('isReferenceAccessible')->andReturn(true);
         $failingCustomerNotificationService->shouldReceive('createForCustomer')
             ->once()
             ->andThrow(new \RuntimeException('Simulated notification store outage'));
@@ -616,5 +616,38 @@ class CustomerTicketNotificationTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.unread_count', 0)
             ->assertJsonCount(0, 'data.items');
+    }
+
+    public function test_ticket_notifications_are_queued_and_processed_via_database_queue_end_to_end(): void
+    {
+        config(['queue.default' => 'database']);
+
+        try {
+            $staff = $this->createStaff();
+            $customer = $this->createCustomer();
+            $project = $this->createProject($customer, $staff);
+
+            $ticket = $this->createStaffTicket($staff, $customer, $project);
+
+            // Pending job exists; no customer notification created synchronously
+            $this->assertSame(1, DB::table('jobs')->where('queue', 'default')->count());
+            $this->assertSame(0, CustomerNotification::query()->forCustomer($customer)->count());
+
+            Artisan::call('queue:work', [
+                '--stop-when-empty' => true,
+            ]);
+
+            $this->assertSame(0, DB::table('jobs')->count());
+            $this->assertSame(0, DB::table('failed_jobs')->count());
+            $this->assertSame(1, CustomerNotification::query()->forCustomer($customer)->count());
+
+            $jar = $this->signInCustomerWithJar($customer);
+            $this->sendJsonWithJar('GET', route('customer.notifications.feed', [], false), $jar)
+                ->assertOk()
+                ->assertJsonPath('data.unread_count', 1)
+                ->assertJsonPath('data.items.0.action_url', "/c-portal/tickets/{$ticket->id}");
+        } finally {
+            config(['queue.default' => 'sync']);
+        }
     }
 }

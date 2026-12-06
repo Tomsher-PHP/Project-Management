@@ -8,6 +8,7 @@ use App\Models\Ticket;
 use App\Models\TicketMessage;
 use App\Models\TicketStatus;
 use App\Models\User;
+use App\Notifications\CustomerPortal\CustomerPortalNotification;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
 
@@ -17,10 +18,10 @@ class TicketNotificationService
         private readonly CustomerNotificationService $customerNotificationService,
     ) {}
 
-    public function notifyTicketCreated(Ticket $ticket, Model $actor): ?CustomerNotification
+    public function notifyTicketCreated(Ticket $ticket, Model $actor): bool
     {
         if (! $actor instanceof User) {
-            return null;
+            return false;
         }
 
         return $this->dispatch(
@@ -36,10 +37,10 @@ class TicketNotificationService
         );
     }
 
-    public function notifyTicketReply(Ticket $ticket, TicketMessage $message, Model $actor): ?CustomerNotification
+    public function notifyTicketReply(Ticket $ticket, TicketMessage $message, Model $actor): bool
     {
         if (! $actor instanceof User) {
-            return null;
+            return false;
         }
 
         if (
@@ -47,7 +48,7 @@ class TicketNotificationService
             || $message->message_type === TicketMessage::TYPE_INTERNAL_NOTE
             || $message->message_type !== TicketMessage::TYPE_STAFF_REPLY
         ) {
-            return null;
+            return false;
         }
 
         return $this->dispatch(
@@ -64,14 +65,14 @@ class TicketNotificationService
         );
     }
 
-    public function notifyTicketStatusChanged(Ticket $ticket, Model $actor, TicketStatus $previousStatus, TicketStatus $newStatus, ?int $activityId = null,): ?CustomerNotification
+    public function notifyTicketStatusChanged(Ticket $ticket, Model $actor, TicketStatus $previousStatus, TicketStatus $newStatus, ?int $activityId = null,): bool
     {
         if (! $actor instanceof User) {
-            return null;
+            return false;
         }
 
         if ((int) $previousStatus->getKey() === (int) $newStatus->getKey()) {
-            return null;
+            return false;
         }
 
         [$title, $message] = $this->formatStatusChangedContent($ticket, $previousStatus, $newStatus);
@@ -93,10 +94,10 @@ class TicketNotificationService
         );
     }
 
-    public function notifyTicketReopened(Ticket $ticket, Model $actor, TicketStatus $previousStatus, TicketStatus $newStatus, ?int $activityId = null,): ?CustomerNotification
+    public function notifyTicketReopened(Ticket $ticket, Model $actor, TicketStatus $previousStatus, TicketStatus $newStatus, ?int $activityId = null,): bool
     {
         if (! $actor instanceof User) {
-            return null;
+            return false;
         }
 
         return $this->dispatch(
@@ -139,31 +140,40 @@ class TicketNotificationService
         ];
     }
 
-    private function dispatch(Ticket $ticket, string $type, string $title, string $message, array $data, ?string $dedupeKey,): ?CustomerNotification
+    private function dispatch(Ticket $ticket, string $type, string $title, string $message, array $data, ?string $dedupeKey,): bool
     {
         if (! $ticket->customer_id) {
-            return null;
+            return false;
         }
+
+        $expectedCustomerId = (int) $ticket->customer_id;
 
         try {
             $customer = $ticket->relationLoaded('customer') && $ticket->customer instanceof Customer
                 ? $ticket->customer
-                : Customer::query()->find($ticket->customer_id);
+                : Customer::query()->find($expectedCustomerId);
 
-            if (! $customer) {
-                return null;
+            if (! $customer || (int) $customer->getKey() !== $expectedCustomerId) {
+                return false;
             }
 
-            return $this->customerNotificationService->createForCustomer(
-                customer: $customer,
+            if (! $this->customerNotificationService->isCustomerEligible($customer)) {
+                return false;
+            }
+
+            $customer->notify(new CustomerPortalNotification(
+                customerId: $expectedCustomerId,
                 type: $type,
                 title: $title,
                 message: $message,
-                reference: $ticket,
-                data: $data,
+                referenceType: Ticket::class,
+                referenceId: (int) $ticket->getKey(),
                 actionUrl: route('customer.tickets.show', $ticket, false),
+                data: $data,
                 dedupeKey: $dedupeKey,
-            );
+            ));
+
+            return true;
         } catch (\Throwable $exception) {
             Log::error('Customer portal ticket notification dispatch failed.', [
                 'ticket_id' => (int) $ticket->getKey(),
@@ -171,7 +181,7 @@ class TicketNotificationService
                 'exception_class' => $exception::class,
             ]);
 
-            return null;
+            return false;
         }
     }
 }

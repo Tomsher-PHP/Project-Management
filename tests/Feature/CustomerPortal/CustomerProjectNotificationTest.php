@@ -250,7 +250,9 @@ class CustomerProjectNotificationTest extends TestCase
 
         // Public, active, non-system project published -> 1 notification
         $publicProject = $this->createProject($customer, ['name' => 'Portal Public Project']);
-        $created = app(CustomerProjectNotificationService::class)->notifyProjectPublished($publicProject, 'created');
+        $dispatched = app(CustomerProjectNotificationService::class)->notifyProjectPublished($publicProject, 'created');
+        $this->assertTrue($dispatched);
+        $created = CustomerNotification::query()->forCustomer($customer)->latest('id')->first();
         $this->assertNotNull($created);
         $this->assertSame(CustomerNotification::TYPE_PROJECT_PUBLISHED, $created->type);
         $this->assertSame('New project available', $created->title);
@@ -275,9 +277,9 @@ class CustomerProjectNotificationTest extends TestCase
         ]);
 
         $svc = app(CustomerProjectNotificationService::class);
-        $this->assertNull($svc->notifyProjectPublished($inactiveProject, 'created'));
-        $this->assertNull($svc->notifyProjectPublished($systemProject, 'created'));
-        $this->assertNull($svc->notifyProjectPublished($noCustomerProject, 'created'));
+        $this->assertFalse($svc->notifyProjectPublished($inactiveProject, 'created'));
+        $this->assertFalse($svc->notifyProjectPublished($systemProject, 'created'));
+        $this->assertFalse($svc->notifyProjectPublished($noCustomerProject, 'created'));
         $this->assertSame(1, CustomerNotification::query()->forCustomer($customer)->count());
     }
 
@@ -513,6 +515,8 @@ class CustomerProjectNotificationTest extends TestCase
         // 2. Notification service execution failure is isolated and logs safely without raw message
         Log::spy();
         $failingService = \Mockery::mock(CustomerNotificationService::class);
+        $failingService->shouldReceive('isCustomerEligible')->andReturn(true);
+        $failingService->shouldReceive('isReferenceAccessible')->andReturn(true);
         $failingService->shouldReceive('createForCustomer')
             ->once()
             ->andThrow(new \RuntimeException('Sensitive secret token'));
@@ -619,13 +623,14 @@ class CustomerProjectNotificationTest extends TestCase
             'status_id' => $project->status_id,
         ];
 
-        $this->assertNull($svc->notifyForTransition($project->fresh(), $before, $afterClaimedB, 101));
+        $this->assertFalse($svc->notifyForTransition($project->fresh(), $before, $afterClaimedB, 101));
         $this->assertSame(0, CustomerNotification::query()->forCustomer($customerB)->count());
         $this->assertSame(0, CustomerNotification::query()->forCustomer($customerC)->count());
 
         // 2. Missing activity log ID uses deterministic fallback dedupe key and preserves read_at on retry
         $afterC = $this->projectServices->captureAccessibilityState($project->fresh());
-        $first = $svc->notifyForTransition($project->fresh(), $before, $afterC, null);
+        $this->assertTrue($svc->notifyForTransition($project->fresh(), $before, $afterC, null));
+        $first = CustomerNotification::query()->forCustomer($customerC)->latest('id')->first();
         $this->assertNotNull($first);
         $this->assertStringStartsWith("project:{$project->id}:published:state:", (string) $first->dedupe_key);
 
@@ -633,9 +638,55 @@ class CustomerProjectNotificationTest extends TestCase
         $originalReadAt = $first->fresh()->read_at;
         $this->assertNotNull($originalReadAt);
 
-        $retry = $svc->notifyForTransition($project->fresh(), $before, $afterC, null);
+        $this->assertTrue($svc->notifyForTransition($project->fresh(), $before, $afterC, null));
+        $retry = CustomerNotification::query()->forCustomer($customerC)->latest('id')->first();
         $this->assertSame($first->id, $retry->id);
         $this->assertTrue($retry->fresh()->read_at->equalTo($originalReadAt));
         $this->assertSame(1, CustomerNotification::query()->forCustomer($customerC)->count());
+    }
+
+    public function test_project_notifications_are_queued_and_processed_via_database_queue_end_to_end(): void
+    {
+        config(['queue.default' => 'database']);
+
+        try {
+            $staff = $this->createStaff();
+            $customer = $this->createCustomer();
+
+            $project = $this->projectServices->create([
+                'project_code' => Project::generateProjectCode(),
+                'name' => 'Queued Portal Project',
+                'customer_id' => $customer->id,
+                'project_flow' => 'linear',
+                'priority' => 'medium',
+                'status_id' => $this->openStatus->id,
+                'project_stage_id' => $this->defaultStage->id,
+                'end_date' => now()->addDays(10)->toDateString(),
+            ], $staff);
+
+            $this->actingAs($staff)
+                ->putJson(route('projects.settings.notifications.update', $project), ['is_public' => true])
+                ->assertOk();
+
+            // Pending job exists; no customer notification created synchronously
+            $this->assertSame(1, DB::table('jobs')->where('queue', 'default')->count());
+            $this->assertSame(0, CustomerNotification::query()->forCustomer($customer)->count());
+
+            Artisan::call('queue:work', [
+                '--stop-when-empty' => true,
+            ]);
+
+            $this->assertSame(0, DB::table('jobs')->count());
+            $this->assertSame(0, DB::table('failed_jobs')->count());
+            $this->assertSame(1, CustomerNotification::query()->forCustomer($customer)->count());
+
+            $jar = $this->signInCustomerWithJar($customer);
+            $this->sendJsonWithJar('GET', route('customer.notifications.feed', [], false), $jar)
+                ->assertOk()
+                ->assertJsonPath('data.unread_count', 1)
+                ->assertJsonPath('data.items.0.action_url', "/c-portal/projects/{$project->id}");
+        } finally {
+            config(['queue.default' => 'sync']);
+        }
     }
 }

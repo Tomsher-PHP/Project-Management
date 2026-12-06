@@ -29,6 +29,11 @@ return [
         'pagination_limit' => 20,
         'polling_interval_ms' => 60000,
         'retention_days' => 90,
+        'queue_connection' => env('CUSTOMER_PORTAL_QUEUE_CONNECTION'),
+        'queue' => env('CUSTOMER_PORTAL_QUEUE', 'default'),
+        'tries' => 3,
+        'backoff' => [10, 30, 60],
+        'timeout' => 30,
     ],
 
 ];
