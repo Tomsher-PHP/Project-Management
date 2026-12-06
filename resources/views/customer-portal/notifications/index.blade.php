@@ -23,12 +23,7 @@
         ];
     @endphp
 
-    <div
-        class="space-y-6"
-        data-cp-notifications-list-page
-        data-active-filter="{{ $filter }}"
-        data-first-page-url="{{ route('customer.notifications.index', array_filter(['filter' => $filter !== 'all' ? $filter : null])) }}"
-    >
+    <div class="space-y-6" data-cp-notifications-list-page data-active-filter="{{ $filter }}" data-first-page-url="{{ route('customer.notifications.index', array_filter(['filter' => $filter !== 'all' ? $filter : null])) }}">
         <!-- Header & Actions -->
         <div class="flex flex-col gap-4 rounded-xl border border-bgray-200 bg-white p-5 dark:border-darkblack-400 dark:bg-darkblack-600 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -38,11 +33,7 @@
                 </p>
             </div>
 
-            <button
-                type="button"
-                data-cp-notification-mark-all
-                class="inline-flex items-center justify-center rounded-lg border border-success-300 bg-success-50 px-4 py-2 text-xs font-semibold text-success-400 transition hover:bg-success-300 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 dark:border-success-400/40 dark:bg-darkblack-500 dark:text-success-300 {{ $unreadCount > 0 ? '' : 'hidden' }}"
-            >
+            <button type="button" data-cp-notification-mark-all class="inline-flex items-center justify-center rounded-lg border border-success-300 bg-success-50 px-4 py-2 text-xs font-semibold text-success-400 transition hover:bg-success-300 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 dark:border-success-400/40 dark:bg-darkblack-500 dark:text-success-300 {{ $unreadCount > 0 ? '' : 'hidden' }}">
                 Mark all as read
             </button>
         </div>
@@ -52,20 +43,12 @@
             @foreach (['all' => 'All', 'unread' => 'Unread', 'read' => 'Read'] as $key => $label)
                 @php
                     $isActive = $filter === $key;
-                    $tabUrl = $key === 'all'
-                        ? route('customer.notifications.index')
-                        : route('customer.notifications.index', ['filter' => $key]);
+                    $tabUrl = $key === 'all' ? route('customer.notifications.index') : route('customer.notifications.index', ['filter' => $key]);
                 @endphp
-                <a
-                    href="{{ $tabUrl }}"
-                    class="rounded-lg px-4 py-2 text-xs font-semibold transition {{ $isActive ? 'bg-success-300 text-white' : 'bg-white text-bgray-700 hover:bg-bgray-50 dark:bg-darkblack-600 dark:text-bgray-300 dark:hover:bg-darkblack-500' }}"
-                >
+                <a href="{{ $tabUrl }}" class="rounded-lg px-4 py-2 text-xs font-semibold transition {{ $isActive ? 'bg-success-300 text-white' : 'bg-white text-bgray-700 hover:bg-bgray-50 dark:bg-darkblack-600 dark:text-bgray-300 dark:hover:bg-darkblack-500' }}">
                     {{ $label }}
                     @if ($key === 'unread')
-                        <span
-                            data-cp-notification-tab-unread
-                            class="ml-1.5 rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] {{ $unreadCount > 0 ? '' : 'hidden' }}"
-                        >
+                        <span data-cp-notification-tab-unread class="ml-1.5 rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] {{ $unreadCount > 0 ? '' : 'hidden' }}">
                             {{ $unreadCount > 99 ? '99+' : $unreadCount }}
                         </span>
                     @endif
@@ -74,16 +57,16 @@
         </div>
 
         <!-- Notification List -->
-        <div
-            data-cp-notifications-page-items
-            class="space-y-3"
-        >
+        <div data-cp-notifications-page-items class="space-y-3">
             @forelse ($notifications as $notification)
                 @php
                     $isUnread = $notification->read_at === null;
                     $isTicket = str_starts_with((string) $notification->type, 'ticket.');
                     $formattedTime = $notification->created_at
-                        ? $notification->created_at->copy()->timezone($timezone)->format($dateFormat . ', ' . $timeFormat)
+                        ? $notification->created_at
+                            ->copy()
+                            ->timezone($timezone)
+                            ->format($dateFormat . ', ' . $timeFormat)
                         : '';
                     $referenceLabel = null;
                     if ($notification->reference instanceof \App\Models\Ticket) {
@@ -93,12 +76,7 @@
                     }
                 @endphp
 
-                <div
-                    data-cp-notification-item
-                    data-notification-id="{{ $notification->id }}"
-                    data-is-read="{{ $isUnread ? '0' : '1' }}"
-                    class="flex flex-col gap-4 rounded-xl border p-4 transition sm:flex-row sm:items-start sm:justify-between {{ $isUnread ? 'border-success-300/60 bg-success-50/40 dark:border-success-400/30 dark:bg-darkblack-500' : 'border-bgray-200 bg-white dark:border-darkblack-400 dark:bg-darkblack-600' }}"
-                >
+                <div data-cp-notification-item data-notification-id="{{ $notification->id }}" data-is-read="{{ $isUnread ? '0' : '1' }}" class="flex flex-col gap-4 rounded-xl border p-4 transition sm:flex-row sm:items-start sm:justify-between {{ $isUnread ? 'border-success-300/60 bg-success-50/40 dark:border-success-400/30 dark:bg-darkblack-500' : 'border-bgray-200 bg-white dark:border-darkblack-400 dark:bg-darkblack-600' }}">
                     <div class="flex min-w-0 flex-1 items-start gap-3">
                         <div class="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl {{ $isTicket ? 'bg-blue-50 text-blue-500 dark:bg-darkblack-400 dark:text-blue-400' : 'bg-success-50 text-success-400 dark:bg-darkblack-400 dark:text-success-300' }}">
                             @if ($isTicket)
@@ -117,10 +95,7 @@
                                 <h2 class="text-sm font-bold text-bgray-900 dark:text-white">
                                     {{ $notification->title }}
                                 </h2>
-                                <span
-                                    data-cp-notification-status-badge
-                                    class="rounded-full px-2 py-0.5 text-[10px] font-semibold {{ $isUnread ? 'bg-success-300 text-white' : 'bg-bgray-100 text-bgray-600 dark:bg-darkblack-400 dark:text-bgray-300' }}"
-                                >
+                                <span data-cp-notification-status-badge class="rounded-full px-2 py-0.5 text-[10px] font-semibold {{ $isUnread ? 'bg-success-300 text-white' : 'bg-bgray-100 text-bgray-600 dark:bg-darkblack-400 dark:text-bgray-300' }}">
                                     {{ $isUnread ? 'Unread' : 'Read' }}
                                 </span>
                                 @if ($referenceLabel)
@@ -146,33 +121,20 @@
 
                     <div class="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
                         @if ($isUnread)
-                            <button
-                                type="button"
-                                data-cp-notification-mark-single
-                                data-notification-id="{{ $notification->id }}"
-                                class="rounded-lg border border-bgray-300 bg-white px-3 py-1.5 text-xs font-semibold text-bgray-800 transition hover:border-success-300 hover:text-success-400 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-200 dark:hover:border-success-300"
-                            >
+                            <button type="button" data-cp-notification-mark-single data-notification-id="{{ $notification->id }}" class="rounded-lg border border-bgray-300 bg-white px-3 py-1.5 text-xs font-semibold text-bgray-800 transition hover:border-success-300 hover:text-success-400 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-200 dark:hover:border-success-300">
                                 Mark as read
                             </button>
                         @endif
 
                         @if ($notification->safe_action_url)
-                            <button
-                                type="button"
-                                data-cp-notification-open
-                                data-notification-id="{{ $notification->id }}"
-                                class="rounded-lg bg-success-300 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-success-400"
-                            >
+                            <button type="button" data-cp-notification-open data-notification-id="{{ $notification->id }}" class="rounded-lg bg-success-300 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-success-400">
                                 View
                             </button>
                         @endif
                     </div>
                 </div>
             @empty
-                <div
-                    data-cp-notifications-page-empty
-                    class="rounded-xl border border-dashed border-bgray-300 bg-white px-6 py-12 text-center text-sm text-bgray-600 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-300"
-                >
+                <div data-cp-notifications-page-empty class="rounded-xl border border-dashed border-bgray-300 bg-white px-6 py-12 text-center text-sm text-bgray-600 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-300">
                     {{ $emptyMessages[$filter] ?? $emptyMessages['all'] }}
                 </div>
             @endforelse
