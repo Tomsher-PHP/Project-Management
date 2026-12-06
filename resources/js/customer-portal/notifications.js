@@ -120,66 +120,56 @@ function createIconSvg(isTicket) {
 
 function buildDropdownItemElement(item) {
     const isUnread = !item.is_read;
-    const isTicket = String(item.type || '').startsWith('ticket.');
 
     const li = document.createElement('li');
     li.setAttribute('data-cp-notification-dropdown-item', '');
     li.setAttribute('data-notification-id', String(item.id));
     li.setAttribute('data-is-read', isUnread ? '0' : '1');
+    li.className = 'border-b border-bgray-200 dark:border-darkblack-400';
 
     const button = document.createElement('button');
     button.type = 'button';
     button.setAttribute('data-cp-notification-item-trigger', '');
     button.setAttribute('data-notification-id', String(item.id));
     button.className = [
-        'flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-bgray-50 dark:hover:bg-darkblack-500',
+        'w-full py-4 pl-6 pr-[50px] text-left transition hover:bg-bgray-100 dark:hover:bg-darkblack-500',
         isUnread ? 'bg-success-50/40 dark:bg-darkblack-500/70' : '',
     ]
         .filter(Boolean)
         .join(' ');
 
-    const iconWrap = document.createElement('div');
-    iconWrap.className = [
-        'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
-        isTicket
-            ? 'bg-blue-50 text-blue-500 dark:bg-darkblack-400 dark:text-blue-400'
-            : 'bg-success-50 text-success-400 dark:bg-darkblack-400 dark:text-success-300',
-    ].join(' ');
-    iconWrap.appendChild(createIconSvg(isTicket));
+    const itemWrap = document.createElement('div');
+    itemWrap.className = 'noti-item';
 
-    const content = document.createElement('div');
-    content.className = 'min-w-0 flex-1';
+    const row = document.createElement('div');
+    row.className = 'flex items-start justify-between gap-2';
 
-    const titleRow = document.createElement('div');
-    titleRow.className = 'flex items-start justify-between gap-2';
+    const text = document.createElement('p');
+    text.className = 'mb-1 text-sm font-medium text-bgray-600 dark:text-bgray-50';
 
-    const title = document.createElement('p');
-    title.className = 'truncate text-xs font-semibold text-bgray-900 dark:text-white';
-    title.textContent = item.title || '';
-    titleRow.appendChild(title);
+    const strong = document.createElement('strong');
+    strong.className = 'text-bgray-900 dark:text-white';
+    strong.textContent = item.title || 'Notification';
+
+    text.appendChild(strong);
+    text.appendChild(document.createTextNode(item.message ? ` ${item.message}` : ''));
+    row.appendChild(text);
 
     if (isUnread) {
         const dot = document.createElement('span');
         dot.setAttribute('data-cp-notification-unread-dot', '');
         dot.setAttribute('aria-label', 'Unread');
-        dot.className = 'mt-1 h-2 w-2 shrink-0 rounded-full bg-success-300';
-        titleRow.appendChild(dot);
+        dot.className = 'mt-1.5 h-2 w-2 shrink-0 rounded-full bg-success-300';
+        row.appendChild(dot);
     }
 
-    const message = document.createElement('p');
-    message.className = 'mt-0.5 line-clamp-2 text-xs text-bgray-700 dark:text-bgray-300';
-    message.textContent = item.message || '';
-
-    const time = document.createElement('p');
-    time.className = 'mt-1 text-[11px] text-bgray-500 dark:text-bgray-400';
+    const time = document.createElement('span');
+    time.className = 'text-xs font-medium text-bgray-700 dark:text-bgray-300';
     time.textContent = item.relative_time || '';
 
-    content.appendChild(titleRow);
-    content.appendChild(message);
-    content.appendChild(time);
-
-    button.appendChild(iconWrap);
-    button.appendChild(content);
+    itemWrap.appendChild(row);
+    itemWrap.appendChild(time);
+    button.appendChild(itemWrap);
     li.appendChild(button);
 
     return li;
@@ -192,8 +182,8 @@ function renderDropdownLists(items) {
         if (!Array.isArray(items) || items.length === 0) {
             const emptyLi = document.createElement('li');
             emptyLi.setAttribute('data-cp-notification-empty', '');
-            emptyLi.className = 'px-4 py-8 text-center text-xs text-bgray-600 dark:text-bgray-300';
-            emptyLi.textContent = "You're all caught up.";
+            emptyLi.className = 'py-4 pl-6 text-sm text-bgray-700 dark:text-bgray-300';
+            emptyLi.textContent = 'No notifications';
             list.appendChild(emptyLi);
             return;
         }
