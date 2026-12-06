@@ -186,6 +186,19 @@ class Customer extends Authenticatable
         throw new \LogicException('Customer notifications must use CustomerDatabaseChannel rather than the default database channel.');
     }
 
+    /**
+     * Route mail notifications exclusively to the customer's validated email address.
+     * Never falls back to username or contact records.
+     */
+    public function routeNotificationForMail(mixed $notification = null): ?string
+    {
+        $email = trim((string) $this->email);
+
+        return filter_var($email, FILTER_VALIDATE_EMAIL)
+            ? $email
+            : null;
+    }
+
 
     public function scopeActive($query)
     {

@@ -179,6 +179,69 @@ class CustomerNotificationService
     }
 
     /**
+     * Validate notifiable identity, customer eligibility, and reference ownership/accessibility
+     * for queued Customer Portal notification delivery.
+     *
+     * @return array{customer: Customer, reference: ?Model}|null
+     */
+    public function resolveDeliverableContext(
+        object $notifiable,
+        int $expectedCustomerId,
+        ?string $referenceType,
+        ?int $referenceId,
+    ): ?array {
+        if (! $notifiable instanceof Customer || (int) $notifiable->getKey() !== $expectedCustomerId) {
+            return null;
+        }
+
+        $customer = Customer::query()->find($expectedCustomerId);
+
+        if (! $customer || ! $this->isCustomerEligible($customer)) {
+            return null;
+        }
+
+        $reference = $this->resolveSupportedReference($referenceType, $referenceId);
+
+        if ($referenceType !== null && $reference === null) {
+            return null;
+        }
+
+        if ($reference !== null) {
+            $ownsReference = match (true) {
+                $reference instanceof Project => (int) $reference->customer_id === (int) $customer->getKey(),
+                $reference instanceof Ticket => (int) $reference->customer_id === (int) $customer->getKey(),
+                default => false,
+            };
+
+            if (! $ownsReference || ! $this->isReferenceAccessible($customer, $reference)) {
+                return null;
+            }
+        }
+
+        return [
+            'customer' => $customer,
+            'reference' => $reference,
+        ];
+    }
+
+    private function resolveSupportedReference(?string $referenceType, ?int $referenceId): ?Model
+    {
+        if ($referenceType === null && $referenceId === null) {
+            return null;
+        }
+
+        if ($referenceType === null || $referenceId === null) {
+            throw new InvalidArgumentException('Customer notification reference type and ID must both be provided.');
+        }
+
+        return match ($referenceType) {
+            Project::class => Project::query()->find($referenceId),
+            Ticket::class => Ticket::query()->find($referenceId),
+            default => throw new InvalidArgumentException("Unsupported customer notification reference type: {$referenceType}"),
+        };
+    }
+
+    /**
      * Retrieve the latest accessible notifications for a customer.
      */
     public function getLatestNotifications(Customer $customer, ?int $limit = null, string $filter = 'all'): Collection

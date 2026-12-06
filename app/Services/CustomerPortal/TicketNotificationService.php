@@ -149,9 +149,7 @@ class TicketNotificationService
         $expectedCustomerId = (int) $ticket->customer_id;
 
         try {
-            $customer = $ticket->relationLoaded('customer') && $ticket->customer instanceof Customer
-                ? $ticket->customer
-                : Customer::query()->find($expectedCustomerId);
+            $customer = Customer::query()->find($expectedCustomerId);
 
             if (! $customer || (int) $customer->getKey() !== $expectedCustomerId) {
                 return false;

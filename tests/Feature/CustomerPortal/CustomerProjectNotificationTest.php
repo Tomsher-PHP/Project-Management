@@ -668,8 +668,8 @@ class CustomerProjectNotificationTest extends TestCase
                 ->putJson(route('projects.settings.notifications.update', $project), ['is_public' => true])
                 ->assertOk();
 
-            // Pending job exists; no customer notification created synchronously
-            $this->assertSame(1, DB::table('jobs')->where('queue', 'default')->count());
+            // Pending jobs exist (1 database + 1 mail); no customer notification created synchronously
+            $this->assertSame(2, DB::table('jobs')->where('queue', 'default')->count());
             $this->assertSame(0, CustomerNotification::query()->forCustomer($customer)->count());
 
             Artisan::call('queue:work', [

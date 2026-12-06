@@ -42,6 +42,7 @@ class CustomerNotificationQueueTest extends TestCase
             'customer_portal.notifications.tries' => 3,
             'customer_portal.notifications.backoff' => [10, 30, 60],
             'customer_portal.notifications.timeout' => 30,
+            'customer_portal.notifications.email.enabled' => false,
         ]);
     }
 

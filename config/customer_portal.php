@@ -34,6 +34,17 @@ return [
         'tries' => 3,
         'backoff' => [10, 30, 60],
         'timeout' => 30,
+        'email' => [
+            'enabled' => env('CUSTOMER_PORTAL_NOTIFICATION_EMAIL_ENABLED', true),
+            'types' => [
+                'ticket.created' => true,
+                'ticket.reply' => true,
+                'ticket.status_changed' => true,
+                'ticket.reopened' => true,
+                'project.published' => true,
+                'project.status_changed' => true,
+            ],
+        ],
     ],
 
 ];
