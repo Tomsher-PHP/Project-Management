@@ -88,6 +88,7 @@ class CustomerTicketBackendTest extends TestCase
             'priority' => 'medium',
             'status_id' => $this->projectOpenStatus->id,
             'is_active' => true,
+            'is_public' => true,
         ]);
 
         $this->projectB = Project::create([
@@ -98,6 +99,7 @@ class CustomerTicketBackendTest extends TestCase
             'priority' => 'medium',
             'status_id' => $this->projectOpenStatus->id,
             'is_active' => true,
+            'is_public' => true,
         ]);
     }
 
@@ -335,6 +337,7 @@ class CustomerTicketBackendTest extends TestCase
             'priority' => 'medium',
             'status_id' => $this->projectCompletedStatus->id,
             'is_active' => true,
+            'is_public' => true,
         ]);
 
         $this->sendJsonWithJar('POST', route('customer.tickets.store', [], false), $jarA, [
@@ -352,6 +355,7 @@ class CustomerTicketBackendTest extends TestCase
             'priority' => 'medium',
             'status_id' => $this->projectArchivedStatus->id,
             'is_active' => true,
+            'is_public' => true,
         ]);
 
         $this->sendJsonWithJar('POST', route('customer.tickets.store', [], false), $jarA, [

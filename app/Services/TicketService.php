@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Attachment;
 use App\Models\Customer;
+use App\Models\CustomerNotification;
 use App\Models\Project;
 use App\Models\ProjectStatus;
 use App\Models\Ticket;
@@ -13,12 +14,14 @@ use App\Models\TicketMessage;
 use App\Models\TicketStatus;
 use App\Models\User;
 use App\Providers\AppServiceProvider;
+use App\Services\CustomerPortal\TicketNotificationService as CustomerTicketNotificationService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -799,6 +802,12 @@ class TicketService
                     createdAt: $now
                 );
 
+                $this->dispatchCustomerPortalNotification(
+                    (int) $locked->getKey(),
+                    CustomerNotification::TYPE_TICKET_REPLY,
+                    fn(CustomerTicketNotificationService $service) => $service->notifyTicketReply($locked, $message, $user)
+                );
+
                 return [
                     'message_id' => (int) $message->getKey(),
                     'message_type' => $messageType,
@@ -1277,6 +1286,44 @@ class TicketService
                 ]
             );
 
+            $activityId = TicketActivity::query()
+                ->where('ticket_id', $updated->getKey())
+                ->latest('id')
+                ->value('id');
+            $isReopening = $this->ticketLifecycleService->isReopeningTransition($fromType, $toType);
+
+            if ($currentStatus instanceof TicketStatus) {
+                $notificationType = $isReopening
+                    ? CustomerNotification::TYPE_TICKET_REOPENED
+                    : CustomerNotification::TYPE_TICKET_STATUS_CHANGED;
+
+                $this->dispatchCustomerPortalNotification(
+                    (int) $updated->getKey(),
+                    $notificationType,
+                    function (CustomerTicketNotificationService $service) use ($updated, $user, $currentStatus, $targetStatus, $activityId, $isReopening): void {
+                        if ($isReopening) {
+                            $service->notifyTicketReopened(
+                                $updated,
+                                $user,
+                                $currentStatus,
+                                $targetStatus,
+                                $activityId ? (int) $activityId : null
+                            );
+
+                            return;
+                        }
+
+                        $service->notifyTicketStatusChanged(
+                            $updated,
+                            $user,
+                            $currentStatus,
+                            $targetStatus,
+                            $activityId ? (int) $activityId : null
+                        );
+                    }
+                );
+            }
+
             return [
                 'ticket_id' => (int) $updated->getKey(),
                 'status_id' => (int) $targetStatus->getKey(),
@@ -1562,13 +1609,21 @@ class TicketService
                     );
                 }
 
-                return $ticket->fresh([
+                $freshTicket = $ticket->fresh([
                     'customer:id,name,customer_code',
                     'project:id,name,project_code,status_id',
                     'category:id,name,color',
                     'status:id,name,color,type',
                     'assignee:id,name',
                 ]);
+
+                $this->dispatchCustomerPortalNotification(
+                    (int) $freshTicket->getKey(),
+                    CustomerNotification::TYPE_TICKET_CREATED,
+                    fn(CustomerTicketNotificationService $service) => $service->notifyTicketCreated($freshTicket, $creator)
+                );
+
+                return $freshTicket;
             });
 
             $this->notificationService->notifyTicketCreated($createdTicket, $creator);
@@ -2098,5 +2153,24 @@ class TicketService
     protected function formatTicketNumber(int $ticketId): string
     {
         return sprintf('TKT-%06d', $ticketId);
+    }
+
+    /**
+     * Safely resolve and execute Customer Portal ticket notification callbacks after commit.
+     */
+    private function dispatchCustomerPortalNotification(int $ticketId, string $notificationType, callable $callback,): void
+    {
+        DB::afterCommit(function () use ($ticketId, $notificationType, $callback): void {
+            try {
+                $service = app(CustomerTicketNotificationService::class);
+                $callback($service);
+            } catch (\Throwable $exception) {
+                Log::error('Customer portal ticket notification callback failed.', [
+                    'ticket_id' => $ticketId,
+                    'type' => $notificationType,
+                    'exception_class' => $exception::class,
+                ]);
+            }
+        });
     }
 }

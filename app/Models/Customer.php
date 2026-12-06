@@ -166,6 +166,16 @@ class Customer extends Authenticatable
         return $this->hasMany(Ticket::class, 'customer_id');
     }
 
+    public function notifications(): HasMany
+    {
+        return $this->hasMany(CustomerNotification::class, 'customer_id');
+    }
+
+    public function unreadNotifications(): HasMany
+    {
+        return $this->notifications()->whereNull('read_at');
+    }
+
 
     public function scopeActive($query)
     {

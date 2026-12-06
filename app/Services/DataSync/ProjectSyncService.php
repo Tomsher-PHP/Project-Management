@@ -324,6 +324,16 @@ class ProjectSyncService
                     // Notification Preferences
                     $this->projectServices->getNotificationDefaultsForProject($createdProject);
 
+                    $freshCreatedProject = $createdProject->fresh();
+                    if ($freshCreatedProject && ! $freshCreatedProject->is_system && $freshCreatedProject->is_active && $freshCreatedProject->is_public && $freshCreatedProject->customer_id) {
+                        $expectedCustomerId = (int) $freshCreatedProject->customer_id;
+                        $this->projectServices->dispatchCustomerPortalNotification(
+                            (int) $freshCreatedProject->id,
+                            \App\Models\CustomerNotification::TYPE_PROJECT_PUBLISHED,
+                            fn (\App\Services\CustomerPortal\ProjectNotificationService $service) => $service->notifyProjectPublished($freshCreatedProject, 'created', $expectedCustomerId)
+                        );
+                    }
+
                     // Create External Mapping
                     if ($apiClient instanceof ApiClient && ($projectExternalCode !== null || $projectExternalId !== null)) {
                         $this->mappingService->createMapping(

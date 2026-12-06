@@ -11,6 +11,7 @@ import './projects/detail';
 import { initCustomerTicketModal } from './tickets/form';
 import { initCustomerTicketsListing } from './tickets/index';
 import { initCustomerTicketDetail } from './tickets/detail';
+import { closeAllNotificationDropdowns, initCustomerNotifications } from './notifications';
 
 window.TomSelect = TomSelect;
 window.Quill = Quill;
@@ -29,6 +30,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initCustomerTicketModal();
     initCustomerTicketsListing();
     initCustomerTicketDetail();
+    initCustomerNotifications();
 });
 
 function initTheme() {
@@ -106,6 +108,9 @@ function initProfileDropdown() {
         trigger.addEventListener('click', (event) => {
             event.stopPropagation();
             const isCurrentlyHidden = profileBox.classList.contains('hidden');
+            if (isCurrentlyHidden) {
+                closeAllNotificationDropdowns();
+            }
             setOpen(isCurrentlyHidden);
         });
 

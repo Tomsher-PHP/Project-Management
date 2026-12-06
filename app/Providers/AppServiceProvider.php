@@ -221,6 +221,37 @@ class AppServiceProvider extends ServiceProvider
             $view->with('cpUnreadTicketsCount', (int) $request->attributes->get('cp_unread_tickets_count', 0));
         });
 
+        View::composer('customer-portal.partials.header*', function ($view) {
+            $guard = (string) config('customer_portal.authentication.guard', 'customer');
+            $customer = \Illuminate\Support\Facades\Auth::guard($guard)->user();
+
+            if (! $customer instanceof Customer) {
+                $view->with('cpUnreadNotificationsCount', 0);
+                $view->with('cpHeaderNotifications', collect());
+
+                return;
+            }
+
+            $request = request();
+
+            if (! $request->attributes->has('cp_unread_notifications_count') || ! $request->attributes->has('cp_header_notifications')) {
+                try {
+                    $notificationService = app(\App\Services\CustomerPortal\CustomerNotificationService::class);
+                    $latestNotifications = $notificationService->getLatestNotifications($customer);
+                    $notificationService->attachSafeActionUrls($latestNotifications);
+                    $request->attributes->set('cp_unread_notifications_count', $notificationService->getUnreadCount($customer));
+                    $request->attributes->set('cp_header_notifications', $latestNotifications);
+                } catch (\Throwable $exception) {
+                    report($exception);
+                    $request->attributes->set('cp_unread_notifications_count', 0);
+                    $request->attributes->set('cp_header_notifications', collect());
+                }
+            }
+
+            $view->with('cpUnreadNotificationsCount', (int) $request->attributes->get('cp_unread_notifications_count', 0));
+            $view->with('cpHeaderNotifications', $request->attributes->get('cp_header_notifications', collect()));
+        });
+
         View::composer('projects.partials.project-edit-modal', function ($view) {
             $view->with('customers', Customer::active()->get());
             $view->with('users', app(\App\Services\UserService::class)->getAccessibleUsers(auth()->user(), [], []));

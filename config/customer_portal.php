@@ -24,4 +24,11 @@ return [
         'retention_days' => 7,
     ],
 
+    'notifications' => [
+        'dropdown_limit' => 10,
+        'pagination_limit' => 20,
+        'polling_interval_ms' => 60000,
+        'retention_days' => 90,
+    ],
+
 ];

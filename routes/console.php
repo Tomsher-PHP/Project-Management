@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\DataSync\OutboundDataSyncService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -27,7 +28,7 @@ Schedule::command('app:generate-daily-work-reports')->everyMinute()->withoutOver
 
 Schedule::command('app:generate-project-reports')->everyMinute()->withoutOverlapping();
 
-Artisan::command('data-sync:recover-outbound-deliveries', function (\App\Services\DataSync\OutboundDataSyncService $service) {
+Artisan::command('data-sync:recover-outbound-deliveries', function (OutboundDataSyncService $service) {
     $this->info('Starting recovery of abandoned/interrupted outbound data sync deliveries...');
     $recovered = $service->recoverPendingDeliveries();
     $this->info("Recovered and re-dispatched {$recovered} pending delivery/deliveries.");
@@ -35,6 +36,6 @@ Artisan::command('data-sync:recover-outbound-deliveries', function (\App\Service
 
 Schedule::command('data-sync:recover-outbound-deliveries')->everyFiveMinutes()->withoutOverlapping();
 
-Schedule::command('customer-portal:prune-password-resets')
-    ->dailyAt('03:00')
-    ->withoutOverlapping();
+Schedule::command('customer-portal:prune-password-resets')->dailyAt('03:00')->withoutOverlapping();
+
+Schedule::command('customer-notifications:prune')->dailyAt('03:15')->withoutOverlapping();

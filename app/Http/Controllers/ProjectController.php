@@ -1008,7 +1008,7 @@ class ProjectController extends Controller
         return view('projects.partials.tabs.settings', compact('project', 'notificationTypes', 'preferences'))->render();
     }
 
-    public function updateNotificationSettings(Request $request, Project $project): JsonResponse
+    public function updateNotificationSettings(Request $request, Project $project, ProjectServices $projectServices): JsonResponse
     {
         $notificationTypes = config('project_constants.project_notification_types', []);
         $notifications = $request->input('notifications', []);
@@ -1029,9 +1029,7 @@ class ProjectController extends Controller
 
         if ($request->has('is_public')) {
             $isPublic = filter_var($request->input('is_public'), FILTER_VALIDATE_BOOLEAN);
-            if ((bool) $project->is_public !== $isPublic) {
-                $project->update(['is_public' => $isPublic]);
-            }
+            $project = $projectServices->updateVisibility($project, $isPublic);
         }
 
         return response()->json([

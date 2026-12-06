@@ -5,6 +5,7 @@ use App\Http\Controllers\CustomerPortal\Auth\LoginController;
 use App\Http\Controllers\CustomerPortal\Auth\OtpVerificationController;
 use App\Http\Controllers\CustomerPortal\Auth\ResetPasswordController;
 use App\Http\Controllers\CustomerPortal\DashboardController;
+use App\Http\Controllers\CustomerPortal\NotificationController;
 use App\Http\Controllers\CustomerPortal\ProjectController;
 use App\Http\Controllers\CustomerPortal\TicketController;
 use Illuminate\Support\Facades\Route;
@@ -58,6 +59,11 @@ Route::middleware(['customer.auth', 'customer.access'])->group(function () {
     Route::get('/tickets/{ticket}/attachments/{attachment}/download', [TicketController::class, 'downloadAttachment'])->whereNumber(['ticket', 'attachment'])->name('tickets.attachments.download');
     Route::delete('/tickets/{ticket}/attachments/{attachment}', [TicketController::class, 'destroyAttachment'])->whereNumber(['ticket', 'attachment'])->name('tickets.attachments.destroy');
     Route::patch('/tickets/{ticket}/mark-as-read', [TicketController::class, 'markAsRead'])->whereNumber('ticket')->name('tickets.mark_as_read');
+
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::get('/notifications/feed', [NotificationController::class, 'feed'])->name('notifications.feed');
+    Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->whereNumber('notification')->name('notifications.mark_read');
+    Route::post('/notifications/mark-all-read', [NotificationController::class, 'markAllAsRead'])->name('notifications.mark_all_read');
 });
 
 Route::post('/logout', [LoginController::class, 'destroy'])->middleware('customer.auth')->name('logout');

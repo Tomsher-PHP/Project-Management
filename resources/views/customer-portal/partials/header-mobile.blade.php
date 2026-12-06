@@ -35,6 +35,33 @@
                 </span>
             </button>
 
+            <div class="relative flex items-center" data-cp-notification-wrapper>
+                <button
+                    type="button"
+                    data-cp-notification-trigger
+                    aria-expanded="false"
+                    aria-haspopup="true"
+                    aria-label="Notifications"
+                    title="Notifications"
+                    class="relative flex h-9 w-9 items-center justify-center rounded-xl border border-bgray-200 bg-white text-bgray-900 transition hover:bg-bgray-50 focus:outline-none dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-50 dark:hover:bg-darkblack-400"
+                >
+                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                    </svg>
+                    <x-count-badge
+                        data-cp-notification-badge
+                        :count="$cpUnreadNotificationsCount ?? 0"
+                        class="absolute -top-1 -right-1 {{ ($cpUnreadNotificationsCount ?? 0) > 0 ? '' : 'hidden' }}"
+                    />
+                </button>
+
+                @include('customer-portal.partials.notifications-dropdown', [
+                    'notifications' => $cpHeaderNotifications ?? collect(),
+                    'unreadCount' => $cpUnreadNotificationsCount ?? 0,
+                    'isMobile' => true,
+                ])
+            </div>
+
             <button type="button" data-cp-profile-trigger aria-expanded="false" class="flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-bgray-300 bg-success-50 text-sm font-bold text-success-400 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-success-300">
                 {{ $customerInitial }}
             </button>
