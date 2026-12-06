@@ -1276,7 +1276,28 @@ class ProjectServices
             return null;
         }
 
-        return Carbon::parse($date)->setTimeFrom(now());
+        $trimmed = trim($date);
+        $timezone = (string) config('constants.timezone', config('app.timezone', 'UTC'));
+        $appFormat = (string) config('constants.date_format', 'Y-m-d');
+
+        foreach (array_unique([$appFormat, 'Y-m-d']) as $format) {
+            if ($format === '') {
+                continue;
+            }
+
+            try {
+                $parsed = Carbon::createFromFormat('!' . $format, $trimmed, $timezone);
+                if ($parsed && $parsed->format($format) === $trimmed) {
+                    return $parsed
+                        ->setTimeFrom(now($timezone))
+                        ->timezone((string) config('app.timezone', 'UTC'));
+                }
+            } catch (\Throwable) {
+                // Try next supported format.
+            }
+        }
+
+        return Carbon::parse($trimmed, $timezone)->setTimeFrom(now($timezone));
     }
 
     private function defaultAgileMilestoneStatusId(): ?int
