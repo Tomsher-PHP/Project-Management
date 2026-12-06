@@ -24,16 +24,7 @@
         </div>
 
         <!-- Quick Access & Profile Dropdown -->
-        <div
-            id="navbar-quick-access"
-            class="quick-access-wrapper relative"
-            data-cp-profile-wrapper
-            data-cp-notifications-config
-            data-feed-url="{{ route('customer.notifications.feed') }}"
-            data-mark-read-url-template="{{ route('customer.notifications.mark_read', ['notification' => '__ID__']) }}"
-            data-mark-all-url="{{ route('customer.notifications.mark_all_read') }}"
-            data-poll-interval="{{ (int) config('customer_portal.notifications.polling_interval_ms', 60000) }}"
-        >
+        <div id="navbar-quick-access" class="quick-access-wrapper relative" data-cp-profile-wrapper data-cp-notifications-config data-feed-url="{{ route('customer.notifications.feed') }}" data-mark-read-url-template="{{ route('customer.notifications.mark_read', ['notification' => '__ID__']) }}" data-mark-all-url="{{ route('customer.notifications.mark_all_read') }}" data-poll-interval="{{ (int) config('customer_portal.notifications.polling_interval_ms', 60000) }}">
             <div class="flex items-center space-x-6">
                 <div class="hidden items-center space-x-5 lg:flex">
                     <button type="button" id="theme-toggle" class="relative flex h-5 w-5 items-center justify-center" aria-label="Toggle theme" title="Toggle light/dark mode">
@@ -58,23 +49,11 @@
 
                 <!-- Customer Notification Bell -->
                 <div class="relative flex items-center" data-cp-notification-wrapper>
-                    <button
-                        type="button"
-                        data-cp-notification-trigger
-                        aria-expanded="false"
-                        aria-haspopup="true"
-                        aria-label="Notifications"
-                        title="Notifications"
-                        class="relative flex h-10 w-10 items-center justify-center rounded-xl border border-bgray-200 bg-white text-bgray-900 transition hover:bg-bgray-50 focus:outline-none dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-50 dark:hover:bg-darkblack-400"
-                    >
+                    <button type="button" data-cp-notification-trigger aria-expanded="false" aria-haspopup="true" aria-label="Notifications" title="Notifications" class="relative flex h-10 w-10 items-center justify-center rounded-xl border border-bgray-200 bg-white text-bgray-900 transition hover:bg-bgray-50 focus:outline-none dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-50 dark:hover:bg-darkblack-400">
                         <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
                         </svg>
-                        <x-count-badge
-                            data-cp-notification-badge
-                            :count="$cpUnreadNotificationsCount ?? 0"
-                            class="absolute -top-1 -right-1 {{ ($cpUnreadNotificationsCount ?? 0) > 0 ? '' : 'hidden' }}"
-                        />
+                        <x-count-badge data-cp-notification-badge :count="$cpUnreadNotificationsCount ?? 0" class="absolute -top-1 -right-1 {{ ($cpUnreadNotificationsCount ?? 0) > 0 ? '' : 'hidden' }}" />
                     </button>
 
                     @include('customer-portal.partials.notifications-dropdown', [
