@@ -16,6 +16,9 @@ export default defineConfig({
                 'resources/js/settings/data-sync/outbound-edit.js',
                 'resources/js/settings/report-settings/daily-report.js',
                 'resources/js/settings/report-settings/project-report.js',
+                'resources/js/settings/ticket-categories.js',
+                'resources/js/settings/ticket-statuses.js',
+                'resources/js/modules/ticket/ticket.js',
 
                 'resources/js/modules/team.js',
                 'resources/js/modules/schedule-shift.js',
@@ -88,6 +91,14 @@ export default defineConfig({
                 'resources/css/modules/user-timeline.css',
                 'resources/css/modules/kanban.css',
                 'resources/css/modules/task-running-timer.css',
+
+                // Customer Portal entry points
+                'resources/css/customer-portal/app.css',
+                'resources/css/customer-portal/auth.css',
+                'resources/js/customer-portal/app.js',
+                'resources/js/customer-portal/auth/login.js',
+                'resources/js/customer-portal/auth/verify-otp.js',
+                'resources/js/customer-portal/auth/reset-password.js',
             ],
             refresh: true,
         }),

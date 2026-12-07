@@ -295,6 +295,11 @@ class User extends Authenticatable
         return $this->hasMany(Task::class, 'current_assignee_id');
     }
 
+    public function assignedTickets()
+    {
+        return $this->hasMany(Ticket::class, 'assigned_to');
+    }
+
     public function taskAssignmentLogs()
     {
         return $this->hasMany(TaskAssignmentLog::class);

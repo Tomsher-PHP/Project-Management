@@ -306,7 +306,7 @@ class ProjectController extends Controller
         $latestStatusChangeDate = $service->getLatestProjectStatusChangeDate($project);
         $validator = Validator::make($request->all(), [
             'status_id' => 'required|exists:project_statuses,id',
-            'change_date' => 'required|date',
+            'change_date' => 'required|string',
             'remarks' => 'nullable|string|max:150',
         ]);
         $this->applyProjectChangeDateValidation($validator, $request->input('change_date'), $latestStatusChangeDate);
@@ -315,7 +315,7 @@ class ProjectController extends Controller
         $project = $service->updateStatus(
             $project,
             (int) $validated['status_id'],
-            $validated['change_date'],
+            $this->parseProjectChangeDate($validated['change_date'])?->toDateString() ?? $validated['change_date'],
             $validated['remarks'] ?? null
         );
 
@@ -343,7 +343,7 @@ class ProjectController extends Controller
         $latestStageChangeDate = $service->getLatestProjectStageChangeDate($project);
         $validator = Validator::make($request->all(), [
             'project_stage_id' => 'nullable|exists:project_stages,id',
-            'change_date' => 'required|date',
+            'change_date' => 'required|string',
             'remarks' => 'nullable|string|max:150',
         ]);
         $this->applyProjectChangeDateValidation($validator, $request->input('change_date'), $latestStageChangeDate);
@@ -352,7 +352,7 @@ class ProjectController extends Controller
         $project = $service->updateStage(
             $project,
             isset($validated['project_stage_id']) ? (int) $validated['project_stage_id'] : null,
-            $validated['change_date'],
+            $this->parseProjectChangeDate($validated['change_date'])?->toDateString() ?? $validated['change_date'],
             $validated['remarks'] ?? null
         );
 
@@ -405,7 +405,7 @@ class ProjectController extends Controller
                         'file_size' => $attachment->file_size,
                         'file_type' => $attachment->file_type,
                         'is_image' => $isImage,
-                        'url' => rescue(fn () => $attachment->url, null, false),
+                        'url' => rescue(fn() => $attachment->url, null, false),
                     ];
                 })->values(),
             ],
@@ -1008,7 +1008,7 @@ class ProjectController extends Controller
         return view('projects.partials.tabs.settings', compact('project', 'notificationTypes', 'preferences'))->render();
     }
 
-    public function updateNotificationSettings(Request $request, Project $project): JsonResponse
+    public function updateNotificationSettings(Request $request, Project $project, ProjectServices $projectServices): JsonResponse
     {
         $notificationTypes = config('project_constants.project_notification_types', []);
         $notifications = $request->input('notifications', []);
@@ -1027,33 +1027,72 @@ class ProjectController extends Controller
             );
         }
 
+        if ($request->has('is_public')) {
+            $isPublic = filter_var($request->input('is_public'), FILTER_VALIDATE_BOOLEAN);
+            $project = $projectServices->updateVisibility($project, $isPublic);
+        }
+
         return response()->json([
             'success' => true,
             'message' => 'Notification settings updated successfully.',
             'notifications' => $project->notificationPreferences()->pluck('is_enabled', 'notification_type'),
+            'is_public' => (bool) $project->is_public,
         ], Response::HTTP_OK);
     }
 
     private function applyProjectChangeDateValidation($validator, ?string $changeDate, ?Carbon $minimumDate): void
     {
-        if (blank($changeDate) || ! $minimumDate) {
+        if (blank($changeDate)) {
             return;
         }
 
         $validator->after(function ($validator) use ($changeDate, $minimumDate) {
-            try {
-                $submittedDate = Carbon::parse($changeDate, config('constants.timezone'))->startOfDay();
+            $submittedDate = $this->parseProjectChangeDate($changeDate);
 
-                if ($submittedDate->lt($minimumDate)) {
-                    $validator->errors()->add(
-                        'change_date',
-                        'The change date must be on or after ' . AppServiceProvider::formatAppDate($minimumDate) . '.'
-                    );
-                }
-            } catch (\Throwable) {
-                // The base date validation already reports invalid formats.
+            if (! $submittedDate) {
+                $validator->errors()->add(
+                    'change_date',
+                    'The change date field must be a valid date.'
+                );
+
+                return;
+            }
+
+            if ($minimumDate && $submittedDate->lt($minimumDate)) {
+                $validator->errors()->add(
+                    'change_date',
+                    'The change date must be on or after ' . AppServiceProvider::formatAppDate($minimumDate) . '.'
+                );
             }
         });
+    }
+
+    private function parseProjectChangeDate(?string $changeDate): ?Carbon
+    {
+        if (blank($changeDate)) {
+            return null;
+        }
+
+        $trimmed = trim($changeDate);
+        $timezone = (string) config('constants.timezone', config('app.timezone', 'UTC'));
+        $appFormat = (string) config('constants.date_format', 'Y-m-d');
+
+        foreach (array_unique([$appFormat, 'Y-m-d']) as $format) {
+            if ($format === '') {
+                continue;
+            }
+
+            try {
+                $parsed = Carbon::createFromFormat('!' . $format, $trimmed, $timezone);
+                if ($parsed && $parsed->format($format) === $trimmed) {
+                    return $parsed->startOfDay();
+                }
+            } catch (\Throwable) {
+                // Try next supported format.
+            }
+        }
+
+        return null;
     }
 
     public function updateProjectPaymentStatus(ProjectPaymentStatusRequest $request, Project $project, ProjectServices $service): JsonResponse

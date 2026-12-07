@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AgileMilestoneStatus;
 use App\Models\AgileSprintStatus;
 use App\Models\Customer;
+use App\Models\CustomerNotification;
 use App\Models\Project;
 use App\Models\ProjectMilestone;
 use App\Models\ProjectNote;
@@ -23,11 +24,14 @@ use App\Models\TaskStatusHistory;
 use App\Models\TaskTimeLog;
 use App\Models\User;
 use App\Providers\AppServiceProvider;
+use App\Services\CustomerPortal\ProjectNotificationService as CustomerProjectNotificationService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Spatie\Activitylog\Models\Activity;
 use InvalidArgumentException;
 
 class ProjectServices
@@ -184,6 +188,16 @@ class ProjectServices
                     // Default Project Notification Preferences
                     $this->getNotificationDefaultsForProject($project);
 
+                    $freshProject = $project->fresh();
+                    if ($freshProject && ! $freshProject->is_system && $freshProject->is_active && $freshProject->is_public && $freshProject->customer_id) {
+                        $expectedCustomerId = (int) $freshProject->customer_id;
+                        $this->dispatchCustomerPortalNotification(
+                            (int) $freshProject->id,
+                            CustomerNotification::TYPE_PROJECT_PUBLISHED,
+                            fn(CustomerProjectNotificationService $service) => $service->notifyProjectPublished($freshProject, 'created', $expectedCustomerId)
+                        );
+                    }
+
                     return $project;
                 });
             } catch (UniqueConstraintViolationException $e) {
@@ -194,14 +208,18 @@ class ProjectServices
         }
     }
 
-    public function update(Project $project, array $data, ?User $actor = null)
+    public function update(Project $project, array $data, ?User $actor = null, bool $dispatchCustomerNotification = true)
     {
         if ($project->is_system) {
             throw new \Illuminate\Auth\Access\AuthorizationException('System projects cannot be edited.');
         }
 
-        return DB::transaction(function () use ($project, $data, $actor) {
+        return DB::transaction(function () use ($project, $data, $actor, $dispatchCustomerNotification) {
             $actor = $actor ?? auth()->user();
+            $lockedProject = Project::query()->whereKey($project->getKey())->lockForUpdate()->firstOrFail();
+            $before = $this->captureAccessibilityState($lockedProject);
+            $maxActivityIdBefore = $this->latestProjectActivityId((int) $lockedProject->id) ?? 0;
+            $project = $lockedProject;
 
             // Convert minutes -> seconds
             if (array_key_exists('estimated_time_minutes', $data)) {
@@ -309,6 +327,23 @@ class ProjectServices
                 );
             }
 
+            if ($dispatchCustomerNotification && $updatedProject) {
+                $after = $this->captureAccessibilityState($updatedProject);
+                if ($before !== $after) {
+                    $activityId = $this->findPublicationActivityId((int) $updatedProject->id, $maxActivityIdBefore);
+                    $this->dispatchCustomerPortalNotification(
+                        (int) $updatedProject->id,
+                        CustomerNotification::TYPE_PROJECT_PUBLISHED,
+                        fn(CustomerProjectNotificationService $service) => $service->notifyForTransition(
+                            $updatedProject,
+                            $before,
+                            $after,
+                            $activityId
+                        )
+                    );
+                }
+            }
+
             return $updatedProject; // return updated model
         });
     }
@@ -321,6 +356,8 @@ class ProjectServices
     {
         return DB::transaction(function () use ($project, $data, $actor) {
             $actor = $actor ?? auth()->user();
+            $before = $this->captureAccessibilityState($project);
+            $maxActivityIdBefore = $this->latestProjectActivityId((int) $project->id) ?? 0;
 
             $mergedData = [
                 'parent_project_id' => $project->parent_project_id,
@@ -350,7 +387,7 @@ class ProjectServices
                 $mergedData['timeline_name'] = $data['timeline_name'];
             }
 
-            $updatedProject = $this->update($project, $mergedData, $actor);
+            $updatedProject = $this->update($project, $mergedData, $actor, false);
 
             if (array_key_exists('status_id', $data) && $data['status_id'] !== null) {
                 $updatedProject = $this->updateStatus(
@@ -358,7 +395,8 @@ class ProjectServices
                     (int) $data['status_id'],
                     null,
                     'Updated via bulk project import',
-                    $actor
+                    $actor,
+                    false
                 );
             }
 
@@ -369,6 +407,28 @@ class ProjectServices
                     null,
                     'Updated via bulk project import',
                     $actor
+                );
+            }
+
+            $after = $this->captureAccessibilityState($updatedProject);
+            if ($before !== $after) {
+                $activityId = $this->findPublicationActivityId((int) $updatedProject->id, $maxActivityIdBefore);
+                $statusHistoryId = (int) $before['status_id'] !== (int) $after['status_id']
+                    ? ProjectStatusHistory::query()->where('project_id', $updatedProject->id)->latest('id')->value('id')
+                    : null;
+
+                $this->dispatchCustomerPortalNotification(
+                    (int) $updatedProject->id,
+                    (int) $before['customer_id'] !== (int) $after['customer_id']
+                        ? CustomerNotification::TYPE_PROJECT_PUBLISHED
+                        : CustomerNotification::TYPE_PROJECT_STATUS_CHANGED,
+                    fn(CustomerProjectNotificationService $service) => $service->notifyForTransition(
+                        $updatedProject,
+                        $before,
+                        $after,
+                        $activityId,
+                        $statusHistoryId ? (int) $statusHistoryId : null
+                    )
                 );
             }
 
@@ -400,10 +460,11 @@ class ProjectServices
         return AppServiceProvider::formatAppDate($value);
     }
 
-    public function updateStatus(Project $project, int $statusId, ?string $statusDate = null, ?string $remarks = null, ?User $actor = null): Project
+    public function updateStatus(Project $project, int $statusId, ?string $statusDate = null, ?string $remarks = null, ?User $actor = null, bool $dispatchCustomerNotification = true): Project
     {
-        return DB::transaction(function () use ($project, $statusId, $statusDate, $remarks, $actor) {
+        return DB::transaction(function () use ($project, $statusId, $statusDate, $remarks, $actor, $dispatchCustomerNotification) {
             $actor = $actor ?? auth()->user();
+            $before = $this->captureAccessibilityState($project);
 
             if ((int) $project->status_id !== $statusId) {
                 $fromStatusId = $project->status_id;
@@ -418,7 +479,7 @@ class ProjectServices
 
                 $historyAddedAt = $this->resolveHistoryAddedAt($statusDate);
 
-                ProjectStatusHistory::create([
+                $statusHistory = ProjectStatusHistory::create([
                     'project_id' => $project->id,
                     'from_status_id' => $fromStatusId,
                     'status_id' => $statusId,
@@ -427,14 +488,33 @@ class ProjectServices
                     'remarks' => blank($remarks) ? null : $remarks,
                 ]);
 
+                $freshProject = $project->fresh();
+
                 if ($actor) {
                     $this->notificationService->notifyProjectStatusChanged(
-                        $project->fresh(),
+                        $freshProject,
                         $actor,
                         $statusNames->get($fromStatusId, 'Unknown'),
                         $statusNames->get($statusId, 'Unknown')
                     );
                 }
+
+                if ($dispatchCustomerNotification && $freshProject) {
+                    $after = $this->captureAccessibilityState($freshProject);
+                    $this->dispatchCustomerPortalNotification(
+                        (int) $freshProject->id,
+                        CustomerNotification::TYPE_PROJECT_STATUS_CHANGED,
+                        fn(CustomerProjectNotificationService $service) => $service->notifyForTransition(
+                            $freshProject,
+                            $before,
+                            $after,
+                            null,
+                            (int) $statusHistory->id
+                        )
+                    );
+                }
+
+                return $freshProject;
             }
 
             return $project->fresh();
@@ -936,7 +1016,7 @@ class ProjectServices
                     TaskStatusHistory::create([
                         'task_id' => $task->id,
                         'status_id' => $newStatusId,
-                        'remarks' => 'Moved from project '.$sourceProject->name,
+                        'remarks' => 'Moved from project ' . $sourceProject->name,
                     ]);
                 }
                 $updateData['status_id'] = $newStatusId;
@@ -1196,7 +1276,28 @@ class ProjectServices
             return null;
         }
 
-        return Carbon::parse($date)->setTimeFrom(now());
+        $trimmed = trim($date);
+        $timezone = (string) config('constants.timezone', config('app.timezone', 'UTC'));
+        $appFormat = (string) config('constants.date_format', 'Y-m-d');
+
+        foreach (array_unique([$appFormat, 'Y-m-d']) as $format) {
+            if ($format === '') {
+                continue;
+            }
+
+            try {
+                $parsed = Carbon::createFromFormat('!' . $format, $trimmed, $timezone);
+                if ($parsed && $parsed->format($format) === $trimmed) {
+                    return $parsed
+                        ->setTimeFrom(now($timezone))
+                        ->timezone((string) config('app.timezone', 'UTC'));
+                }
+            } catch (\Throwable) {
+                // Try next supported format.
+            }
+        }
+
+        return Carbon::parse($trimmed, $timezone)->setTimeFrom(now($timezone));
     }
 
     private function defaultAgileMilestoneStatusId(): ?int
@@ -1342,7 +1443,7 @@ class ProjectServices
             ->accessibleBy(auth()->user())
             ->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('code', 'like', "%{$search}%");
+                    ->orWhere('code', 'like', "%{$search}%");
             })
             ->get(['id', 'parent_task_id']);
 
@@ -1559,7 +1660,7 @@ class ProjectServices
                 ->accessibleBy(auth()->user())
                 ->where(function ($q) use ($search) {
                     $q->where('name', 'like', "%{$search}%")
-                      ->orWhere('code', 'like', "%{$search}%");
+                        ->orWhere('code', 'like', "%{$search}%");
                 })
                 ->count();
 
@@ -2005,5 +2106,122 @@ class ProjectServices
         }
 
         return 'No sprint dates';
+    }
+
+    /**
+     * Update a project's Customer Portal public visibility and dispatch notifications after commit.
+     */
+    public function updateVisibility(Project $project, bool $isPublic): Project
+    {
+        return DB::transaction(function () use ($project, $isPublic): Project {
+            $locked = Project::query()->whereKey($project->getKey())->lockForUpdate()->firstOrFail();
+            $before = $this->captureAccessibilityState($locked);
+
+            if ((bool) $locked->is_public === $isPublic) {
+                return $locked;
+            }
+
+            $maxActivityIdBefore = $this->latestProjectActivityId((int) $locked->id) ?? 0;
+            $locked->update(['is_public' => $isPublic]);
+            $freshProject = $locked->fresh();
+
+            if ($freshProject) {
+                $after = $this->captureAccessibilityState($freshProject);
+                $activityId = $this->findPublicationActivityId((int) $freshProject->id, $maxActivityIdBefore);
+
+                $this->dispatchCustomerPortalNotification(
+                    (int) $freshProject->id,
+                    CustomerNotification::TYPE_PROJECT_PUBLISHED,
+                    fn(CustomerProjectNotificationService $service) => $service->notifyForTransition(
+                        $freshProject,
+                        $before,
+                        $after,
+                        $activityId
+                    )
+                );
+            }
+
+            return $freshProject ?? $locked;
+        });
+    }
+
+    /**
+     * Capture the customer-accessibility state of a project for transition evaluation.
+     *
+     * @return array{customer_id: ?int, is_public: bool, is_active: bool, is_system: bool, status_id: ?int}
+     */
+    public function captureAccessibilityState(Project $project): array
+    {
+        return [
+            'customer_id' => $project->customer_id !== null ? (int) $project->customer_id : null,
+            'is_public' => (bool) $project->is_public,
+            'is_active' => (bool) $project->is_active,
+            'is_system' => (bool) $project->is_system,
+            'status_id' => $project->status_id !== null ? (int) $project->status_id : null,
+        ];
+    }
+
+    /**
+     * Retrieve the latest activity log ID recorded for the given project.
+     */
+    public function latestProjectActivityId(int $projectId): ?int
+    {
+        $id = Activity::query()
+            ->where('subject_type', Project::class)
+            ->where('subject_id', $projectId)
+            ->latest('id')
+            ->value('id');
+
+        return $id ? (int) $id : null;
+    }
+
+    /**
+     * Locate the exact activity log ID created for an accessibility/ownership update
+     * after the given baseline activity ID.
+     */
+    public function findPublicationActivityId(int $projectId, int $afterActivityId = 0): ?int
+    {
+        $activities = Activity::query()
+            ->where('subject_type', Project::class)
+            ->where('subject_id', $projectId)
+            ->where('event', 'updated')
+            ->where('id', '>', $afterActivityId)
+            ->orderBy('id')
+            ->get(['id', 'properties']);
+
+        foreach ($activities as $activity) {
+            $attributes = data_get($activity->properties, 'attributes', []);
+            if (
+                is_array($attributes)
+                && (
+                    array_key_exists('is_public', $attributes)
+                    || array_key_exists('is_active', $attributes)
+                    || array_key_exists('customer_id', $attributes)
+                )
+            ) {
+                return (int) $activity->id;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Safely resolve and execute Customer Portal project notification callbacks after commit.
+     */
+    public function dispatchCustomerPortalNotification(int $projectId, string $notificationType, callable $callback): void
+    {
+        DB::afterCommit(function () use ($projectId, $notificationType, $callback): void {
+            try {
+                $service = app(CustomerProjectNotificationService::class);
+                $callback($service);
+            } catch (\Throwable $exception) {
+                Log::error('Customer portal project notification callback failed.', [
+                    'project_id' => $projectId,
+                    'type' => $notificationType,
+                    'exception_class' => $exception::class,
+                ]);
+            }
+        });
     }
 }

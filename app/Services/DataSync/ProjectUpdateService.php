@@ -51,6 +51,10 @@ class ProjectUpdateService
                 throw new NotFoundHttpException('Project not found.');
             }
 
+            $projectServices = app(\App\Services\ProjectServices::class);
+            $before = $projectServices->captureAccessibilityState($project);
+            $maxActivityIdBefore = $projectServices->latestProjectActivityId((int) $project->id) ?? 0;
+
             // 1. External Mapping Verification & Enrichment
             $externalCode = array_key_exists('external_code', $data)
                 ? $this->mappingService->sanitizeIdentifier($data['external_code'])
@@ -374,11 +378,12 @@ class ProjectUpdateService
             }
 
             // 10. Status History Update
+            $statusHistory = null;
             if ($statusSpecified && (int) $project->status_id !== $resolvedStatusId) {
                 $fromStatusId = $project->status_id;
                 $project->update(['status_id' => $resolvedStatusId]);
 
-                ProjectStatusHistory::create([
+                $statusHistory = ProjectStatusHistory::create([
                     'project_id' => $project->id,
                     'from_status_id' => $fromStatusId,
                     'status_id' => $resolvedStatusId,
@@ -427,6 +432,30 @@ class ProjectUpdateService
             // 13. Synchronize Original Timeline if needed
             if ($hasChanges) {
                 app(ProjectTimelineService::class)->syncOriginalTimelineFromProject($project);
+
+                $freshProject = $project->fresh();
+                if ($freshProject) {
+                    $after = $projectServices->captureAccessibilityState($freshProject);
+                    if ($before !== $after) {
+                        $activityId = $projectServices->findPublicationActivityId((int) $freshProject->id, $maxActivityIdBefore);
+                        $wasAccessible = ! $before['is_system'] && $before['is_active'] && $before['is_public'] && $before['customer_id'];
+                        $notificationType = (! $wasAccessible || $before['customer_id'] !== $after['customer_id'])
+                            ? \App\Models\CustomerNotification::TYPE_PROJECT_PUBLISHED
+                            : \App\Models\CustomerNotification::TYPE_PROJECT_STATUS_CHANGED;
+
+                        $projectServices->dispatchCustomerPortalNotification(
+                            (int) $freshProject->id,
+                            $notificationType,
+                            fn (\App\Services\CustomerPortal\ProjectNotificationService $service) => $service->notifyForTransition(
+                                $freshProject,
+                                $before,
+                                $after,
+                                $activityId,
+                                $statusHistory?->id ? (int) $statusHistory->id : null
+                            )
+                        );
+                    }
+                }
             }
 
             return [
