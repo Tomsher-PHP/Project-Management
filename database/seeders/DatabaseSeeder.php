@@ -71,6 +71,10 @@ class DatabaseSeeder extends Seeder
 
             // Notification related seeders
             ProjectNotificationDefaultSeeder::class,
+
+            // Ticket related seeders
+            TicketCategorySeeder::class,
+            TicketStatusSeeder::class,
         ]);
     }
 }

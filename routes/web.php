@@ -910,6 +910,9 @@ Route::middleware([
 
         Route::post('/{leaveRequest}/cancel', [LeaveRequestController::class, 'cancel'])->middleware('permission.type:leave_request.cancel')->name('cancel');
         Route::get('/{leaveRequest}/approve', [LeaveRequestController::class, 'approveForm'])->middleware('permission.type:leave_request.approve')->name('approve-form');
+
+        // Notify option in leaves
+        Route::post('/{leaveRequest}/notify', [LeaveRequestController::class, 'notify'])->middleware('permission.type:leave_request.view')->name('notify');
     });
 
     Route::prefix('attendance')->as('attendance.')->group(function () {
