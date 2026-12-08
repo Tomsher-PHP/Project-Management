@@ -440,10 +440,35 @@
 
                                         <!-- Status -->
                                         <td class="px-6 py-5 xl:px-0">
-                                            <div class="flex w-full items-center">
-                                                <span class="inline-flex rounded-md px-4 py-1.5 text-sm font-semibold leading-[22px] {{ $statusClasses }}">
+                                            <div class="flex w-full flex-col items-start gap-1 px-4">
+
+                                                <!-- Leave Status -->
+                                                <span class="inline-flex rounded-md py-1.5 text-sm font-semibold leading-[22px] {{ $statusClasses }}">
                                                     {{ $displayStatus }}
                                                 </span>
+
+                                                <!-- Pending Acknowledgement -->
+                                                @if ($canNotify)
+                                                    {{-- <span
+                                                        class="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-yellow-50 px-2 py-1 text-xs font-medium text-yellow-700 dark:bg-yellow-900/10 dark:text-yellow-400"
+                                                        title="You have not yet acknowledged this leave decision."
+                                                    >
+                                                        <svg xmlns="http://www.w3.org/2000/svg"
+                                                            class="h-3.5 w-3.5 shrink-0"
+                                                            viewBox="0 0 24 24"
+                                                            fill="none"
+                                                            stroke="currentColor"
+                                                            stroke-width="2"
+                                                            stroke-linecap="round"
+                                                            stroke-linejoin="round">
+                                                            <circle cx="12" cy="12" r="10" />
+                                                            <path d="M12 6v6l4 2" />
+                                                        </svg>
+
+                                                        Acknowledgement Pending
+                                                    </span> --}}
+                                                @endif
+
                                             </div>
                                         </td>
 
@@ -455,14 +480,25 @@
                                                 <button
                                                     type="button"
                                                     data-leave-row-menu-trigger
-                                                    aria-label="Leave request actions"
+                                                    aria-label="{{ $canNotify ? 'Acknowledgement pending - Open actions' : 'Leave request actions' }}"
                                                     aria-expanded="false"
-                                                    title="Actions"
-                                                    class="flex h-8 w-8 items-center justify-center rounded-full border border-bgray-200 bg-white text-bgray-700 transition hover:border-success-200 hover:text-success-400 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-300 dark:hover:border-success-900/40 dark:hover:text-success-300"
+                                                    title="{{ $canNotify ? 'Acknowledgement Pending' : 'Actions' }}"
+                                                    class="relative flex h-8 w-8 items-center justify-center rounded-full border transition
+                                                        {{ $canNotify
+                                                            ? 'border-yellow-300 bg-yellow-50 text-yellow-700 hover:bg-yellow-100 dark:border-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-400'
+                                                            : 'border-bgray-200 bg-white text-bgray-700 hover:border-success-200 hover:text-success-400 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-300 dark:hover:border-success-900/40 dark:hover:text-success-300'
+                                                        }}"
                                                 >
-                                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4.5 w-4.5" viewBox="0 0 20 20" fill="currentColor">
+                                                    <svg xmlns="http://www.w3.org/2000/svg"
+                                                        class="h-4.5 w-4.5"
+                                                        viewBox="0 0 20 20"
+                                                        fill="currentColor">
                                                         <path d="M10 3.75a1.5 1.5 0 110 3 1.5 1.5 0 010-3zm0 5.75a1.5 1.5 0 110 3 1.5 1.5 0 010-3zm0 5.75a1.5 1.5 0 110 3 1.5 1.5 0 010-3z" />
                                                     </svg>
+
+                                                    @if ($canNotify)
+                                                        <span class="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border border-white bg-yellow-500 dark:border-darkblack-500"></span>
+                                                    @endif
                                                 </button>
 
                                                 <!-- Dropdown menu -->
