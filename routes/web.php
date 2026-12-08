@@ -58,6 +58,7 @@ use App\Http\Controllers\ProjectSprintController;
 use App\Http\Controllers\ProjectStageController;
 use App\Http\Controllers\ProjectStatusController;
 use App\Http\Controllers\ProjectTaskController;
+use App\Http\Controllers\ProjectTicketController;
 use App\Http\Controllers\ProjectTimelineController;
 use App\Http\Controllers\ProjectTrackingController;
 use App\Http\Controllers\QuickNoteController;
@@ -623,6 +624,10 @@ Route::middleware([
         Route::get('hosting/{hostingRecord}/renewal-history', [ProjectHostingController::class, 'renewalHistory'])->middleware('permission.type:project_hosting.view')->name('projects.hosting.renewal-history');
         Route::get('hosting/{hostingRecord}/status-history', [ProjectHostingController::class, 'statusHistory'])->middleware('permission.type:project_hosting.view')->name('projects.hosting.status-history');
         Route::delete('hosting/{hostingRecord}', [ProjectHostingController::class, 'destroy'])->middleware(['permission.type:project_hosting.delete', 'can:update,project'])->name('projects.hosting.destroy');
+
+        // Project Tickets routes
+        Route::get('tickets', [ProjectTicketController::class, 'index'])->middleware(['permission.type:ticket.view', 'can:view,project'])->name('projects.tickets.index');
+        Route::post('tickets', [ProjectTicketController::class, 'store'])->middleware(['permission.type:ticket.create', 'can:view,project'])->name('projects.tickets.store');
     });
 
     // Project task routes

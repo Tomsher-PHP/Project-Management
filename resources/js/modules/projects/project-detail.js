@@ -7,6 +7,7 @@ import './project-scope-files';
 import './project-milestones';
 import './project-tasks';
 import './project-meetings';
+import './project-ticket';
 import './project-tabs';
 import './project-header';
 import './project-insights-modal';

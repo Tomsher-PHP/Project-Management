@@ -95,7 +95,8 @@ function handleSessionExpired(response) {
     return false;
 }
 
-function initTicketFormModal(root, onSaved) {
+export function initTicketFormModal(root, onSaved, options = {}) {
+    const fixedProject = options.fixedProject || null;
     const createUrl = root.dataset.createUrl;
     const storeUrl = root.dataset.storeUrl;
     const editUrlTemplate = root.dataset.editUrlTemplate;
@@ -223,8 +224,19 @@ function initTicketFormModal(root, onSaved) {
             if (modalSubtitle) modalSubtitle.textContent = 'Create a support ticket on behalf of a project customer.';
             if (submitLabel) submitLabel.textContent = 'Create Ticket';
 
-            projectCreateGroup?.classList.remove('hidden');
-            projectReadonlyGroup?.classList.add('hidden');
+            if (fixedProject) {
+                projectCreateGroup?.classList.add('hidden');
+                projectReadonlyGroup?.classList.remove('hidden');
+                if (projectReadonlyEl) {
+                    projectReadonlyEl.textContent = `${fixedProject.name || '—'} (${fixedProject.projectCode || '—'})`;
+                }
+                if (customerDisplayEl) {
+                    customerDisplayEl.textContent = fixedProject.customerName || '—';
+                }
+            } else {
+                projectCreateGroup?.classList.remove('hidden');
+                projectReadonlyGroup?.classList.add('hidden');
+            }
             descriptionCreateGroup?.classList.remove('hidden');
             descriptionReadonlyGroup?.classList.add('hidden');
             attachmentsCreateGroup?.classList.remove('hidden');
@@ -382,8 +394,9 @@ function initTicketFormModal(root, onSaved) {
             } else {
                 const htmlDescription = descriptionQuill ? descriptionQuill.root.innerHTML : '';
                 const plainDescription = descriptionQuill ? descriptionQuill.getText().trim() : '';
+                const submittedProjectId = fixedProject?.id ? String(fixedProject.id) : (projectSelect?.value || '');
 
-                formData.append('project_id', projectSelect?.value || '');
+                formData.append('project_id', submittedProjectId);
                 formData.append('category_id', categorySelect?.value || '');
                 formData.append('priority', prioritySelect?.value || '');
                 formData.append('subject', subjectInput?.value?.trim() || '');
