@@ -80,10 +80,6 @@
                             </button>
                         @endcan
 
-                        <button type="button" data-project-tab-trigger="history" class="border-b-2 border-transparent pb-2.5 text-[15px] font-semibold text-bgray-700 dark:text-bgray-300 transition">
-                            History
-                        </button>
-
                         @can('project_hosting.view')
                             <button type="button" data-project-tab-trigger="hosting" class="border-b-2 border-transparent pb-2.5 text-[15px] font-semibold text-bgray-700 dark:text-bgray-300 transition">
                                 Hosting
@@ -92,6 +88,10 @@
 
                         <button type="button" data-project-tab-trigger="timelines" class="border-b-2 border-transparent pb-2.5 text-[15px] font-semibold text-bgray-700 dark:text-bgray-300 transition">
                             Timelines
+                        </button>
+
+                        <button type="button" data-project-tab-trigger="history" class="border-b-2 border-transparent pb-2.5 text-[15px] font-semibold text-bgray-700 dark:text-bgray-300 transition">
+                            History
                         </button>
 
                         <button type="button" data-project-tab-trigger="settings" class="border-b-2 border-transparent pb-2.5 text-[15px] font-semibold text-bgray-700 dark:text-bgray-300 transition">
