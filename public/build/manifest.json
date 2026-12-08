@@ -105,11 +105,11 @@
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-DxmJnjo6.css",
+    "file": "assets/app-0hw3G3tD.css",
     "src": "resources/css/app.css"
   },
   "resources/css/customer-portal/app.css": {
-    "file": "assets/app-DTnhoV5h.css",
+    "file": "assets/app-CwVYWmpe.css",
     "src": "resources/css/customer-portal/app.css",
     "isEntry": true,
     "name": "app",
@@ -427,7 +427,7 @@
     ]
   },
   "resources/js/modules/projects/project-detail.js": {
-    "file": "assets/project-detail-DEjJ7Rog.js",
+    "file": "assets/project-detail-DpDHyVvi.js",
     "name": "project-detail",
     "src": "resources/js/modules/projects/project-detail.js",
     "isEntry": true,
@@ -438,6 +438,7 @@
       "_estimated-time-input-CIuy8ceU.js",
       "_tom-select-0sN9vRSW.js",
       "resources/js/modules/projects/project-tasks.js",
+      "resources/js/modules/ticket/ticket.js",
       "_timepicker-BgMmsOv3.js",
       "_weekpicker-CPVHNp86.js",
       "resources/js/modules/task-list-create.js",
@@ -685,7 +686,7 @@
     "isEntry": true
   },
   "resources/js/modules/ticket/ticket.js": {
-    "file": "assets/ticket-XpIeWCx4.js",
+    "file": "assets/ticket-UNsCOZBZ.js",
     "name": "ticket",
     "src": "resources/js/modules/ticket/ticket.js",
     "isEntry": true,
