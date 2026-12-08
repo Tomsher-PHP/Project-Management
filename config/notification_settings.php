@@ -162,6 +162,64 @@ return [
         'sort_order' => 6
     ],
 
+    //-------------Ticket Management--------------
+    'ticket_created' => [
+        'label' => 'Ticket Created',
+        'subtitle' => 'New support tickets are created.',
+        'group' => 'Ticket Management',
+        'action' => 'ticket_created',
+        'icon_bg' => '#2DD4BF',
+        'icon' => '
+            <svg viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="30" cy="30" r="30" fill="#2DD4BF"/>
+                <path d="M18 23a2 2 0 0 1 2-2h20a2 2 0 0 1 2 2v4a3 3 0 0 0 0 6v4a2 2 0 0 1-2 2H20a2 2 0 0 1-2-2v-4a3 3 0 0 0 0-6v-4z" fill="white"/>
+                <path d="M27 30h6M30 27v6" stroke="#2DD4BF" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+        ',
+        'in_app' => true,
+        'email' => true,
+        'sort_order' => 1
+    ],
+
+    'ticket_status_changed' => [
+        'label' => 'Ticket Status Change',
+        'subtitle' => 'Ticket status is updated.',
+        'group' => 'Ticket Management',
+        'action' => 'ticket_status_changed',
+        'icon_bg' => '#22C55E',
+        'icon' => '
+            <svg viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="30" cy="30" r="30" fill="#22C55E"/>
+                <path d="M20 31a10 10 0 0 1 17-7" stroke="white" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+                <path d="M37 24v6h-6" stroke="white" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M40 29a10 10 0 0 1-17 7" stroke="white" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+                <path d="M23 36v-6h6" stroke="white" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="30" cy="30" r="3.5" fill="white"/>
+            </svg>
+        ',
+        'in_app' => true,
+        'email' => true,
+        'sort_order' => 2
+    ],
+
+    'ticket_reply' => [
+        'label' => 'Ticket Reply',
+        'subtitle' => 'New replies or internal notes are added to a ticket.',
+        'group' => 'Ticket Management',
+        'action' => 'ticket_reply',
+        'icon_bg' => '#FFC837',
+        'icon' => '
+            <svg viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="30" cy="30" r="30" fill="#FFC837"/>
+                <path d="M18 22a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H27l-6 5v-5h0a3 3 0 0 1-3-3V22z" fill="white"/>
+                <path d="M24 26h12M24 30h8" stroke="#FFC837" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+        ',
+        'in_app' => true,
+        'email' => true,
+        'sort_order' => 3
+    ],
+
     //-------------Team & Shift-------------------
     'team_assigned' => [
         'label' => 'Team Assigned',

@@ -90,6 +90,13 @@ return [
     ['name' => 'task.move',               'label' => 'Task', 'sort_order' => 7160, 'default_checked' => false],
     ['name' => 'task.quick_task',         'label' => 'Task', 'sort_order' => 7165, 'default_checked' => false],
 
+    // Ticket Management
+    ['name' => 'ticket.view_all',         'label' => 'Ticket',    'sort_order' => 7200, 'default_checked' => false],
+    ['name' => 'ticket.view',             'label' => 'Ticket',    'sort_order' => 7210, 'default_checked' => false],
+    ['name' => 'ticket.create',           'label' => 'Ticket',    'sort_order' => 7220, 'default_checked' => false],
+    ['name' => 'ticket.edit',             'label' => 'Ticket',    'sort_order' => 7230, 'default_checked' => false],
+    ['name' => 'ticket.reply',            'label' => 'Ticket',    'sort_order' => 7240, 'default_checked' => false],
+
     // SCHEDULE SHIFT
     ['name' => 'schedule_shift.view',   'label' => 'Schedule Shift', 'sort_order' => 8000, 'default_checked' => false],
     ['name' => 'schedule_shift.create', 'label' => 'Schedule Shift', 'sort_order' => 8020, 'default_checked' => false],
@@ -340,12 +347,15 @@ return [
     ['name' => 'data_sync_settings.edit',   'label' => 'Settings - Data Sync', 'sort_order' => 69340, 'default_checked' => false],
     ['name' => 'data_sync_settings.delete', 'label' => 'Settings - Data Sync', 'sort_order' => 69360, 'default_checked' => false],
 
+    // Ticket Settings
+    ['name' => 'ticket_settings.view',          'label' => 'Settings - Ticket Settings',          'sort_order' => 69400, 'default_checked' => false],
+    ['name' => 'ticket_settings.create',        'label' => 'Settings - Ticket Settings',        'sort_order' => 69410, 'default_checked' => false],
+    ['name' => 'ticket_settings.edit',          'label' => 'Settings - Ticket Settings',          'sort_order' => 69420, 'default_checked' => false],
+    ['name' => 'ticket_settings.delete',        'label' => 'Settings - Ticket Settings',        'sort_order' => 69440, 'default_checked' => false],
+
     // ---------------------------------------------------------------------------------------------------------------------------------
     // CONFIGURATION  -- Last Settings Module
     ['name' => 'configuration.view', 'label' => 'Settings - Configuration', 'sort_order' => 100000, 'default_checked' => false],
     ['name' => 'configuration.edit', 'label' => 'Settings - Configuration', 'sort_order' => 100020, 'default_checked' => false],
-
-
-
 
 ];

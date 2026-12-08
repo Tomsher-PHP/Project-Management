@@ -40,7 +40,9 @@ class Attachment extends Model
     public static function booted()
     {
         static::creating(function ($model) {
-            $model->added_by = Auth::id() ?? null;
+            if (! array_key_exists('added_by', $model->getAttributes())) {
+                $model->added_by = Auth::id() ?? null;
+            }
         });
     }
 

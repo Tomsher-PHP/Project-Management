@@ -93,10 +93,7 @@ class LeaveChangeRequestController extends Controller
     /**
      * Store a leave change request.
      */
-    public function store(
-        StoreLeaveChangeRequest $request,
-        LeaveRequest $leaveRequest
-    ): RedirectResponse {
+    public function store(StoreLeaveChangeRequest $request, LeaveRequest $leaveRequest): RedirectResponse {
         $this->ensureCanRequestChange($leaveRequest);
 
         if ($leaveRequest->status !== 'approved') {
@@ -142,7 +139,7 @@ class LeaveChangeRequestController extends Controller
             $employee->manager->id ?? null,
         ])
             ->filter()
-            ->map(fn ($id) => (int) $id)
+            ->map(fn($id) => (int) $id)
             ->unique()
             ->values()
             ->all();
@@ -152,7 +149,7 @@ class LeaveChangeRequestController extends Controller
             ->where('is_super_admin', true)
             ->where('is_active', true)
             ->pluck('id')
-            ->map(fn ($id) => (int) $id)
+            ->map(fn($id) => (int) $id)
             ->all();
 
         $assignedTo = array_values(array_unique(array_merge(
@@ -187,7 +184,7 @@ class LeaveChangeRequestController extends Controller
                 if ($lockedLeave->status !== 'approved') {
                     throw ValidationException::withMessages([
                         'leave_request' =>
-                            'The original leave is no longer approved.',
+                        'The original leave is no longer approved.',
                     ]);
                 }
 
@@ -200,7 +197,7 @@ class LeaveChangeRequestController extends Controller
                 if ($pendingExists) {
                     throw ValidationException::withMessages([
                         'leave_request' =>
-                            'A leave change request is already pending.',
+                        'A leave change request is already pending.',
                     ]);
                 }
 
@@ -304,9 +301,7 @@ class LeaveChangeRequestController extends Controller
     /**
      * Display change request details.
      */
-    public function show(
-        LeaveChangeRequest $leaveChangeRequest
-    ): View {
+    public function show(LeaveChangeRequest $leaveChangeRequest): View {
         $this->authorizeView($leaveChangeRequest);
 
         $leaveChangeRequest->load([
@@ -327,9 +322,7 @@ class LeaveChangeRequestController extends Controller
     /**
      * Approve a pending leave change request.
      */
-    public function approve(
-        LeaveChangeRequest $leaveChangeRequest
-    ): RedirectResponse {
+    public function approve(LeaveChangeRequest $leaveChangeRequest): RedirectResponse {
         $this->authorizeApprove($leaveChangeRequest);
 
         try {
@@ -343,7 +336,7 @@ class LeaveChangeRequestController extends Controller
                 if ($change->status !== 'pending') {
                     throw ValidationException::withMessages([
                         'status' =>
-                            'Only pending leave change requests can be approved.',
+                        'Only pending leave change requests can be approved.',
                     ]);
                 }
 
@@ -355,7 +348,7 @@ class LeaveChangeRequestController extends Controller
                 if (!$leave || $leave->status !== 'approved') {
                     throw ValidationException::withMessages([
                         'leave_request' =>
-                            'The original leave could not be found or is no longer approved.',
+                        'The original leave could not be found or is no longer approved.',
                     ]);
                 }
 
@@ -365,7 +358,7 @@ class LeaveChangeRequestController extends Controller
                 if ($newTo->lt($newFrom)) {
                     throw ValidationException::withMessages([
                         'new_to_date' =>
-                            'The new end date must be on or after the start date.',
+                        'The new end date must be on or after the start date.',
                     ]);
                 }
 
@@ -375,7 +368,7 @@ class LeaveChangeRequestController extends Controller
                 ) {
                     throw ValidationException::withMessages([
                         'new_to_date' =>
-                            'A half-day leave must start and end on the same date.',
+                        'A half-day leave must start and end on the same date.',
                     ]);
                 }
 
@@ -389,7 +382,7 @@ class LeaveChangeRequestController extends Controller
                 if ($overlap) {
                     throw ValidationException::withMessages([
                         'new_from_date' =>
-                            'The new dates overlap with another pending or approved leave.',
+                        'The new dates overlap with another pending or approved leave.',
                     ]);
                 }
 
@@ -535,10 +528,7 @@ class LeaveChangeRequestController extends Controller
     /**
      * Reject a pending leave change request.
      */
-    public function reject(
-        Request $request,
-        LeaveChangeRequest $leaveChangeRequest
-    ): RedirectResponse {
+    public function reject(Request $request, LeaveChangeRequest $leaveChangeRequest): RedirectResponse {
         $this->authorizeReject($leaveChangeRequest);
 
         $validated = $request->validate([
@@ -558,7 +548,7 @@ class LeaveChangeRequestController extends Controller
                 if ($change->status !== 'pending') {
                     throw ValidationException::withMessages([
                         'status' =>
-                            'Only pending leave change requests can be rejected.',
+                        'Only pending leave change requests can be rejected.',
                     ]);
                 }
 
@@ -570,7 +560,7 @@ class LeaveChangeRequestController extends Controller
                 if (!$leave) {
                     throw ValidationException::withMessages([
                         'leave_request' =>
-                            'The original leave request could not be found.',
+                        'The original leave request could not be found.',
                     ]);
                 }
 
@@ -627,9 +617,7 @@ class LeaveChangeRequestController extends Controller
     /**
      * Cancel a pending change request.
      */
-    public function cancel(
-        LeaveChangeRequest $leaveChangeRequest
-    ): RedirectResponse {
+    public function cancel(LeaveChangeRequest $leaveChangeRequest): RedirectResponse {
         $user = auth()->user();
 
         $isOwner = (int) $leaveChangeRequest->requested_by === (int) $user->id;
@@ -665,7 +653,7 @@ class LeaveChangeRequestController extends Controller
                 if ($change->status !== 'pending') {
                     throw ValidationException::withMessages([
                         'status' =>
-                            'Only pending leave change requests can be cancelled.',
+                        'Only pending leave change requests can be cancelled.',
                     ]);
                 }
 
@@ -709,14 +697,7 @@ class LeaveChangeRequestController extends Controller
     /**
      * Restore balance used by the original approved leave.
      */
-    protected function restoreOldBalance(
-        LeaveRequest $leave,
-        $fromDate,
-        $toDate,
-        float $duration,
-        float $paidDays,
-        float $unpaidDays
-    ): void {
+    protected function restoreOldBalance(LeaveRequest $leave, $fromDate, $toDate, float $duration, float $paidDays, float $unpaidDays): void {
         $from = Carbon::parse($fromDate)->startOfDay();
         $to = Carbon::parse($toDate)->startOfDay();
 
@@ -765,14 +746,8 @@ class LeaveChangeRequestController extends Controller
      * Follows the monthly entitlement and paid/unpaid allocation
      * pattern used by LeaveRequestController.
      */
-    protected function applyNewBalance(
-        LeaveRequest $leave,
-        int $newLeaveTypeId,
-        string $dayType,
-        Carbon $from,
-        Carbon $to,
-        float $duration
-    ): array {
+    protected function applyNewBalance(LeaveRequest $leave, int $newLeaveTypeId, string $dayType, Carbon $from, Carbon $to, float $duration): array
+    {
         $balance = UserLeaveBalance::query()
             ->where('user_id', $leave->user_id)
             ->where('leave_type_id', $newLeaveTypeId)
@@ -860,11 +835,8 @@ class LeaveChangeRequestController extends Controller
     /**
      * Calculate paid leave already used in the given month.
      */
-    protected function getApprovedMonthlyPaidUsage(
-        LeaveRequest $currentLeave,
-        int $leaveTypeId,
-        Carbon $date
-    ): float {
+    protected function getApprovedMonthlyPaidUsage(LeaveRequest $currentLeave, int $leaveTypeId, Carbon $date): float
+    {
         $monthStart = $date->copy()->startOfMonth();
         $monthEnd = $date->copy()->endOfMonth();
 
@@ -924,12 +896,8 @@ class LeaveChangeRequestController extends Controller
     /**
      * Find a pending or approved leave overlapping the new dates.
      */
-    protected function findOverlappingLeave(
-        int $userId,
-        Carbon $from,
-        Carbon $to,
-        ?int $ignoreLeaveRequestId = null
-    ): ?LeaveRequest {
+    protected function findOverlappingLeave(int $userId, Carbon $from, Carbon $to, ?int $ignoreLeaveRequestId = null): ?LeaveRequest
+    {
         $query = LeaveRequest::query()
             ->where('user_id', $userId)
             ->whereIn('status', ['pending', 'approved'])
@@ -975,26 +943,17 @@ class LeaveChangeRequestController extends Controller
             'action' => $action,
             'old_status' => $oldStatus,
             'new_status' => $newStatus,
-            'old_from_date' => $oldFrom
-                ? Carbon::parse($oldFrom)->toDateString()
-                : null,
-            'old_to_date' => $oldTo
-                ? Carbon::parse($oldTo)->toDateString()
-                : null,
-            'new_from_date' => $newFrom
-                ? Carbon::parse($newFrom)->toDateString()
-                : null,
-            'new_to_date' => $newTo
-                ? Carbon::parse($newTo)->toDateString()
-                : null,
+            'old_from_date' => $oldFrom ? Carbon::parse($oldFrom)->toDateString() : null,
+            'old_to_date' => $oldTo ? Carbon::parse($oldTo)->toDateString() : null,
+            'new_from_date' => $newFrom ? Carbon::parse($newFrom)->toDateString() : null,
+            'new_to_date' => $newTo ? Carbon::parse($newTo)->toDateString() : null,
             'reason' => $reason,
             'metadata' => $metadata,
         ]);
     }
 
-    protected function ensureCanRequestChange(
-        LeaveRequest $leaveRequest
-    ): void {
+    protected function ensureCanRequestChange(LeaveRequest $leaveRequest): void
+    {
         $user = auth()->user();
 
         if (!$user) {
@@ -1017,9 +976,8 @@ class LeaveChangeRequestController extends Controller
         }
     }
 
-    protected function authorizeView(
-        LeaveChangeRequest $change
-    ): void {
+    protected function authorizeView(LeaveChangeRequest $change): void
+    {
         $user = auth()->user();
 
         if (!$user) {
@@ -1038,9 +996,8 @@ class LeaveChangeRequestController extends Controller
         abort(403);
     }
 
-    protected function authorizeApprove(
-        LeaveChangeRequest $change
-    ): void {
+    protected function authorizeApprove(LeaveChangeRequest $change): void
+    {
         $user = auth()->user();
 
         if (!$user) {
@@ -1064,9 +1021,8 @@ class LeaveChangeRequestController extends Controller
         }
     }
 
-    protected function authorizeReject(
-        LeaveChangeRequest $change
-    ): void {
+    protected function authorizeReject(LeaveChangeRequest $change): void
+    {
         $user = auth()->user();
 
         if (!$user) {
@@ -1090,10 +1046,8 @@ class LeaveChangeRequestController extends Controller
         }
     }
 
-    protected function isAssignedToUser(
-        LeaveChangeRequest $change,
-        int $userId
-    ): bool {
+    protected function isAssignedToUser(LeaveChangeRequest $change, int $userId): bool
+    {
         $assignedTo = $change->assigned_to;
 
         if (is_string($assignedTo)) {
@@ -1112,46 +1066,40 @@ class LeaveChangeRequestController extends Controller
 
                 return $item;
             })
-            ->filter(fn ($id) => is_numeric($id))
-            ->map(fn ($id) => (int) $id)
+            ->filter(fn($id) => is_numeric($id))
+            ->map(fn($id) => (int) $id)
             ->all();
 
         return in_array($userId, $ids, true);
     }
 
-    protected function sendSubmittedNotification(
-        LeaveChangeRequest $change
-    ): void {
+    protected function sendSubmittedNotification(LeaveChangeRequest $change): void
+    {
         if (method_exists(
             $this->notificationService,
             'notifyLeaveChangeRequestSubmitted'
         )) {
-            $this->notificationService
-                ->notifyLeaveChangeRequestSubmitted($change);
+            $this->notificationService->notifyLeaveChangeRequestSubmitted($change);
         }
     }
 
-    protected function sendApprovedNotification(
-        LeaveChangeRequest $change
-    ): void {
+    protected function sendApprovedNotification(LeaveChangeRequest $change): void
+    {
         if (method_exists(
             $this->notificationService,
             'notifyLeaveChangeRequestApproved'
         )) {
-            $this->notificationService
-                ->notifyLeaveChangeRequestApproved($change);
+            $this->notificationService->notifyLeaveChangeRequestApproved($change);
         }
     }
 
-    protected function sendRejectedNotification(
-        LeaveChangeRequest $change
-    ): void {
+    protected function sendRejectedNotification(LeaveChangeRequest $change): void
+    {
         if (method_exists(
             $this->notificationService,
             'notifyLeaveChangeRequestRejected'
         )) {
-            $this->notificationService
-                ->notifyLeaveChangeRequestRejected($change);
+            $this->notificationService->notifyLeaveChangeRequestRejected($change);
         }
     }
 }

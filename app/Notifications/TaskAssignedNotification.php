@@ -71,6 +71,9 @@ class TaskAssignedNotification extends Notification implements ShouldQueue
         $actor = $this->personalizedName($recipientId, 'actor', 'A team member');
         $assignee = $this->personalizedName($recipientId, 'assignee', 'Unassigned');
         $task = $this->emailSubjectContext['task_name'] ?? 'Task';
+        $ticketNumber = $this->emailSubjectContext['ticket_number'] ?? 'Ticket';
+        $ticketSubject = $this->emailSubjectContext['ticket_subject'] ?? null;
+        $ticketLabel = filled($ticketSubject) ? "{$ticketNumber} - {$ticketSubject}" : $ticketNumber;
 
         return match ($this->emailSubjectContext['type'] ?? null) {
             'task_assignment' => ucfirst("{$actor} assigned {$task} to {$assignee}"),
@@ -100,6 +103,9 @@ class TaskAssignedNotification extends Notification implements ShouldQueue
             'meeting_removed' => "Removed from Meeting by {$actor}",
             'meeting_status_change' => "Meeting Status Changed by {$actor}",
             'meeting_reminder' => "Upcoming Meeting Reminder: {$task}",
+            'ticket_created' => "New Ticket Created ({$ticketLabel}) by {$actor}",
+            'ticket_status_changed' => "Ticket Status Updated ({$ticketLabel}) by {$actor}",
+            'ticket_reply' => "New Reply on Ticket ({$ticketLabel}) by {$actor}",
             default => null,
         };
     }

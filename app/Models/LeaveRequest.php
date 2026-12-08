@@ -24,138 +24,57 @@ class LeaveRequest extends Model
         'user_id',
         'leave_type_id',
         'assigned_to',
-
-        /*
-         * Leave type / day type.
-         */
         'type',
         'half_day_type',
-
-        /*
-         * Requested information.
-         */
         'requested_from_date',
         'requested_to_date',
         'duration',
         'return_to_work_date',
-
         'reason',
-
-        /*
-         * Status.
-         */
         'status',
-
-        /*
-         * Approval information.
-         */
         'approver_comment',
         'approved_by',
+        'notified_by',
         'approved_from_date',
         'approved_to_date',
         'approved_duration',
         'approved_at',
-
-        /*
-         * Rejection information.
-         */
         'rejected_by',
         'rejected_at',
-
-        /*
-         * Cancellation information.
-         */
         'cancelled_by',
         'cancelled_at',
         'cancellation_reason',
-
-        /*
-         * Submission information.
-         */
         'submitted_at',
-
-        /*
-         * Other fields.
-         */
         'sort_order',
         'is_system',
         'is_active',
-
-        /*
-         * Paid / unpaid allocation.
-         */
         'paid_days',
         'unpaid_days',
-
-        /*
-         * User who created/added the request.
-         */
         'added_by',
     ];
 
     protected $casts = [
-
-        /*
-         * Multiple approvers.
-         */
         'assigned_to' => 'array',
-
-        /*
-         * Requested dates.
-         */
         'requested_from_date' => 'date',
         'requested_to_date' => 'date',
-
-        /*
-         * Approved dates.
-         */
         'approved_from_date' => 'date',
         'approved_to_date' => 'date',
-
-        /*
-         * Date/time fields.
-         */
         'submitted_at' => 'datetime',
         'approved_at' => 'datetime',
         'rejected_at' => 'datetime',
         'cancelled_at' => 'datetime',
-
-        /*
-         * Duration fields.
-         */
         'duration' => 'decimal:2',
         'approved_duration' => 'decimal:2',
-
         'return_to_work_date' => 'date',
-
-        /*
-         * Paid / unpaid leave allocation.
-         */
         'paid_days' => 'decimal:2',
         'unpaid_days' => 'decimal:2',
-
-        /*
-         * Boolean fields.
-         */
         'is_system' => 'boolean',
         'is_active' => 'boolean',
-
-        /*
-         * Half-day type.
-         */
         'half_day_type' => 'string',
-
-        /*
-         * User who added the request.
-         */
         'added_by' => 'integer',
+        'notified_by' => 'array',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | Relationships
-    |--------------------------------------------------------------------------
-    */
 
     /**
      * Employee for whom the leave request was created.
@@ -298,18 +217,43 @@ class LeaveRequest extends Model
         );
     }
 
+    /**
+     * Leave change requests for this leave request.
+     */
     public function changeRequests()
     {
         return $this->hasMany(LeaveChangeRequest::class);
     }
 
-
+    /**
+     * Leave cancellation requests for this leave request.
+     */
     public function cancellationRequests()
     {
         return $this->hasMany(
             \App\Models\LeaveCancellationRequest::class,
             'leave_request_id'
         );
+    }
+
+    /**
+     * Add a user to the leave acknowledgement list.
+     *
+     * @param int $userId
+     * @return void
+     */
+    public function addNotifiedUser(int $userId): void
+    {
+        $notifiedBy = array_map(
+            'intval',
+            $this->notified_by ?? []
+        );
+
+        if (!in_array($userId, $notifiedBy, true)) {
+            $notifiedBy[] = $userId;
+        }
+
+        $this->notified_by = array_values($notifiedBy);
     }
 
 }
