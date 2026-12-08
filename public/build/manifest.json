@@ -105,11 +105,11 @@
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-H9614ZYw.css",
+    "file": "assets/app-DxmJnjo6.css",
     "src": "resources/css/app.css"
   },
   "resources/css/customer-portal/app.css": {
-    "file": "assets/app-DNHqxZyQ.css",
+    "file": "assets/app-DTnhoV5h.css",
     "src": "resources/css/customer-portal/app.css",
     "isEntry": true,
     "name": "app",
@@ -178,7 +178,7 @@
     ]
   },
   "resources/js/customer-portal/app.js": {
-    "file": "assets/app-6udffGnl.js",
+    "file": "assets/app-BQ1qQWY_.js",
     "name": "app",
     "src": "resources/js/customer-portal/app.js",
     "isEntry": true,
@@ -427,7 +427,7 @@
     ]
   },
   "resources/js/modules/projects/project-detail.js": {
-    "file": "assets/project-detail-1b4EzoY3.js",
+    "file": "assets/project-detail-DEjJ7Rog.js",
     "name": "project-detail",
     "src": "resources/js/modules/projects/project-detail.js",
     "isEntry": true,
@@ -683,6 +683,16 @@
     "name": "team",
     "src": "resources/js/modules/team.js",
     "isEntry": true
+  },
+  "resources/js/modules/ticket/ticket.js": {
+    "file": "assets/ticket-XpIeWCx4.js",
+    "name": "ticket",
+    "src": "resources/js/modules/ticket/ticket.js",
+    "isEntry": true,
+    "imports": [
+      "_alert-kNjqpuwD.js",
+      "_sweetalert2.esm.all-YZDMVk0e.js"
+    ]
   },
   "resources/js/modules/users/change-password.js": {
     "file": "assets/change-password-DUifD9xf.js",
