@@ -15,8 +15,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use App\Models\TaskStatusHistory;
-use App\Models\TaskTimeLog;
 
 class TaskReportService
 {

@@ -489,7 +489,7 @@ class MilestoneReportExport implements FromCollection, WithCustomStartCell, With
         $progressPercentage = ($actualSeconds / $estimatedSeconds) * 100;
 
         return match (true) {
-            $progressPercentage <= 50 => ['fill' => 'DCFCE7', 'text' => '16A34A'],
+            $progressPercentage <= 90 => ['fill' => 'DCFCE7', 'text' => '16A34A'],
             $progressPercentage <= 100 => ['fill' => 'FFEDD5', 'text' => 'EA580C'],
             default => ['fill' => 'FEE2E2', 'text' => 'DC2626'],
         };

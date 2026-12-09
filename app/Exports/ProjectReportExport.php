@@ -70,7 +70,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
 
     public function startCell(): string
     {
-        return 'A'.$this->tableStartRow();
+        return 'A' . $this->tableStartRow();
     }
 
     public function registerEvents(): array
@@ -114,8 +114,8 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
             'estimated_hours' => $timeline ? formatSecondsToHoursMinutes($metrics['estimated_seconds']) : '-',
             'customer_estimated_hours' => $timeline ? formatSecondsToHoursMinutes($metrics['customer_estimated_seconds']) : '-',
             'actual_hours' => $timeline ? formatSecondsToHoursMinutes($metrics['actual_seconds']) : '-',
-            'progress' => $timeline ? $progressPercentage.'%' : '-',
-            'customer_progress' => $timeline ? $customerProgressPercentage.'%' : '-',
+            'progress' => $timeline ? $progressPercentage . '%' : '-',
+            'customer_progress' => $timeline ? $customerProgressPercentage . '%' : '-',
             'priority' => $this->resolvePriorityLabel($project->priority),
             'milestone_status' => sprintf(
                 '%d / %d',
@@ -161,9 +161,9 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
 
         foreach ($this->filterSummary as $label => $value) {
             if ($lastColumn === 'A') {
-                $sheet->setCellValue("A{$row}", $label.': '.$value);
+                $sheet->setCellValue("A{$row}", $label . ': ' . $value);
             } else {
-                $sheet->setCellValue("A{$row}", $label.':');
+                $sheet->setCellValue("A{$row}", $label . ':');
                 $sheet->setCellValue("B{$row}", $value);
                 $sheet->mergeCells("B{$row}:{$lastColumn}{$row}");
             }
@@ -184,7 +184,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
         }
 
         if ($lastColumn === 'A') {
-            $sheet->setCellValue("A{$row}", 'Generated At: '.$this->generatedAtLabel());
+            $sheet->setCellValue("A{$row}", 'Generated At: ' . $this->generatedAtLabel());
         } else {
             $sheet->setCellValue("A{$row}", 'Generated At:');
             $sheet->setCellValue("B{$row}", $this->generatedAtLabel());
@@ -239,7 +239,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
         $sheet->getRowDimension($headerRow)->setRowHeight(24);
 
         if ($lastDataRow > $headerRow) {
-            $bodyRange = 'A'.($headerRow + 1).":{$lastColumn}{$lastDataRow}";
+            $bodyRange = 'A' . ($headerRow + 1) . ":{$lastColumn}{$lastDataRow}";
 
             $sheet->getStyle($bodyRange)->applyFromArray([
                 'font' => [
@@ -269,13 +269,13 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
             }
         }
 
-        $sheet->freezePane('A'.($headerRow + 1));
+        $sheet->freezePane('A' . ($headerRow + 1));
 
         $columnKeys = array_keys($this->columns);
 
         foreach ($columnKeys as $index => $columnKey) {
             $columnLetter = Coordinate::stringFromColumnIndex($index + 1);
-            $range = "{$columnLetter}{$headerRow}:{$columnLetter}".max($lastDataRow, $headerRow);
+            $range = "{$columnLetter}{$headerRow}:{$columnLetter}" . max($lastDataRow, $headerRow);
 
             $sheet->getStyle($range)->getAlignment()->setHorizontal(
                 in_array($columnKey, ['start_date', 'end_date', 'customer_end_date', 'estimated_hours', 'customer_estimated_hours', 'actual_hours', 'progress', 'customer_progress', 'milestone_status'], true)
@@ -299,7 +299,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
             $sheet->getColumnDimension($columnLetter)->setWidth($width);
 
             if (in_array($columnKey, $wrapColumns, true)) {
-                $sheet->getStyle("{$columnLetter}{$headerRow}:{$columnLetter}".max($headerRow, $lastDataRow))
+                $sheet->getStyle("{$columnLetter}{$headerRow}:{$columnLetter}" . max($headerRow, $lastDataRow))
                     ->getAlignment()
                     ->setWrapText(true);
             }
@@ -331,7 +331,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
             if ($timeline && isset($columnIndexes['progress'])) {
                 $this->applyProgressBadgeStyle(
                     $sheet,
-                    Coordinate::stringFromColumnIndex($columnIndexes['progress'] + 1).$rowNumber,
+                    Coordinate::stringFromColumnIndex($columnIndexes['progress'] + 1) . $rowNumber,
                     $metrics['estimated_seconds'],
                     $metrics['actual_seconds']
                 );
@@ -340,7 +340,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
             if ($timeline && isset($columnIndexes['customer_progress'])) {
                 $this->applyProgressBadgeStyle(
                     $sheet,
-                    Coordinate::stringFromColumnIndex($columnIndexes['customer_progress'] + 1).$rowNumber,
+                    Coordinate::stringFromColumnIndex($columnIndexes['customer_progress'] + 1) . $rowNumber,
                     $metrics['customer_estimated_seconds'],
                     $metrics['actual_seconds']
                 );
@@ -411,11 +411,13 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
             $summary['Project Flow'] = implode(', ', $projectFlows);
         }
 
-        foreach ([
-            'Project' => [Project::class, 'id'],
-            'Customer' => [Customer::class, 'customer_id'],
-            'Project Status' => [ProjectStatus::class, 'status_id'],
-        ] as $label => [$modelClass, $requestKey]) {
+        foreach (
+            [
+                'Project' => [Project::class, 'id'],
+                'Customer' => [Customer::class, 'customer_id'],
+                'Project Status' => [ProjectStatus::class, 'status_id'],
+            ] as $label => [$modelClass, $requestKey]
+        ) {
             $names = $this->resolveFilterNames($modelClass, $requestKey);
 
             if ($names !== []) {
@@ -443,7 +445,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
             }
 
             return AppServiceProvider::formatAppDate($startDate->toDateString())
-                .' - '.
+                . ' - ' .
                 AppServiceProvider::formatAppDate($endDate->toDateString());
         }
 
@@ -458,7 +460,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
     {
         $selectedFlows = collect($this->filters['project_flow'] ?? [])
             ->flatten()
-            ->map(fn ($value) => trim((string) $value))
+            ->map(fn($value) => trim((string) $value))
             ->filter()
             ->values();
 
@@ -469,8 +471,8 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
         $flowLabels = collect(config('project_constants.project_flows', []));
 
         return $selectedFlows
-            ->map(fn (string $flow) => $flowLabels->get($flow))
-            ->filter(fn ($label) => filled($label))
+            ->map(fn(string $flow) => $flowLabels->get($flow))
+            ->filter(fn($label) => filled($label))
             ->unique()
             ->values()
             ->all();
@@ -480,7 +482,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
     {
         $selectedPriorities = collect($this->filters['priority'] ?? [])
             ->flatten()
-            ->map(fn ($value) => trim((string) $value))
+            ->map(fn($value) => trim((string) $value))
             ->filter()
             ->values();
 
@@ -489,8 +491,8 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
         }
 
         return $selectedPriorities
-            ->map(fn (string $priority) => $this->resolvePriorityLabel($priority))
-            ->filter(fn (string $label) => $label !== '-')
+            ->map(fn(string $priority) => $this->resolvePriorityLabel($priority))
+            ->filter(fn(string $label) => $label !== '-')
             ->unique()
             ->values()
             ->all();
@@ -500,9 +502,9 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
     {
         $selectedIds = collect($this->filters[$requestKey] ?? [])
             ->flatten()
-            ->filter(fn ($value) => filled($value))
-            ->map(fn ($value) => (int) $value)
-            ->filter(fn (int $value) => $value > 0)
+            ->filter(fn($value) => filled($value))
+            ->map(fn($value) => (int) $value)
+            ->filter(fn(int $value) => $value > 0)
             ->values();
 
         if ($selectedIds->isEmpty()) {
@@ -514,8 +516,8 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
             ->pluck('name', 'id');
 
         return $selectedIds
-            ->map(fn (int $id) => $namesById->get($id))
-            ->filter(fn ($name) => filled($name))
+            ->map(fn(int $id) => $namesById->get($id))
+            ->filter(fn($name) => filled($name))
             ->unique()
             ->values()
             ->all();
@@ -527,7 +529,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
             return '-';
         }
 
-        return config('project_constants.project_priorities.'.$priority.'.label')
+        return config('project_constants.project_priorities.' . $priority . '.label')
             ?? ucfirst(str_replace('_', ' ', $priority));
     }
 
@@ -596,7 +598,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
             : 0;
 
         return match (true) {
-            $progressPercentage <= 50 => ['fill' => 'DCFCE7', 'text' => '16A34A'],
+            $progressPercentage <= 90 => ['fill' => 'DCFCE7', 'text' => '16A34A'],
             $progressPercentage <= 100 => ['fill' => 'FFEDD5', 'text' => 'EA580C'],
             default => ['fill' => 'FEE2E2', 'text' => 'DC2626'],
         };
@@ -628,7 +630,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
             return null;
         }
 
-        $configuredColor = (string) config('project_constants.project_priorities.'.$priority.'.color', '');
+        $configuredColor = (string) config('project_constants.project_priorities.' . $priority . '.color', '');
 
         return match ($configuredColor) {
             'red' => ['fill' => 'DC2626', 'text' => 'FFFFFF'],
@@ -665,7 +667,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
 
         if (preg_match('/^[0-9a-fA-F]{3}$/', $normalized) === 1) {
             return strtoupper(implode('', array_map(
-                fn (string $char) => $char.$char,
+                fn(string $char) => $char . $char,
                 str_split($normalized)
             )));
         }
@@ -697,16 +699,16 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
 
     protected function resolveColumnWidth(string $columnKey, float $minWidth, float $maxWidth): float
     {
-        $values = $this->rows->map(fn (array $row) => $this->resolveColumnValue(
+        $values = $this->rows->map(fn(array $row) => $this->resolveColumnValue(
             $row['project'],
             $row['timeline'],
             $columnKey
         ))
             ->push($this->columns[$columnKey] ?? '')
-            ->filter(fn ($value) => is_string($value));
+            ->filter(fn($value) => is_string($value));
 
         $longestLength = $values
-            ->map(fn (string $value) => mb_strlen(preg_replace('/\s+/', ' ', trim($value))))
+            ->map(fn(string $value) => mb_strlen(preg_replace('/\s+/', ' ', trim($value))))
             ->max() ?? 0;
 
         $calculatedWidth = $longestLength + 2;
@@ -728,7 +730,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
                 ]];
             }
 
-            return $timelines->map(fn ($timeline) => [
+            return $timelines->map(fn($timeline) => [
                 'project' => $project,
                 'timeline' => $timeline,
             ]);
