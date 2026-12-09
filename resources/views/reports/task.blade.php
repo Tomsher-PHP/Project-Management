@@ -315,24 +315,14 @@
                                 @php
                                     $developerNote = $task->developerNotes->first();
 
-                                    $developerNoteText = $developerNote?->note
-                                        ?? $developerNote?->content
-                                        ?? '';
+                                    $developerNoteText = $developerNote?->note ?? ($developerNote?->content ?? '');
 
                                     $developerNotePreview = trim(strip_tags($developerNoteText));
                                 @endphp
 
                                 @if (filled($developerNotePreview))
-                                    <button
-                                        type="button"
-                                        class="group flex w-full min-w-0 items-start gap-2 text-left rounded-md
-                                            transition hover:bg-bgray-50 dark:hover:bg-darkblack-500"
-                                        data-report-developer-note
-                                        data-task-name="{{ $task->name }}"
-                                        data-note="{{ $developerNoteText }}"
-                                        title="View Full Developer Notes"
-                                        aria-label="View full developer notes for {{ $task->name }}"
-                                    >
+                                    <button type="button" class="group flex w-full min-w-0 items-start gap-2 text-left rounded-md
+                                            transition hover:bg-bgray-50 dark:hover:bg-darkblack-500" data-report-developer-note data-task-name="{{ $task->name }}" data-note="{{ $developerNoteText }}" title="View Full Developer Notes" aria-label="View full developer notes for {{ $task->name }}">
                                         <span class="min-w-0 flex-1 break-words group-hover:text-blue-600 dark:group-hover:text-blue-400">
                                             {{ limitStringChar($developerNotePreview, 30) }}
                                         </span>
@@ -406,14 +396,22 @@
         $isAssigneeFilterApplied = $selectedAssigneeFilterIds->isNotEmpty();
 
         $taskFilterDependencies = [
-            'teams' => $teams->map(fn($team) => [
-                'id' => $team->id,
-                'name' => $team->name,
-                'users' => $team->users->map(fn($user) => [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                ])->values(),
-            ])->values(),
+            'teams' => $teams
+                ->map(
+                    fn($team) => [
+                        'id' => $team->id,
+                        'name' => $team->name,
+                        'users' => $team->users
+                            ->map(
+                                fn($user) => [
+                                    'id' => $user->id,
+                                    'name' => $user->name,
+                                ],
+                            )
+                            ->values(),
+                    ],
+                )
+                ->values(),
             'hasExplicitAssigneeFilter' => $isAssigneeFilterApplied,
             'hasAssigneeFilterAppliedParameter' => request()->has('user_filter_applied'),
         ];
@@ -783,54 +781,31 @@
         });
     </script>
 
-{{-- Developer Notes Modal --}}
-<div
-    id="report-developer-note-modal"
-    class="fixed inset-0 z-[100] hidden items-center justify-center bg-black/50 p-4"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="report-developer-note-title"
->
-    <div class="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl bg-white shadow-xl dark:bg-darkblack-600">
+    {{-- Developer Notes Modal --}}
+    <div id="report-developer-note-modal" class="fixed inset-0 z-[100] hidden items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="report-developer-note-title">
+        <div class="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl bg-white shadow-xl dark:bg-darkblack-600">
 
-        <div class="flex items-start justify-between border-b border-gray-200 p-5 dark:border-darkblack-400">
-            <div>
-                <h3
-                    id="report-developer-note-title"
-                    class="text-lg font-semibold text-bgray-900 dark:text-white"
-                >
-                    Developer Notes
-                </h3>
+            <div class="flex items-start justify-between border-b border-gray-200 p-5 dark:border-darkblack-400">
+                <div>
+                    <h3 id="report-developer-note-title" class="text-lg font-semibold text-bgray-900 dark:text-white">
+                        Developer Notes
+                    </h3>
 
-                <p
-                    id="report-developer-note-task"
-                    class="mt-1 text-sm text-bgray-500 dark:text-bgray-300"
-                ></p>
+                    <p id="report-developer-note-task" class="mt-1 text-sm text-bgray-500 dark:text-bgray-300"></p>
+                </div>
+
+                <button type="button" id="report-developer-note-close" class="rounded-lg p-2 text-bgray-500 transition hover:bg-gray-100 dark:hover:bg-darkblack-500" aria-label="Close developer notes">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 6 6 18" />
+                        <path d="m6 6 12 12" />
+                    </svg>
+                </button>
             </div>
 
-            <button
-                type="button"
-                id="report-developer-note-close"
-                class="rounded-lg p-2 text-bgray-500 transition hover:bg-gray-100 dark:hover:bg-darkblack-500"
-                aria-label="Close developer notes"
-            >
-                <svg xmlns="http://www.w3.org/2000/svg"
-                     width="20" height="20" viewBox="0 0 24 24"
-                     fill="none" stroke="currentColor" stroke-width="2"
-                     stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M18 6 6 18"/>
-                    <path d="m6 6 12 12"/>
-                </svg>
-            </button>
+            <div id="report-developer-note-content" class="overflow-y-auto whitespace-pre-wrap break-words p-5 text-sm leading-6 text-bgray-700 dark:text-bgray-200"></div>
+
+
         </div>
-
-        <div
-            id="report-developer-note-content"
-            class="overflow-y-auto whitespace-pre-wrap break-words p-5 text-sm leading-6 text-bgray-700 dark:text-bgray-200"
-        ></div>
-
-
     </div>
-</div>
 
 @endsection
