@@ -87,9 +87,15 @@ class TicketService
     /**
      * Base query for tickets accessible to the given internal employee.
      */
-    public function accessibleQuery(User $user): Builder
+    public function accessibleQuery(User $user, ?Project $project = null): Builder
     {
-        return Ticket::query()->accessibleBy($user);
+        $query = Ticket::query()->accessibleBy($user);
+
+        if ($project !== null) {
+            $query->where('tickets.project_id', $project->getKey());
+        }
+
+        return $query;
     }
 
     /**
@@ -116,14 +122,18 @@ class TicketService
      *
      * @param  array<string, mixed>  $filters
      */
-    public function list(User $user, array $filters = [], ?int $perPage = null): LengthAwarePaginator
+    public function list(User $user, array $filters = [], ?int $perPage = null, ?Project $project = null): LengthAwarePaginator
     {
         $resolvedPerPage = $perPage ?? (int) config('constants.per_page_count', 20);
         if ($resolvedPerPage < 1) {
             $resolvedPerPage = (int) config('constants.per_page_count', 20);
         }
 
-        $query = $this->accessibleQuery($user)
+        if ($project !== null) {
+            unset($filters['project_id'], $filters['customer_id']);
+        }
+
+        $query = $this->accessibleQuery($user, $project)
             ->select('tickets.*')
             ->with([
                 'customer:id,name,customer_code',
@@ -159,9 +169,9 @@ class TicketService
      *
      * @return array<string, int>
      */
-    public function getSummaryCounts(User $user): array
+    public function getSummaryCounts(User $user, ?Project $project = null): array
     {
-        $countsByType = $this->accessibleQuery($user)
+        $countsByType = $this->accessibleQuery($user, $project)
             ->join('ticket_statuses', 'tickets.status_id', '=', 'ticket_statuses.id')
             ->selectRaw('ticket_statuses.type as status_type, COUNT(tickets.id) as aggregate_count')
             ->groupBy('ticket_statuses.type')
@@ -221,27 +231,30 @@ class TicketService
      *
      * @return array<string, mixed>
      */
-    public function getFilterOptions(User $user, ?int $selectedProjectId = null): array
+    public function getFilterOptions(User $user, ?int $selectedProjectId = null, ?Project $fixedProject = null): array
     {
-        $accessibleCustomerIds = $this->accessibleQuery($user)
-            ->distinct()
-            ->pluck('tickets.customer_id');
+        $customers = [];
+        if ($fixedProject === null) {
+            $accessibleCustomerIds = $this->accessibleQuery($user)
+                ->distinct()
+                ->pluck('tickets.customer_id');
 
-        $accessibleProjectCustomerIds = Project::query()
-            ->accessibleBy($user)
-            ->whereNotNull('customer_id')
-            ->distinct()
-            ->pluck('customer_id');
+            $accessibleProjectCustomerIds = Project::query()
+                ->accessibleBy($user)
+                ->whereNotNull('customer_id')
+                ->distinct()
+                ->pluck('customer_id');
 
-        $customerIds = $accessibleCustomerIds->merge($accessibleProjectCustomerIds)->unique()->filter()->values();
+            $customerIds = $accessibleCustomerIds->merge($accessibleProjectCustomerIds)->unique()->filter()->values();
 
-        $customers = Customer::query()
-            ->whereIn('id', $customerIds)
-            ->orderBy('name')
-            ->pluck('name', 'id')
-            ->toArray();
+            $customers = Customer::query()
+                ->whereIn('id', $customerIds)
+                ->orderBy('name')
+                ->pluck('name', 'id')
+                ->toArray();
+        }
 
-        $usedCategoryIds = $this->accessibleQuery($user)->distinct()->pluck('tickets.category_id');
+        $usedCategoryIds = $this->accessibleQuery($user, $fixedProject)->distinct()->pluck('tickets.category_id');
         $categories = TicketCategory::query()
             ->where(function (Builder $q) use ($usedCategoryIds) {
                 $q->where('is_active', true)->orWhereIn('id', $usedCategoryIds);
@@ -251,7 +264,7 @@ class TicketService
             ->pluck('name', 'id')
             ->toArray();
 
-        $usedStatusIds = $this->accessibleQuery($user)->distinct()->pluck('tickets.status_id');
+        $usedStatusIds = $this->accessibleQuery($user, $fixedProject)->distinct()->pluck('tickets.status_id');
         $statuses = TicketStatus::query()
             ->where(function (Builder $q) use ($usedStatusIds) {
                 $q->where('is_active', true)->orWhereIn('id', $usedStatusIds);
@@ -261,7 +274,7 @@ class TicketService
             ->pluck('name', 'id')
             ->toArray();
 
-        $usedAssigneeIds = $this->accessibleQuery($user)->whereNotNull('tickets.assigned_to')->distinct()->pluck('tickets.assigned_to');
+        $usedAssigneeIds = $this->accessibleQuery($user, $fixedProject)->whereNotNull('tickets.assigned_to')->distinct()->pluck('tickets.assigned_to');
         $assignees = User::query()
             ->where(function (Builder $q) use ($usedAssigneeIds) {
                 $q->where(function (Builder $active) {
@@ -273,7 +286,7 @@ class TicketService
             ->toArray();
 
         $selectedProject = null;
-        if ($selectedProjectId) {
+        if ($fixedProject === null && $selectedProjectId) {
             $project = Project::query()
                 ->accessibleBy($user)
                 ->whereKey($selectedProjectId)
@@ -296,6 +309,44 @@ class TicketService
             'assignees' => $assignees,
             'selected_project' => $selectedProject,
         ];
+    }
+
+    /**
+     * Determine whether an employee can create a ticket for the given project.
+     */
+    public function canCreateTicketForProject(User $user, Project $project): bool
+    {
+        if (! $user->is_active || $user->delete_status || $user->trashed()) {
+            return false;
+        }
+
+        if (! $user->is_super_admin && ! $user->can('ticket.create')) {
+            return false;
+        }
+
+        if ($project->trashed() || ! $project->is_active || $project->is_system) {
+            return false;
+        }
+
+        $project->loadMissing(['projectStatus', 'customer']);
+
+        $projectStatus = $project->projectStatus;
+        if (
+            ! $projectStatus
+            || $projectStatus->trashed()
+            || ! in_array($projectStatus->type, self::ELIGIBLE_PROJECT_STATUS_TYPES, true)
+        ) {
+            return false;
+        }
+
+        $customer = $project->customer;
+        if (! $customer || $customer->trashed() || ! $customer->is_active) {
+            return false;
+        }
+
+        return $user->is_super_admin
+            || $user->can('project.view_all_projects')
+            || $project->hasActiveMember($user);
     }
 
     /**
