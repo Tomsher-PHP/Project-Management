@@ -233,21 +233,29 @@
         $isUserFilterApplied = $selectedUserFilterIds->isNotEmpty();
 
         $productivityFilterDependencies = [
-            'teams' => $teams->map(fn($team) => [
-                'id' => $team->id,
-                'name' => $team->name,
-                'users' => $team->users->map(fn($user) => [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                ])->values(),
-            ])->values(),
+            'teams' => $teams
+                ->map(
+                    fn($team) => [
+                        'id' => $team->id,
+                        'name' => $team->name,
+                        'users' => $team->users
+                            ->map(
+                                fn($user) => [
+                                    'id' => $user->id,
+                                    'name' => $user->name,
+                                ],
+                            )
+                            ->values(),
+                    ],
+                )
+                ->values(),
             'hasExplicitUserFilter' => $isUserFilterApplied,
             'hasUserFilterAppliedParameter' => request()->has('user_filter_applied'),
         ];
     @endphp
 
     <x-filters.drawer>
-        <x-filters.date-range label="Date Range" startName="from_date" endName="to_date" />
+        <x-filters.date-range label="Completed Date" startName="from_date" endName="to_date" />
         <x-filters.multi-select name="project_id" label="Project" :options="$projects" />
         <x-filters.multi-select name="teams" label="Teams" :options="$teams" id="productivity-team-filter" />
         <input type="hidden" name="user_filter_applied" id="productivity-user-filter-applied" value="{{ $isUserFilterApplied ? '1' : '0' }}">
