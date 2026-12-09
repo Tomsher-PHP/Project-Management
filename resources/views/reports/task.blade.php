@@ -748,6 +748,64 @@
                 document.body.classList.remove('overflow-hidden');
             };
 
+            const createSafeNoteContent = (html) => {
+                const template = document.createElement('template');
+                template.innerHTML = html;
+
+                const allowedTags = new Set([
+                    'P', 'BR', 'STRONG', 'B', 'EM', 'I', 'U', 'S',
+                    'OL', 'UL', 'LI', 'H1', 'H2', 'H3', 'A', 'BLOCKQUOTE', 'CODE', 'PRE'
+                ]);
+
+                const cleanNode = (node) => {
+                    Array.from(node.childNodes).forEach((child) => {
+                        if (child.nodeType === Node.ELEMENT_NODE) {
+                            if (!allowedTags.has(child.tagName)) {
+                                child.replaceWith(document.createTextNode(child.textContent));
+                                return;
+                            }
+
+                            Array.from(child.attributes).forEach((attribute) => {
+                                if (
+                                    child.tagName !== 'A' ||
+                                    !['href', 'target', 'rel'].includes(attribute.name)
+                                ) {
+                                    child.removeAttribute(attribute.name);
+                                }
+                            });
+
+                            if (child.tagName === 'A') {
+                                const href = child.getAttribute('href') || '';
+                                const protocol = (() => {
+                                    try {
+                                        return new URL(href, window.location.origin).protocol;
+                                    } catch {
+                                        return '';
+                                    }
+                                })();
+
+                                if (!['http:', 'https:', 'mailto:'].includes(protocol)) {
+                                    child.removeAttribute('href');
+                                }
+
+                                child.setAttribute('rel', 'noopener noreferrer');
+                            }
+
+                            cleanNode(child);
+                        } else if (child.nodeType !== Node.TEXT_NODE) {
+                            child.remove();
+                        }
+                    });
+                };
+
+                cleanNode(template.content);
+
+                return {
+                    html: template.innerHTML,
+                    hasElements: template.content.children.length > 0,
+                };
+            };
+
             document.addEventListener('click', (event) => {
                 if (!(event.target instanceof Element)) return;
 
@@ -755,8 +813,11 @@
 
                 if (!button) return;
 
+                const safeNote = createSafeNoteContent(button.dataset.note || '');
+
                 taskName.textContent = button.dataset.taskName || 'Task';
-                content.textContent = button.dataset.note || '';
+                content.classList.toggle('whitespace-pre-wrap', !safeNote.hasElements);
+                content.innerHTML = safeNote.html;
 
                 modal.classList.remove('hidden');
                 modal.classList.add('flex');
@@ -784,14 +845,13 @@
     <!-- Developer Notes Modal -->
     <div id="report-developer-note-modal" class="fixed inset-0 z-[100] hidden items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="report-developer-note-title">
         <div class="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl bg-white shadow-xl dark:bg-darkblack-600">
-
             <div class="flex items-start justify-between border-b border-gray-200 p-5 dark:border-darkblack-400">
                 <div>
                     <h3 id="report-developer-note-title" class="text-lg font-semibold text-bgray-900 dark:text-white">
                         Developer Notes
                     </h3>
 
-                    <p id="report-developer-note-task" class="mt-1 text-sm text-bgray-500 dark:text-bgray-300"></p>
+                    <p id="report-developer-note-task" class="mt-1 text-sm text-bgray-700 dark:text-bgray-300"></p>
                 </div>
 
                 <button type="button" id="report-developer-note-close" class="rounded-lg p-2 text-bgray-500 transition hover:bg-gray-100 dark:hover:bg-darkblack-500" aria-label="Close developer notes">
@@ -802,9 +862,7 @@
                 </button>
             </div>
 
-            <div id="report-developer-note-content" class="overflow-y-auto whitespace-pre-wrap break-words p-5 text-sm leading-6 text-bgray-700 dark:text-bgray-200"></div>
-
-
+            <div id="report-developer-note-content" class="prose max-w-none overflow-y-auto break-words p-5 text-sm leading-6 text-bgray-700 dark:prose-invert dark:text-bgray-300 [&>p]:mb-2 [&>p:last-child]:mb-0"></div>
         </div>
     </div>
 
