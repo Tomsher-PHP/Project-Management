@@ -48,7 +48,7 @@ class TaskNoteRequest extends FormRequest
             'description' => ['nullable', 'string', $requiresContent ? 'required_without:attachments' : 'nullable'],
             'note' => ['nullable', 'string'],
             'attachments' => ['nullable', 'array', $requiresContent ? 'required_without_all:description,note' : 'nullable'],
-            'attachments.*' => ['file', 'mimes:pdf,xls,xlsx,doc,docx,ppt,pptx,jpg,jpeg,png', 'max:1048576'],
+            'attachments.*' => ['file', 'mimes:pdf,xls,xlsx,doc,docx,ppt,pptx,jpg,jpeg,png,webp', 'max:1048576'],
             'removed_attachment_ids' => ['nullable', 'array'],
             'removed_attachment_ids.*' => ['integer'],
         ];
