@@ -42,6 +42,10 @@ Route::middleware('customer.guest')->group(function () {
 
 Route::middleware(['customer.auth', 'customer.access'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/dashboard/summary', [DashboardController::class, 'summary'])->name('dashboard.summary');
+    Route::get('/dashboard/projects-count', [DashboardController::class, 'projectsCount'])->name('dashboard.projects-count');
+    Route::get('/dashboard/projects-by-status', [DashboardController::class, 'projectsByStatus'])->name('dashboard.projects-by-status');
+    Route::get('/dashboard/projects-by-service-type', [DashboardController::class, 'projectsByServiceType'])->name('dashboard.projects-by-service-type');
     Route::get('/projects', [ProjectController::class, 'index'])->name('projects.index');
     Route::get('/projects/{project}', [ProjectController::class, 'show'])->whereNumber('project')->name('projects.show');
     Route::get('/projects/{project}/tabs/{tab}', [ProjectController::class, 'tab'])->whereNumber('project')->name('projects.tabs.show');
