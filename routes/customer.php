@@ -41,15 +41,19 @@ Route::middleware('customer.guest')->group(function () {
 });
 
 Route::middleware(['customer.auth', 'customer.access'])->group(function () {
+    // Dashboard Routes
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/dashboard/summary', [DashboardController::class, 'summary'])->name('dashboard.summary');
     Route::get('/dashboard/projects-count', [DashboardController::class, 'projectsCount'])->name('dashboard.projects-count');
     Route::get('/dashboard/projects-by-status', [DashboardController::class, 'projectsByStatus'])->name('dashboard.projects-by-status');
     Route::get('/dashboard/projects-by-service-type', [DashboardController::class, 'projectsByServiceType'])->name('dashboard.projects-by-service-type');
+
+    // Project Routes
     Route::get('/projects', [ProjectController::class, 'index'])->name('projects.index');
     Route::get('/projects/{project}', [ProjectController::class, 'show'])->whereNumber('project')->name('projects.show');
     Route::get('/projects/{project}/tabs/{tab}', [ProjectController::class, 'tab'])->whereNumber('project')->name('projects.tabs.show');
 
+    // Ticket Routes
     Route::get('/tickets', [TicketController::class, 'index'])->name('tickets.index');
     Route::get('/tickets/create', [TicketController::class, 'create'])->name('tickets.create');
     Route::post('/tickets', [TicketController::class, 'store'])->middleware('throttle:customer-portal-ticket-create')->name('tickets.store');
@@ -64,6 +68,7 @@ Route::middleware(['customer.auth', 'customer.access'])->group(function () {
     Route::delete('/tickets/{ticket}/attachments/{attachment}', [TicketController::class, 'destroyAttachment'])->whereNumber(['ticket', 'attachment'])->name('tickets.attachments.destroy');
     Route::patch('/tickets/{ticket}/mark-as-read', [TicketController::class, 'markAsRead'])->whereNumber('ticket')->name('tickets.mark_as_read');
 
+    // Notification Routes
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::get('/notifications/feed', [NotificationController::class, 'feed'])->name('notifications.feed');
     Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->whereNumber('notification')->name('notifications.mark_read');
