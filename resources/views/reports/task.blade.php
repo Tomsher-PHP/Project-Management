@@ -240,7 +240,7 @@
                             $actualTimeClasses = $actualSeconds <= $estimatedSeconds ? 'text-success-400 dark:text-success-300' : 'text-red-500 dark:text-red-400';
                             $progressColorClasses = match (true) {
                                 $estimatedSeconds <= 0 => 'bg-gray-300 text-bgray-700 dark:text-bgray-300',
-                                $progressPercentage <= 50 => 'bg-success-400 text-success-400 dark:text-success-300',
+                                $progressPercentage <= 90 => 'bg-success-400 text-success-400 dark:text-success-300',
                                 $progressPercentage <= 100 => 'bg-orange-400 text-orange-500 dark:text-orange-300',
                                 default => 'bg-red-500 text-red-500 dark:text-red-400',
                             };
@@ -781,7 +781,7 @@
         });
     </script>
 
-    {{-- Developer Notes Modal --}}
+    <!-- Developer Notes Modal -->
     <div id="report-developer-note-modal" class="fixed inset-0 z-[100] hidden items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="report-developer-note-title">
         <div class="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl bg-white shadow-xl dark:bg-darkblack-600">
 

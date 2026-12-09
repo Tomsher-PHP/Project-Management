@@ -8,7 +8,7 @@
         $resolveProgressClasses = static function (int $estimatedSeconds, float $progressPercentage): array {
             $classes = match (true) {
                 $estimatedSeconds <= 0 => 'bg-gray-300 text-bgray-700 dark:text-bgray-300',
-                $progressPercentage <= 50 => 'bg-success-400 text-success-400 dark:text-success-300',
+                $progressPercentage <= 90 => 'bg-success-400 text-success-400 dark:text-success-300',
                 $progressPercentage <= 100 => 'bg-orange-400 text-orange-500 dark:text-orange-300',
                 default => 'bg-red-500 text-red-500 dark:text-red-400',
             };
