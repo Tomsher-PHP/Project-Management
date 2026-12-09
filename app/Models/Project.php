@@ -16,6 +16,9 @@ class Project extends Model
 {
     use HasFactory, SoftDeletes, Filterable, Sortable, LogsModelActivity, HasFormOptions;
 
+    public const CAT_SCOPEFILES = "scope_files";
+    public const CAT_EXTERNAL_SCOPEFILES = "external_scope_files";
+
     protected $fillable = [
         'parent_project_id',
         'project_code',
@@ -361,7 +364,7 @@ class Project extends Model
 
     public function scopeFiles()
     {
-        return $this->attachments()->where('category', 'scope_files');
+        return $this->attachments()->where('category', self::CAT_SCOPEFILES);
     }
 
     /*----------------Members relationship----------------*/

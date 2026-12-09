@@ -483,7 +483,7 @@ class ProjectController extends Controller
 
     public function uploadScopeFile(ProjectFileRequest $request, Project $project, ProjectServices $service)
     {
-        $attachments = $service->uploadFile($project, $request->validated(), 'scope_files');
+        $attachments = $service->uploadFile($project, $request->validated(), Project::CAT_SCOPEFILES);
 
         $html = [];
         foreach ($attachments as $file) {
