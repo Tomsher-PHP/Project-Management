@@ -18,6 +18,7 @@ class Project extends Model
 
     public const CAT_SCOPEFILES = "scope_files";
     public const CAT_EXTERNAL_SCOPEFILES = "external_scope_files";
+    public const CAT_PROJECTNOTE = "project_note";
 
     protected $fillable = [
         'parent_project_id',

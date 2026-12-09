@@ -645,7 +645,7 @@ class ProjectServices
                         $this->filesystemDisk,
                         'public',
                         false,
-                        'project_note'
+                        Project::CAT_PROJECTNOTE
                     );
                 }
             }
@@ -682,7 +682,7 @@ class ProjectServices
                         $this->filesystemDisk,
                         'public',
                         false,
-                        'project_note'
+                        Project::CAT_PROJECTNOTE
                     );
                 }
                 $newAttachmentsUploaded = true;
