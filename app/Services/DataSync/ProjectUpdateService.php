@@ -25,8 +25,11 @@ class ProjectUpdateService
 {
     public function __construct(
         protected ProjectServices $projectServices,
-        protected ExternalEntityMappingService $mappingService
-    ) {}
+        protected ExternalEntityMappingService $mappingService,
+        protected ?ExternalScopeFileService $externalScopeFileService = null
+    ) {
+        $this->externalScopeFileService = $externalScopeFileService ?? app(ExternalScopeFileService::class);
+    }
 
     /**
      * Update an existing project based on normalized data.
@@ -41,9 +44,9 @@ class ProjectUpdateService
      * @throws ValidationException
      * @throws Throwable
      */
-    public function update(string $projectCode, array $data, ?ApiClient $apiClient = null): array
+    public function update(string $projectCode, array $data, ?ApiClient $apiClient = null, bool $processExternalFiles = true): array
     {
-        return DB::transaction(function () use ($projectCode, $data, $apiClient) {
+        $txResult = DB::transaction(function () use ($projectCode, $data, $apiClient) {
             /** @var Project|null $project */
             $project = Project::query()->where('project_code', $projectCode)->lockForUpdate()->first();
 
@@ -459,11 +462,28 @@ class ProjectUpdateService
             }
 
             return [
-                'project_id' => $project->id,
-                'project_code' => $project->project_code,
-                'updated' => $hasChanges,
+                'project' => $project,
+                'result' => [
+                    'project_id' => $project->id,
+                    'project_code' => $project->project_code,
+                    'updated' => $hasChanges,
+                ],
             ];
         });
+
+        $result = $txResult['result'];
+
+        if ($processExternalFiles && ! empty($data['external_scope_file_urls']) && is_array($data['external_scope_file_urls'])) {
+            $fileResult = $this->externalScopeFileService->syncForProject($txResult['project'], $data['external_scope_file_urls']);
+            if (! empty($fileResult['stored'])) {
+                $result['updated'] = true;
+            }
+            if (! empty($fileResult['warnings'])) {
+                $result['warnings'] = $fileResult['warnings'];
+            }
+        }
+
+        return $result;
     }
 }
 

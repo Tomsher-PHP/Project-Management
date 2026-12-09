@@ -58,6 +58,10 @@
             "service_type_codes": [
                 "700001"
             ],
+            "external_scope_file_urls": [
+                "https://crm.example.com/uploads/project-scope.pdf",
+                "https://crm.example.com/uploads/requirements.docx"
+            ],
             "default_billable": true,
             "is_active": true
         },

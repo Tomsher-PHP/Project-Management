@@ -23,10 +23,12 @@ class ProjectSyncService
     public function __construct(
         protected ProjectServices $projectServices,
         protected ?ExternalEntityMappingService $mappingService = null,
-        protected ?ProjectUpdateService $projectUpdateService = null
+        protected ?ProjectUpdateService $projectUpdateService = null,
+        protected ?ExternalScopeFileService $externalScopeFileService = null
     ) {
         $this->mappingService = $mappingService ?? app(ExternalEntityMappingService::class);
         $this->projectUpdateService = $projectUpdateService ?? app(ProjectUpdateService::class);
+        $this->externalScopeFileService = $externalScopeFileService ?? app(ExternalScopeFileService::class);
     }
 
     /**
@@ -53,7 +55,7 @@ class ProjectSyncService
             ?? ($resolvedPayload['api_client'] ?? null)
             ?? (request()->attributes->has('api_client') ? request()->attributes->get('api_client') : null);
 
-        return DB::transaction(function () use ($resolvedPayload, $apiClient) {
+        $syncResult = DB::transaction(function () use ($resolvedPayload, $apiClient) {
             $customerData = (array) ($resolvedPayload['customer'] ?? []);
             $projectsData = (array) ($resolvedPayload['projects'] ?? []);
 
@@ -162,6 +164,7 @@ class ProjectSyncService
             // 3. Projects Upsert
             // ==========================================
             $processedProjects = [];
+            $pendingExternalScopeFiles = [];
 
             foreach ($projectsData as $project) {
                 if (! is_array($project)) {
@@ -210,9 +213,16 @@ class ProjectSyncService
                 if ($existingProject !== null) {
                     // Scenario A: Update existing project
                     $updatePayload = $this->buildProjectUpdatePayload($project, $projectExternalCode, $projectExternalId);
-                    $this->projectUpdateService->update($existingProject->project_code, $updatePayload, $apiClient);
+                    $this->projectUpdateService->update($existingProject->project_code, $updatePayload, $apiClient, false);
 
                     $freshProject = $existingProject->fresh();
+
+                    if ($freshProject && ! empty($project['external_scope_file_urls']) && is_array($project['external_scope_file_urls'])) {
+                        $pendingExternalScopeFiles[] = [
+                            'project' => $freshProject,
+                            'urls' => $project['external_scope_file_urls'],
+                        ];
+                    }
 
                     $processedProjects[] = [
                         'external_code' => $projectExternalCode,
@@ -345,6 +355,13 @@ class ProjectSyncService
                         );
                     }
 
+                    if (! empty($project['external_scope_file_urls']) && is_array($project['external_scope_file_urls'])) {
+                        $pendingExternalScopeFiles[] = [
+                            'project' => $createdProject,
+                            'urls' => $project['external_scope_file_urls'],
+                        ];
+                    }
+
                     $processedProjects[] = [
                         'external_code' => $projectExternalCode,
                         'external_id' => $projectExternalId,
@@ -389,8 +406,27 @@ class ProjectSyncService
                 $response['warnings'] = $warnings;
             }
 
-            return $response;
+            return [
+                'response' => $response,
+                'pending_external_scope_files' => $pendingExternalScopeFiles,
+            ];
         });
+
+        $response = $syncResult['response'];
+        $fileWarnings = [];
+
+        foreach ($syncResult['pending_external_scope_files'] as $item) {
+            $fileResult = $this->externalScopeFileService->syncForProject($item['project'], $item['urls']);
+            if (! empty($fileResult['warnings'])) {
+                $fileWarnings = array_merge($fileWarnings, $fileResult['warnings']);
+            }
+        }
+
+        if (! empty($fileWarnings)) {
+            $response['warnings'] = array_merge($response['warnings'] ?? [], $fileWarnings);
+        }
+
+        return $response;
     }
 
     /**

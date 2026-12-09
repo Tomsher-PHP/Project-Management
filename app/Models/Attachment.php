@@ -17,6 +17,8 @@ class Attachment extends Model
         'file_path',
         'file_type',
         'original_name',
+        'source_url',
+        'source_url_hash',
         'file_size',
         'disk',
         'visibility',

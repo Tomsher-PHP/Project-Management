@@ -368,6 +368,11 @@ class Project extends Model
         return $this->attachments()->where('category', self::CAT_SCOPEFILES);
     }
 
+    public function externalScopeFiles()
+    {
+        return $this->attachments()->where('category', self::CAT_EXTERNAL_SCOPEFILES);
+    }
+
     /*----------------Members relationship----------------*/
 
 

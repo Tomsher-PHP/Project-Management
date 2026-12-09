@@ -44,6 +44,7 @@ return [
     ['name' => 'project.remove_team',           'label' => 'Project', 'sort_order' => 4140, 'default_checked' => false],
     ['name' => 'project.add_scope',             'label' => 'Project', 'sort_order' => 4160, 'default_checked' => false],
     ['name' => 'project.remove_scope',          'label' => 'Project', 'sort_order' => 4180, 'default_checked' => false],
+    ['name' => 'project.external_scope',        'label' => 'Project', 'sort_order' => 4185, 'default_checked' => false],
     ['name' => 'project.add_notes_files',       'label' => 'Project', 'sort_order' => 4200, 'default_checked' => false],
     ['name' => 'project.remove_notes_files',    'label' => 'Project', 'sort_order' => 4220, 'default_checked' => false],
     ['name' => 'project.status_change',         'label' => 'Project', 'sort_order' => 4240, 'default_checked' => false],
