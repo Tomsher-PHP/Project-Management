@@ -53,7 +53,7 @@ class ProjectNoteRequest extends FormRequest
         return [
             'description' => ['nullable', 'string', $requiresContent ? 'required_without:attachments' : 'nullable'],
             'attachments' => ['nullable', 'array', $requiresContent ? 'required_without:description' : 'nullable'],
-            'attachments.*' => ['file', 'mimes:pdf,xls,xlsx,doc,docx,ppt,pptx,jpg,jpeg,png', 'max:1048576'],
+            'attachments.*' => ['file', 'mimes:pdf,xls,xlsx,doc,docx,ppt,pptx,jpg,jpeg,png,webp', 'max:1048576'],
             'removed_attachment_ids' => ['nullable', 'array'],
             'removed_attachment_ids.*' => ['integer'],
         ];

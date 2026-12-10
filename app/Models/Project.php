@@ -6,6 +6,7 @@ use App\Traits\Filterable;
 use App\Traits\HasFormOptions;
 use App\Traits\LogsModelActivity;
 use App\Traits\Sortable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -14,6 +15,10 @@ use Illuminate\Support\Facades\Auth;
 class Project extends Model
 {
     use HasFactory, SoftDeletes, Filterable, Sortable, LogsModelActivity, HasFormOptions;
+
+    public const CAT_SCOPEFILES = "scope_files";
+    public const CAT_EXTERNAL_SCOPEFILES = "external_scope_files";
+    public const CAT_PROJECTNOTE = "project_note";
 
     protected $fillable = [
         'parent_project_id',
@@ -33,6 +38,7 @@ class Project extends Model
         'domain',
         'project_category_ids',
         'default_billable',
+        'is_public',
         'is_active',
         'sales_person_id',
         'added_by',
@@ -48,6 +54,7 @@ class Project extends Model
         'default_task_estimate_seconds' => 'integer',
         'project_category_ids' => 'array',
         'default_billable' => 'boolean',
+        'is_public' => 'boolean',
         'added_by' => 'integer',
         'updated_by' => 'integer',
         'is_active' => 'boolean',
@@ -97,18 +104,37 @@ class Project extends Model
         return $candidate;
     }
 
-    public function scopeAccessibleBy($query, $user)
+    public function scopeForCustomer(Builder $query, Customer|int $customer): Builder
     {
-        // Skip misc projects
-        $query->where('projects.is_system', false);
+        $customerId = $customer instanceof Customer ? $customer->getKey() : $customer;
+
+        return $query
+            ->whereNotNull('projects.customer_id')
+            ->where('projects.customer_id', $customerId)
+            ->where('projects.is_system', false)
+            ->where('projects.is_active', true)
+            ->where('projects.is_public', true);
+    }
+
+    public function scopeAccessibleBy($query, $user, bool $includeSystem = false)
+    {
+        if (! $includeSystem) {
+            // Skip misc projects
+            $query->where('projects.is_system', false);
+        }
+
         // Superadmin or view all projects permission
         if ($user->is_super_admin || $user->can('project.view_all_projects')) {
             return $query;
         }
 
-        // Creator or member
-        return $query->where(function ($q) use ($user) {
-            $q->where('added_by', $user->id)
+        // Creator or member (plus system projects when explicitly included)
+        return $query->where(function ($q) use ($user, $includeSystem) {
+            if ($includeSystem) {
+                $q->orWhere('projects.is_system', true);
+            }
+
+            $q->orWhere('added_by', $user->id)
                 ->orWhereHas('members', function ($q) use ($user) {
                     $q->where('users.id', $user->id);
                 });
@@ -224,6 +250,11 @@ class Project extends Model
         return $this->hasMany(Task::class)->orderBy('sort_order');
     }
 
+    public function tickets()
+    {
+        return $this->hasMany(Ticket::class, 'project_id');
+    }
+
     public function projectChecklists()
     {
         return $this->hasMany(ProjectChecklist::class)->orderBy('id');
@@ -334,7 +365,12 @@ class Project extends Model
 
     public function scopeFiles()
     {
-        return $this->attachments()->where('category', 'scope_files');
+        return $this->attachments()->where('category', self::CAT_SCOPEFILES);
+    }
+
+    public function externalScopeFiles()
+    {
+        return $this->attachments()->where('category', self::CAT_EXTERNAL_SCOPEFILES);
     }
 
     /*----------------Members relationship----------------*/
@@ -513,6 +549,7 @@ class Project extends Model
             'estimated_time_seconds' => 'Estimated Time',
             'customer_estimate_seconds' => 'Customer Estimate Time',
             'default_billable' => 'Default Billable',
+            'is_public' => 'Public Visibility',
             'is_active' => 'Active',
         ];
     }
@@ -529,6 +566,7 @@ class Project extends Model
             'sales_person_id' => User::find($value)?->name ?? $value,
             'customer_id' => Customer::find($value)?->name ?? $value,
             'default_billable' => $value ? 'Yes' : 'No',
+            'is_public' => $value ? 'Yes' : 'No',
             'is_active' => $value ? 'Active' : 'Inactive',
             'estimated_time_seconds' => $this->secondsToReadable($value),
             'customer_estimate_seconds' => $this->secondsToReadable($value),

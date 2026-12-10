@@ -14,7 +14,12 @@ use App\Observers\TaskObserver;
 use App\Observers\TaskTimeLogObserver;
 use App\Models\Appraisal;
 use App\Models\Customer;
+use App\Models\Industry;
+use App\Models\Meeting;
+use App\Models\Project;
 use App\Models\ProjectCategory;
+use App\Models\ProjectStatus;
+use App\Observers\DataSyncOutboundObserver;
 use App\Policies\AppraisalPolicy;
 use App\Policies\ProjectPolicy;
 use App\Policies\TaskPolicy;
@@ -59,6 +64,65 @@ class AppServiceProvider extends ServiceProvider
             });
         });
 
+        \Illuminate\Support\Facades\RateLimiter::for('customer-portal-login', function (\Illuminate\Http\Request $request) {
+            $maxAttempts = (int) config('customer_portal.authentication.max_login_attempts', 5);
+            $decaySeconds = (int) config('customer_portal.authentication.login_decay_seconds', 60);
+
+            // IP-level ceiling to protect against credential spraying across multiple usernames.
+            return \Illuminate\Cache\RateLimiting\Limit::perMinutes(
+                max(1, (int) ceil($decaySeconds / 60)),
+                $maxAttempts * 3
+            )->by('customer-portal-ip:' . $request->ip());
+        });
+
+        \Illuminate\Support\Facades\RateLimiter::for('customer-portal-forgot-password', function (\Illuminate\Http\Request $request) {
+            $maxPerHour = (int) config('customer_portal.password_reset.max_requests_per_hour', 5);
+
+            return [
+                \Illuminate\Cache\RateLimiting\Limit::perMinute($maxPerHour * 2)
+                    ->by('customer-portal-forgot-ip-min:' . $request->ip()),
+                \Illuminate\Cache\RateLimiting\Limit::perHour($maxPerHour * 4)
+                    ->by('customer-portal-forgot-ip-hr:' . $request->ip()),
+            ];
+        });
+
+        \Illuminate\Support\Facades\RateLimiter::for('customer-portal-otp-verify', function (\Illuminate\Http\Request $request) {
+            $maxAttempts = (int) config('customer_portal.password_reset.max_verification_attempts', 5);
+            $challengeToken = $request->hasSession()
+                ? (string) data_get($request->session()->get(\App\Services\CustomerPortal\Auth\CustomerOtpService::SESSION_CHALLENGE_KEY), 'token', '')
+                : '';
+            $contextKey = $challengeToken !== '' ? sha1($challengeToken) : 'no-ctx';
+
+            return [
+                \Illuminate\Cache\RateLimiting\Limit::perMinutes(5, $maxAttempts * 3)
+                    ->by('customer-portal-otp-verify-ip:' . $request->ip()),
+                \Illuminate\Cache\RateLimiting\Limit::perMinutes(5, $maxAttempts * 2)
+                    ->by('customer-portal-otp-verify-ctx:' . $contextKey),
+            ];
+        });
+
+        \Illuminate\Support\Facades\RateLimiter::for('customer-portal-password-reset', function (\Illuminate\Http\Request $request) {
+            $authToken = $request->hasSession()
+                ? (string) data_get($request->session()->get(\App\Services\CustomerPortal\Auth\CustomerOtpService::SESSION_AUTHORIZATION_KEY), 'token', '')
+                : '';
+            $contextKey = $authToken !== '' ? sha1($authToken) : 'no-auth-ctx';
+
+            return [
+                \Illuminate\Cache\RateLimiting\Limit::perMinutes(10, 10)
+                    ->by('customer-portal-password-reset-ip:' . $request->ip()),
+                \Illuminate\Cache\RateLimiting\Limit::perMinutes(10, 5)
+                    ->by('customer-portal-password-reset-ctx:' . $contextKey),
+            ];
+        });
+
+        \Illuminate\Support\Facades\RateLimiter::for('customer-portal-ticket-create', function (\Illuminate\Http\Request $request) {
+            $guard = (string) config('customer_portal.authentication.guard', 'customer');
+            $customerId = \Illuminate\Support\Facades\Auth::guard($guard)->id();
+
+            return \Illuminate\Cache\RateLimiting\Limit::perMinute(10)
+                ->by('customer-portal-ticket-create:' . ($customerId ?: $request->ip()));
+        });
+
         $dateFormat = config('constants.date_format');
         $timeFormat = config('constants.time_format');
         $timezone = config('constants.timezone');
@@ -66,50 +130,54 @@ class AppServiceProvider extends ServiceProvider
         $emailSuffix = '@gmail.com';
         $companyCurrency = config('constants.currency');
 
-        if (Schema::hasTable('configurations')) {
-            $selectColumns = ['date_format', 'time_format', 'timezone'];
+        try {
+            if (Schema::hasTable('configurations')) {
+                $selectColumns = ['date_format', 'time_format', 'timezone'];
 
-            if (Schema::hasColumn('configurations', 'website')) {
-                $selectColumns[] = 'website';
+                if (Schema::hasColumn('configurations', 'website')) {
+                    $selectColumns[] = 'website';
+                }
+
+                if (Schema::hasColumn('configurations', 'email_suffix')) {
+                    $selectColumns[] = 'email_suffix';
+                }
+
+                if (Schema::hasColumn('configurations', 'currency')) {
+                    $selectColumns[] = 'currency';
+                }
+
+                $configuration = Configuration::query()->select($selectColumns)->first();
+
+                if (! empty($configuration?->date_format)) {
+                    $dateFormat = $configuration->date_format;
+                }
+
+                if (! empty($configuration?->time_format)) {
+                    $timeFormat = $configuration->time_format;
+                }
+
+                if (! empty($configuration?->timezone)) {
+                    $timezone = $configuration->timezone;
+                }
+
+                if (! empty($configuration?->website)) {
+                    $companyWebsite = $configuration->website;
+                }
+
+                if ($configuration && in_array('email_suffix', $selectColumns, true)) {
+                    $emailSuffix = ! empty($configuration->email_suffix)
+                        ? $configuration->email_suffix
+                        : $emailSuffix;
+                }
+
+                if ($configuration && in_array('currency', $selectColumns, true)) {
+                    $companyCurrency = ! empty($configuration->currency)
+                        ? $configuration->currency
+                        : $companyCurrency;
+                }
             }
-
-            if (Schema::hasColumn('configurations', 'email_suffix')) {
-                $selectColumns[] = 'email_suffix';
-            }
-
-            if (Schema::hasColumn('configurations', 'currency')) {
-                $selectColumns[] = 'currency';
-            }
-
-            $configuration = Configuration::query()->select($selectColumns)->first();
-
-            if (! empty($configuration?->date_format)) {
-                $dateFormat = $configuration->date_format;
-            }
-
-            if (! empty($configuration?->time_format)) {
-                $timeFormat = $configuration->time_format;
-            }
-
-            if (! empty($configuration?->timezone)) {
-                $timezone = $configuration->timezone;
-            }
-
-            if (! empty($configuration?->website)) {
-                $companyWebsite = $configuration->website;
-            }
-
-            if ($configuration && in_array('email_suffix', $selectColumns, true)) {
-                $emailSuffix = ! empty($configuration->email_suffix)
-                    ? $configuration->email_suffix
-                    : $emailSuffix;
-            }
-
-            if ($configuration && in_array('currency', $selectColumns, true)) {
-                $companyCurrency = ! empty($configuration->currency)
-                    ? $configuration->currency
-                    : $companyCurrency;
-            }
+        } catch (\Throwable) {
+            // Fall back to default constants when the database is unavailable during boot.
         }
 
         config([
@@ -136,7 +204,57 @@ class AppServiceProvider extends ServiceProvider
             $view->with('userTheme', $userTheme);
         });
 
-        View::composer('layouts.sidebar', SidebarComposer::class);
+        View::composer(['layouts.sidebar', 'layouts.sidebar2'], SidebarComposer::class);
+
+        View::composer('customer-portal.partials.sidebar*', function ($view) {
+            $guard = (string) config('customer_portal.authentication.guard', 'customer');
+            $customer = \Illuminate\Support\Facades\Auth::guard($guard)->user();
+
+            if (! $customer instanceof Customer) {
+                $view->with('cpUnreadTicketsCount', 0);
+
+                return;
+            }
+
+            $request = request();
+            if (! $request->attributes->has('cp_unread_tickets_count')) {
+                $count = app(\App\Services\CustomerPortal\TicketService::class)->getUnreadTicketCount($customer);
+                $request->attributes->set('cp_unread_tickets_count', $count);
+            }
+
+            $view->with('cpUnreadTicketsCount', (int) $request->attributes->get('cp_unread_tickets_count', 0));
+        });
+
+        View::composer('customer-portal.partials.header*', function ($view) {
+            $guard = (string) config('customer_portal.authentication.guard', 'customer');
+            $customer = \Illuminate\Support\Facades\Auth::guard($guard)->user();
+
+            if (! $customer instanceof Customer) {
+                $view->with('cpUnreadNotificationsCount', 0);
+                $view->with('cpHeaderNotifications', collect());
+
+                return;
+            }
+
+            $request = request();
+
+            if (! $request->attributes->has('cp_unread_notifications_count') || ! $request->attributes->has('cp_header_notifications')) {
+                try {
+                    $notificationService = app(\App\Services\CustomerPortal\CustomerNotificationService::class);
+                    $latestNotifications = $notificationService->getLatestNotifications($customer);
+                    $notificationService->attachSafeActionUrls($latestNotifications);
+                    $request->attributes->set('cp_unread_notifications_count', $notificationService->getUnreadCount($customer));
+                    $request->attributes->set('cp_header_notifications', $latestNotifications);
+                } catch (\Throwable $exception) {
+                    report($exception);
+                    $request->attributes->set('cp_unread_notifications_count', 0);
+                    $request->attributes->set('cp_header_notifications', collect());
+                }
+            }
+
+            $view->with('cpUnreadNotificationsCount', (int) $request->attributes->get('cp_unread_notifications_count', 0));
+            $view->with('cpHeaderNotifications', $request->attributes->get('cp_header_notifications', collect()));
+        });
 
         View::composer('projects.partials.project-edit-modal', function ($view) {
             $view->with('customers', Customer::active()->get());
@@ -179,6 +297,15 @@ class AppServiceProvider extends ServiceProvider
         Task::observe(TaskObserver::class);
         TaskTimeLog::observe(TaskTimeLogObserver::class);
         ProjectSprint::observe(ProjectSprintObserver::class);
+
+        // Outbound Data Sync Observers
+        Project::observe(DataSyncOutboundObserver::class);
+        Customer::observe(DataSyncOutboundObserver::class);
+        Meeting::observe(DataSyncOutboundObserver::class);
+        Technology::observe(DataSyncOutboundObserver::class);
+        Industry::observe(DataSyncOutboundObserver::class);
+        ProjectCategory::observe(DataSyncOutboundObserver::class);
+        ProjectStatus::observe(DataSyncOutboundObserver::class);
 
         Gate::before(function ($user, $ability) {
             return $user->is_super_admin ? true : null;

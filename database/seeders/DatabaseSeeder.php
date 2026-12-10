@@ -48,6 +48,7 @@ class DatabaseSeeder extends Seeder
             AgileSprintStatusSeeder::class,
             KpiSeeder::class,
             HandoffPurposesSeeder::class,
+            SystemProjectSeeder::class,
 
             // Hosting related seeders
             HostingProviderSeeder::class,
@@ -70,6 +71,10 @@ class DatabaseSeeder extends Seeder
 
             // Notification related seeders
             ProjectNotificationDefaultSeeder::class,
+
+            // Ticket related seeders
+            TicketCategorySeeder::class,
+            TicketStatusSeeder::class,
         ]);
     }
 }

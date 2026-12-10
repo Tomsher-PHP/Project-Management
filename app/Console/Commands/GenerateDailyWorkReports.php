@@ -17,14 +17,12 @@ use Throwable;
 
 class GenerateDailyWorkReports extends Command
 {
-    protected $signature = 'app:generate-daily-work-reports';
+    protected $signature = 'app:generate-daily-work-reports {--date= : Generate the report for a specific date (Y-m-d)}';
 
     protected $description = 'Generate and send scheduled daily work reports';
 
-    public function handle(
-        DailyWorkReportService $reportService,
-        DailyWorkReportRecipientService $recipientService
-    ): int {
+    public function handle(DailyWorkReportService $reportService, DailyWorkReportRecipientService $recipientService): int
+    {
         $settings = DailyWorkReportSetting::current();
 
         if (! $settings->enabled) {
@@ -34,36 +32,70 @@ class GenerateDailyWorkReports extends Command
         }
 
         $timezone = $settings->timezone ?: config('app.timezone');
-
         $now = Carbon::now($timezone);
 
-        if (! $this->isDeliveryDue($settings, $now)) {
-            $this->line('Daily work report delivery is not due yet.');
+        /* Determine Reporting Period */
 
-            return self::SUCCESS;
+        $dateOption = $this->option('date');
+
+        if ($dateOption !== null) {
+            try {
+                $reportDateOverride = Carbon::createFromFormat(
+                    '!Y-m-d',
+                    $dateOption,
+                    $timezone
+                );
+
+                if (
+                    ! $reportDateOverride ||
+                    $reportDateOverride->format('Y-m-d') !== $dateOption
+                ) {
+                    throw new \InvalidArgumentException('Invalid date.');
+                }
+            } catch (Throwable $exception) {
+                $this->error('Invalid date. Use YYYY-MM-DD.');
+
+                return self::FAILURE;
+            }
+
+            if ($settings->frequency === 'weekly') {
+                $this->error('Date override is not supported for weekly reports.');
+
+                return self::FAILURE;
+            }
+
+            $start = $reportDateOverride->copy()->startOfDay();
+            $end = $reportDateOverride->copy()->endOfDay();
+            $reportDate = $reportDateOverride->toDateString();
+
+            $this->info("Manual report generation requested for: {$reportDate}");
+        } else {
+            if (! $this->isDeliveryDue($settings, $now)) {
+                $this->line('Daily work report delivery is not due yet.');
+
+                return self::SUCCESS;
+            }
+
+            [$start, $end, $reportDate] = $this->getReportingPeriod(
+                $settings->reporting_period,
+                $settings->frequency,
+                $now
+            );
         }
 
-        [$start, $end, $reportDate] = $this->getReportingPeriod(
-            $settings->reporting_period,
-            $settings->frequency,
-            $now
-        );
+        $this->info("Reporting period: {$start->toDateTimeString()} to {$end->toDateTimeString()}");
+        $this->info("Report date: {$reportDate}");
 
         $reportType = $settings->frequency === 'weekly'
             ? 'weekly'
             : 'daily';
 
         $sections = $settings->report_sections ?? [];
+        $reportKey = 'daily_work';
 
-        /*
-        |--------------------------------------------------------------------------
-        | Eligible Employees
-        |--------------------------------------------------------------------------
-        */
+        /* Eligible Employees */
 
-        $employeesQuery = User::query()
-            ->whereNotNull('email')
-            ->where('email', '!=', '');
+        $employeesQuery = User::query();
 
         if (! $settings->include_inactive_users) {
             $employeesQuery->where('is_active', true);
@@ -73,200 +105,82 @@ class GenerateDailyWorkReports extends Command
 
         $this->info("Found {$employees->count()} employees.");
 
-        $reportKey = 'daily_work';
-
-        /*
-        |--------------------------------------------------------------------------
-        | Employee Report Preferences
-        |--------------------------------------------------------------------------
-        |
-        | No preference row means the report is enabled.
-        |
-        */
-
+        /**
+         * Employee Report Preferences
+         * 
+         * is_enabled: Controls inclusion in another employee's consolidated report.
+         * receive_individual_report: Controls whether the employee receives their own report.
+         * No preference row means both preferences are enabled.
+         */
         $dailyReportPreferences = UserReportPreference::query()
             ->where('report_key', $reportKey)
             ->whereIn('user_id', $employees->pluck('id'))
-            ->pluck('is_enabled', 'user_id');
+            ->get()
+            ->keyBy('user_id');
 
-        $eligibleEmployees = $employees
-            ->filter(fn ($employee) => (bool) $dailyReportPreferences->get(
-                $employee->id,
-                true
+        $enabledEmployees = $employees
+            ->filter(fn($employee) => (bool) (
+                $dailyReportPreferences->get($employee->id)?->is_enabled ?? true
             ))
             ->values();
 
-        $eligibleEmployeeIds = $eligibleEmployees
+        $individualReportEmployees = $employees
+            ->filter(fn($employee) => (bool) (
+                $dailyReportPreferences->get($employee->id)?->receive_individual_report ?? true
+            ))
+            ->values();
+
+        // Keep all employee IDs for hierarchy traversal.
+        $employeeIds = $employees
             ->pluck('id')
-            ->map(fn ($id) => (int) $id)
+            ->map(fn($id) => (int) $id)
             ->all();
 
-        $this->info(
-            "Processing {$eligibleEmployees->count()} eligible employees for consolidated reports."
-        );
+        $this->info("Processing {$individualReportEmployees->count()} individual reports.");
 
-        /*
-        |--------------------------------------------------------------------------
-        | Processing Counters
-        |--------------------------------------------------------------------------
-        */
+        $this->info("Processing {$employees->count()} potential consolidated report owners.");
+
+        /* Processing Counters */
 
         $generated = 0;
         $skipped = 0;
         $failed = 0;
+        $deliveryFailures = 0;
 
-        /*
-        |--------------------------------------------------------------------------
-        | Generate Consolidated Reports
-        |--------------------------------------------------------------------------
-        |
-        | Each employee is considered as a potential report owner.
-        |
-        | Employees with subordinates receive one consolidated report
-        | containing all their direct and indirect subordinates.
-        |
-        */
+        /* Generate Individual Reports */
 
-        foreach ($eligibleEmployees as $reportOwner) {
+        foreach ($individualReportEmployees as $employee) {
             try {
-                /*
-                |--------------------------------------------------------------------------
-                | Get All Subordinates
-                |--------------------------------------------------------------------------
-                */
-
-                $subordinateIds = $this->getAllSubordinateUserIds(
-                    $reportOwner->id,
-                    $eligibleEmployeeIds
-                );
-
-                // Employees without subordinates do not receive
-                // a separate hierarchy report.
-                if (empty($subordinateIds)) {
-                    $this->line(
-                        "Skipped {$reportOwner->name}: no subordinates."
-                    );
-
-                    $skipped++;
-
-                    continue;
-                }
-
-                $subordinates = $eligibleEmployees
-                    ->whereIn('id', $subordinateIds)
-                    ->unique('id')
-                    ->values();
-
-                if ($subordinates->isEmpty()) {
-                    $skipped++;
-
-                    continue;
-                }
-
-                /*
-                |--------------------------------------------------------------------------
-                | Prevent Duplicate Reports
-                |--------------------------------------------------------------------------
-                */
-
                 $existing = DailyWorkReportLog::query()
-                    ->where('user_id', $reportOwner->id)
+                    ->where('user_id', $employee->id)
                     ->whereDate('report_date', $reportDate)
                     ->where('report_type', $reportType)
                     ->where('report_key', $reportKey)
+                    ->where('report_variant', 'individual')
                     ->exists();
 
                 if ($existing) {
-                    $this->line(
-                        "Skipped {$reportOwner->name}: report already exists."
-                    );
-
+                    $this->line("Skipped individual report for {$employee->name}: report already exists.");
                     $skipped++;
-
                     continue;
                 }
 
-                /*
-                |--------------------------------------------------------------------------
-                | Generate Consolidated Report
-                |--------------------------------------------------------------------------
-                */
+                $report = $reportService->generate($employee, $start, $end);
 
-                $report = $reportService->generateConsolidated(
-                    $reportOwner,
-                    $subordinates,
-                    $start,
-                    $end
-                );
+                $report = $this->applySections($report, $sections, $reportDate);
 
-                /*
-                |--------------------------------------------------------------------------
-                | Apply Selected Report Sections
-                |--------------------------------------------------------------------------
-                |
-                | Apply the same General Report Settings to every employee
-                | included in the consolidated report.
-                |
-                */
-
-                $report['employees'] = collect($report['employees'] ?? [])
-                    ->map(function ($employeeReport) use ($sections) {
-                        return $this->applySections(
-                            $employeeReport,
-                            $sections
-                        );
-                    })
-                    ->values()
-                    ->all();
-
-                /*
-                |--------------------------------------------------------------------------
-                | Check Activity
-                |--------------------------------------------------------------------------
-                */
-
-                if (
-                    ! $settings->send_zero_activity
-                    && ! $this->hasConsolidatedActivity($report)
-                ) {
-                    $this->line(
-                        "Skipped {$reportOwner->name}: no subordinate activity."
-                    );
-
+                if (! $settings->send_zero_activity && ! $this->hasActivity($report)) {
+                    $this->line("Skipped individual report for {$employee->name}: no activity.");
                     $skipped++;
-
                     continue;
                 }
 
-                /*
-                |--------------------------------------------------------------------------
-                | Resolve Recipients
-                |--------------------------------------------------------------------------
-                |
-                | The report owner receives one consolidated report.
-                | User-specific and team-specific recipients are included.
-                |
-                | Global recipients are intentionally handled separately.
-                |
-                */
-
-                $recipients = $recipientService->resolveForHierarchy(
-                    $reportOwner,
-                    $subordinates,
-                    $reportDate,
-                    $reportKey
-                );
+                $recipients = $recipientService->resolve($employee, $reportDate, $reportKey);
 
                 $recipientSnapshot = $recipients->values()->all();
 
-                /*
-                |--------------------------------------------------------------------------
-                | Create Report Log and Delivery Records
-                |--------------------------------------------------------------------------
-                */
-
                 $log = DB::transaction(function () use (
-                    $reportOwner,
+                    $employee,
                     $reportDate,
                     $start,
                     $end,
@@ -276,12 +190,16 @@ class GenerateDailyWorkReports extends Command
                     $recipientSnapshot,
                     $recipients
                 ) {
+                    $appTimezone = config('app.timezone', 'UTC');
+                    $generatedAt = Carbon::now($appTimezone);
+
                     $log = DailyWorkReportLog::firstOrCreate(
                         [
-                            'user_id' => $reportOwner->id,
+                            'user_id' => $employee->id,
                             'report_date' => $reportDate,
                             'report_type' => $reportType,
                             'report_key' => $reportKey,
+                            'report_variant' => 'individual',
                         ],
                         [
                             'period_start' => $start,
@@ -291,28 +209,41 @@ class GenerateDailyWorkReports extends Command
                                 : 'pending',
                             'report_data' => $report,
                             'recipients_snapshot' => $recipientSnapshot,
-                            'generated_at' => now(),
+                            'generated_at' => $generatedAt,
                             'completed_at' => $recipients->isEmpty()
-                                ? now()
+                                ? $generatedAt->copy()
                                 : null,
                         ]
                     );
 
-                    // Another scheduler process may have created
-                    // this report already.
                     if (! $log->wasRecentlyCreated) {
                         return null;
                     }
 
-                    foreach ($recipients as $recipient) {
-                        DailyWorkReportDelivery::create([
-                            'daily_work_report_log_id' => $log->id,
-                            'recipient_email' => $recipient['email'],
-                            'recipient_name' => $recipient['name'] ?? null,
-                            'recipient_type' => $recipient['sources'][0] ?? null,
-                            'recipient_sources' => $recipient['sources'] ?? [],
-                            'status' => 'pending',
-                        ]);
+                    $uniqueRecipients = collect($recipients)
+                        ->map(function ($recipient) {
+                            $recipient = (array) $recipient;
+                            $recipient['email'] = mb_strtolower(trim((string) ($recipient['email'] ?? '')));
+
+                            return $recipient;
+                        })
+                        ->filter(fn($r) => filter_var($r['email'], FILTER_VALIDATE_EMAIL))
+                        ->unique('email')
+                        ->values();
+
+                    foreach ($uniqueRecipients as $recipient) {
+                        DailyWorkReportDelivery::firstOrCreate(
+                            [
+                                'daily_work_report_log_id' => $log->id,
+                                'recipient_email' => $recipient['email'],
+                            ],
+                            [
+                                'recipient_name' => $recipient['name'] ?? null,
+                                'recipient_type' => $recipient['sources'][0] ?? null,
+                                'recipient_sources' => $recipient['sources'] ?? [],
+                                'status' => 'pending',
+                            ]
+                        );
                     }
 
                     return $log;
@@ -325,24 +256,215 @@ class GenerateDailyWorkReports extends Command
                 }
 
                 if ($recipients->isEmpty()) {
-                    $this->warn(
-                        "No recipients found for {$reportOwner->name}."
-                    );
-
+                    $this->warn("No recipients found for individual report of {$employee->name}.");
                     $skipped++;
-
                     continue;
                 }
 
-                /*
-                |--------------------------------------------------------------------------
-                | Dispatch Delivery Jobs
-                |--------------------------------------------------------------------------
-                |
-                | Set the report status before dispatching jobs.
-                | This also supports QUEUE_CONNECTION=sync.
-                |
-                */
+                $log->update([
+                    'status' => 'queued',
+                    'attempt_count' => 0,
+                ]);
+
+                foreach ($log->deliveries()->get() as $delivery) {
+                    try {
+                        $delivery->update([
+                            'status' => 'queued',
+                            'last_error' => null,
+                        ]);
+
+                        SendDailyWorkReportDelivery::dispatch($delivery->id);
+                    } catch (Throwable $exception) {
+                        $deliveryFailures++;
+
+                        $delivery->update([
+                            'status' => 'failed',
+                            'last_error' => mb_substr(
+                                $exception->getMessage(),
+                                0,
+                                60000
+                            ),
+                        ]);
+
+                        report($exception);
+
+                        $this->error("Delivery dispatch failed for {$delivery->recipient_email}: {$exception->getMessage()}");
+                    }
+                }
+
+                $this->refreshLogStatus(
+                    $log->fresh(),
+                    $timezone
+                );
+
+                $generated++;
+
+                $this->info("Generated individual report for {$employee->name}.");
+            } catch (Throwable $exception) {
+                $failed++;
+
+                report($exception);
+
+                $this->error("Individual report failed for {$employee->name}: {$exception->getMessage()}");
+            }
+        }
+
+        /**
+         * Generate Consolidated Reports
+         * 
+         * Every employee can own a consolidated report.
+         * Only employees with is_enabled = true are included as subordinates.
+         */
+        foreach ($employees as $reportOwner) {
+            try {
+                $subordinateIds = $this->getAllSubordinateUserIds(
+                    $reportOwner->id,
+                    $employeeIds
+                );
+
+                if (empty($subordinateIds)) {
+                    $this->line("Skipped {$reportOwner->name}: no subordinates.");
+                    $skipped++;
+                    continue;
+                }
+
+                $subordinates = $enabledEmployees
+                    ->whereIn('id', $subordinateIds)
+                    ->unique('id')
+                    ->values();
+
+                if ($subordinates->isEmpty()) {
+                    $skipped++;
+                    continue;
+                }
+
+                $existing = DailyWorkReportLog::query()
+                    ->where('user_id', $reportOwner->id)
+                    ->whereDate('report_date', $reportDate)
+                    ->where('report_type', $reportType)
+                    ->where('report_key', $reportKey)
+                    ->where('report_variant', 'consolidated')
+                    ->exists();
+
+                if ($existing) {
+                    $this->line("Skipped {$reportOwner->name}: consolidated report already exists.");
+                    $skipped++;
+                    continue;
+                }
+
+                $report = $reportService->generateConsolidated(
+                    $reportOwner,
+                    $subordinates,
+                    $start,
+                    $end
+                );
+
+                $report['employees'] = collect($report['employees'] ?? [])
+                    ->map(function ($employeeReport) use ($sections, $reportDate) {
+                        return $this->applySections(
+                            $employeeReport,
+                            $sections,
+                            $reportDate
+                        );
+                    })
+                    ->values()
+                    ->all();
+
+                if (! $settings->send_zero_activity && ! $this->hasConsolidatedActivity($report)) {
+                    $this->line("Skipped {$reportOwner->name}: no subordinate activity.");
+                    $skipped++;
+                    continue;
+                }
+
+                $recipients = $recipientService->resolveForHierarchy(
+                    $reportOwner,
+                    $subordinates,
+                    $reportDate,
+                    $reportKey
+                );
+
+                $recipientSnapshot = $recipients->values()->all();
+
+                $log = DB::transaction(function () use (
+                    $reportOwner,
+                    $reportDate,
+                    $start,
+                    $end,
+                    $reportType,
+                    $reportKey,
+                    $report,
+                    $recipientSnapshot,
+                    $recipients
+                ) {
+                    $appTimezone = config('app.timezone', 'UTC');
+                    $generatedAt = Carbon::now($appTimezone);
+
+                    $log = DailyWorkReportLog::firstOrCreate(
+                        [
+                            'user_id' => $reportOwner->id,
+                            'report_date' => $reportDate,
+                            'report_type' => $reportType,
+                            'report_key' => $reportKey,
+                            'report_variant' => 'consolidated',
+                        ],
+                        [
+                            'period_start' => $start,
+                            'period_end' => $end,
+                            'status' => $recipients->isEmpty()
+                                ? 'skipped'
+                                : 'pending',
+                            'report_data' => $report,
+                            'recipients_snapshot' => $recipientSnapshot,
+                            'generated_at' => $generatedAt,
+                            'completed_at' => $recipients->isEmpty()
+                                ? $generatedAt->copy()
+                                : null,
+                        ]
+                    );
+
+                    if (! $log->wasRecentlyCreated) {
+                        return null;
+                    }
+
+                    $uniqueRecipients = collect($recipients)
+                        ->map(function ($recipient) {
+                            $recipient = (array) $recipient;
+                            $recipient['email'] = mb_strtolower(trim((string) ($recipient['email'] ?? '')));
+
+                            return $recipient;
+                        })
+                        ->filter(fn($r) => filter_var($r['email'], FILTER_VALIDATE_EMAIL))
+                        ->unique('email')
+                        ->values();
+
+                    foreach ($uniqueRecipients as $recipient) {
+                        DailyWorkReportDelivery::firstOrCreate(
+                            [
+                                'daily_work_report_log_id' => $log->id,
+                                'recipient_email' => $recipient['email'],
+                            ],
+                            [
+                                'recipient_name' => $recipient['name'] ?? null,
+                                'recipient_type' => $recipient['sources'][0] ?? null,
+                                'recipient_sources' => $recipient['sources'] ?? [],
+                                'status' => 'pending',
+                            ]
+                        );
+                    }
+
+                    return $log;
+                });
+
+                if (! $log) {
+                    $skipped++;
+                    continue;
+                }
+
+                if ($recipients->isEmpty()) {
+                    $this->warn("No recipients found for {$reportOwner->name}.");
+                    $skipped++;
+                    continue;
+                }
 
                 $log->update([
                     'status' => 'queued',
@@ -361,8 +483,9 @@ class GenerateDailyWorkReports extends Command
                         SendDailyWorkReportDelivery::dispatch(
                             $delivery->id
                         );
-
                     } catch (Throwable $exception) {
+                        $deliveryFailures++;
+
                         $delivery->update([
                             'status' => 'failed',
                             'last_error' => mb_substr(
@@ -373,40 +496,26 @@ class GenerateDailyWorkReports extends Command
                         ]);
 
                         report($exception);
+                        $this->error("Delivery dispatch failed for {$delivery->recipient_email}: {$exception->getMessage()}");
                     }
                 }
 
-                /*
-                |--------------------------------------------------------------------------
-                | Refresh Report Status
-                |--------------------------------------------------------------------------
-                */
-
-                $this->refreshLogStatus($log->fresh());
+                $this->refreshLogStatus(
+                    $log->fresh(),
+                    $timezone
+                );
 
                 $generated++;
 
-                $this->info(
-                    "Generated consolidated report for {$reportOwner->name} ({$subordinates->count()} employees)."
-                );
-
+                $this->info("Generated consolidated report for {$reportOwner->name} ({$subordinates->count()} employees).");
             } catch (Throwable $exception) {
                 $failed++;
-
                 report($exception);
-
-                $this->error(
-                    "Failed for {$reportOwner->name}: {$exception->getMessage()}"
-                );
+                $this->error("Failed for {$reportOwner->name}: {$exception->getMessage()}");
             }
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Processing Summary
-        |--------------------------------------------------------------------------
-        */
-
+        /* Processing Summary */
         $this->newLine();
 
         $this->info('Daily work report processing completed.');
@@ -417,48 +526,34 @@ class GenerateDailyWorkReports extends Command
                 ['Generated', $generated],
                 ['Skipped', $skipped],
                 ['Failed', $failed],
+                ['Delivery Dispatch Failures', $deliveryFailures],
             ]
         );
 
-        return $failed > 0
+        return ($failed > 0 || $deliveryFailures > 0)
             ? self::FAILURE
             : self::SUCCESS;
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Get All Direct and Indirect Subordinates
-    |--------------------------------------------------------------------------
-    |
-    | Traverse both Reporting To and Manager relationships.
-    |
-    | reporter_id and manager_id are both considered hierarchy links.
-    | Duplicate employees and circular relationships are prevented.
-    |
-    */
+    /* Get All Direct and Indirect Subordinates */
 
-    private function getAllSubordinateUserIds(
-        int $userId,
-        array $eligibleEmployeeIds
-    ): array {
+    private function getAllSubordinateUserIds(int $userId, array $employeeIds): array
+    {
         $subordinateIds = [];
-
-        // Prevent the report owner from being included in their own report.
         $visitedIds = [$userId];
-
         $currentLevelIds = [$userId];
 
         while (! empty($currentLevelIds)) {
             $nextLevelIds = User::query()
-                ->whereIn('id', $eligibleEmployeeIds)
+                ->whereIn('id', $employeeIds)
                 ->whereHas('details', function ($query) use ($currentLevelIds) {
                     $query->whereIn('reporter_id', $currentLevelIds)
                         ->orWhereIn('manager_id', $currentLevelIds);
                 })
                 ->pluck('id')
-                ->map(fn ($id) => (int) $id)
+                ->map(fn($id) => (int) $id)
                 ->unique()
-                ->reject(fn ($id) => in_array($id, $visitedIds, true))
+                ->reject(fn($id) => in_array($id, $visitedIds, true))
                 ->values()
                 ->all();
 
@@ -482,25 +577,10 @@ class GenerateDailyWorkReports extends Command
         return array_values(array_unique($subordinateIds));
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Delivery Schedule
-    |--------------------------------------------------------------------------
-    */
-
+    /* Delivery Schedule */
     private function isDeliveryDue($settings, Carbon $now): bool
     {
-        if (
-            $settings->frequency === 'weekdays'
-            && $now->isWeekend()
-        ) {
-            return false;
-        }
-
-        if (
-            $settings->frequency === 'weekly'
-            && (int) $now->dayOfWeekIso !== (int) $settings->weekly_day
-        ) {
+        if ($settings->frequency === 'weekly' && (int) $now->dayOfWeekIso !== (int) $settings->weekly_day) {
             return false;
         }
 
@@ -510,69 +590,57 @@ class GenerateDailyWorkReports extends Command
             5
         );
 
-        // Run at the configured time or any time after it.
         return $now->format('H:i') >= $deliveryTime;
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Reporting Period
-    |--------------------------------------------------------------------------
-    */
+    /* Reporting Period */
 
-    private function getReportingPeriod(
-        string $reportingPeriod,
-        string $frequency,
-        Carbon $now
-    ): array {
+    private function getReportingPeriod(string $reportingPeriod, string $frequency, Carbon $now): array
+    {
         if ($frequency === 'weekly') {
-            $start = $now->copy()->startOfWeek();
-            $end = $now->copy()->endOfDay();
+            $start = $now->copy()
+                ->subWeek()
+                ->startOfWeek(Carbon::MONDAY);
+
+            $end = $start->copy()
+                ->endOfWeek(Carbon::SUNDAY);
 
             return [
                 $start,
                 $end,
-                $now->toDateString(),
+                $end->toDateString(),
             ];
         }
 
-        if ($reportingPeriod === 'previous_working_day') {
-            $date = $now->copy()->subDay();
-
-            while ($date->isWeekend()) {
-                $date->subDay();
-            }
-        } else {
-            $date = $now->copy();
-        }
+        // Always use the previous calendar day for daily reports.
+        $date = $now->copy()->subDay();
 
         return [
             $date->copy()->startOfDay(),
             $date->copy()->endOfDay(),
-            $now->toDateString(),
+            $date->toDateString(),
         ];
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Apply Selected Report Sections
-    |--------------------------------------------------------------------------
-    */
+    /* Apply Selected Report Sections */
+    private function applySections(array $report, array $sections, string $today): array
+    {
 
-    private function applySections(
-        array $report,
-        array $sections
-    ): array {
+        // An empty selection means all report sections are enabled.
+        if (empty($sections)) {
+            return $report;
+        }
+
         // Calculate deadlines before removing the current workload section.
         if (in_array('deadlines', $sections, true)) {
             $tasks = $report['current_workload']['tasks'] ?? [];
 
             $report['deadlines'] = collect($tasks)
-                ->filter(fn ($task) => ! empty($task['due_date']))
-                ->filter(fn ($task) => empty($task['completed_at']))
-                ->filter(fn ($task) => Carbon::parse(
+                ->filter(fn($task) => ! empty($task['due_date']))
+                ->filter(fn($task) => empty($task['completed_at']))
+                ->filter(fn($task) => Carbon::parse(
                     $task['due_date']
-                )->isPast())
+                )->toDateString() < $today)
                 ->values()
                 ->all();
         }
@@ -598,12 +666,7 @@ class GenerateDailyWorkReports extends Command
         return $report;
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Check Individual Report Activity
-    |--------------------------------------------------------------------------
-    */
-
+    /* Check Individual Report Activity */
     private function hasActivity(array $report): bool
     {
         return ! empty($report['daily_activity']['status_changes'])
@@ -613,12 +676,7 @@ class GenerateDailyWorkReports extends Command
             || ! empty($report['developer_notes']);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Check Consolidated Report Activity
-    |--------------------------------------------------------------------------
-    */
-
+    /* Check Consolidated Report Activity */
     private function hasConsolidatedActivity(array $report): bool
     {
         foreach ($report['employees'] ?? [] as $employeeReport) {
@@ -630,38 +688,26 @@ class GenerateDailyWorkReports extends Command
         return false;
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Refresh Report Log Status
-    |--------------------------------------------------------------------------
-    |
-    | Do not mark the report as failed while deliveries are still queued.
-    |
-    */
-
-    private function refreshLogStatus(DailyWorkReportLog $log): void
+    /* Refresh Report Log Status */
+    private function refreshLogStatus(DailyWorkReportLog $log, string $timezone): void
     {
         $deliveries = $log->deliveries()->get();
-
         $total = $deliveries->count();
-
         $sent = $deliveries->where('status', 'sent')->count();
-
         $failed = $deliveries->where('status', 'failed')->count();
-
         $status = 'queued';
         $completedAt = null;
+        $appTimezone = config('app.timezone', 'UTC');
 
         if ($total > 0 && $sent === $total) {
             $status = 'sent';
-            $completedAt = now();
-
+            $completedAt = Carbon::now($appTimezone);
         } elseif ($total > 0 && ($sent + $failed) === $total) {
             $status = $sent > 0
                 ? 'partial'
                 : 'failed';
 
-            $completedAt = now();
+            $completedAt = Carbon::now($appTimezone);
         }
 
         $log->update([

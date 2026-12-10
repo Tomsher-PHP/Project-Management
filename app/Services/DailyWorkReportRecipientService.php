@@ -10,8 +10,9 @@ use Illuminate\Support\Collection;
 class DailyWorkReportRecipientService
 {
     /**
-     * Existing individual-report recipient resolution.
-     * Kept for backward compatibility.
+     * Resolve recipients for an individual employee report.
+     *
+     * Individual reports are sent only to the employee.
      */
     public function resolve(
         User $employee,
@@ -27,81 +28,9 @@ class DailyWorkReportRecipientService
             'employee'
         );
 
-        $details = $employee->details;
-
-        if ($details) {
-            $reporter = User::find($details->reporter_id);
-            $manager = User::find($details->manager_id);
-
-            if ($reporter) {
-                $this->addRecipient(
-                    $recipients,
-                    $reporter->email,
-                    $reporter->name,
-                    'reporting_person'
-                );
-            }
-
-            if ($manager) {
-                $this->addRecipient(
-                    $recipients,
-                    $manager->email,
-                    $manager->name,
-                    'manager'
-                );
-            }
-        }
-
-        $additionalRecipients = DailyWorkReportRecipient::query()
-            ->effective($reportDate)
-            ->where('report_key', $reportKey)
-            ->where(function ($query) use ($employee) {
-                $query->where('scope', 'global')
-                    ->orWhere(function ($q) use ($employee) {
-                        $q->where('scope', 'user')
-                            ->where('scope_id', $employee->id);
-                    });
-            })
-            ->get();
-
-        foreach ($additionalRecipients as $recipient) {
-            $this->addRecipient(
-                $recipients,
-                $recipient->email,
-                $recipient->name,
-                $recipient->scope === 'global'
-                    ? 'global'
-                    : 'user_specific'
-            );
-        }
-
-        $teams = Team::query()
-            ->where('is_active', true)
-            ->whereHas('users', function ($query) use ($employee) {
-                $query->where('users.id', $employee->id);
-            })
-            ->get();
-
-        if ($teams->isNotEmpty()) {
-            $teamRecipients = DailyWorkReportRecipient::query()
-                ->effective($reportDate)
-                ->where('report_key', $reportKey)
-                ->where('scope', 'team')
-                ->whereIn('scope_id', $teams->pluck('id'))
-                ->get();
-
-            foreach ($teamRecipients as $recipient) {
-                $this->addRecipient(
-                    $recipients,
-                    $recipient->email,
-                    $recipient->name,
-                    'team'
-                );
-            }
-        }
-
         return $recipients->values();
     }
+
 
     /**
      * Resolve recipients for one supervisor's consolidated report.
@@ -119,7 +48,7 @@ class DailyWorkReportRecipientService
     ): Collection {
         $recipients = collect();
 
-        // The supervisor receives the consolidated report.
+        /* Report Owner */
         $this->addRecipient(
             $recipients,
             $reportOwner->email,
@@ -127,7 +56,7 @@ class DailyWorkReportRecipientService
             'report_owner'
         );
 
-        // Global additional recipients receive every consolidated report.
+        /* Global Recipients */
         $globalRecipients = DailyWorkReportRecipient::query()
             ->effective($reportDate)
             ->where('report_key', $reportKey)
@@ -143,8 +72,10 @@ class DailyWorkReportRecipientService
             );
         }
 
+        /* Normalize Employees */
         $employees = $employees
             ->filter(fn ($employee) => $employee instanceof User)
+            ->reject(fn ($employee) => $employee->id == $reportOwner->id)
             ->unique('id')
             ->values();
 
@@ -154,7 +85,7 @@ class DailyWorkReportRecipientService
 
         $employeeIds = $employees->pluck('id')->all();
 
-        // User-specific additional recipients for all included employees.
+        /* User-specific Recipients */
         $userRecipients = DailyWorkReportRecipient::query()
             ->effective($reportDate)
             ->where('report_key', $reportKey)
@@ -171,7 +102,7 @@ class DailyWorkReportRecipientService
             );
         }
 
-        // Find all active teams containing at least one included employee.
+        /* Active Teams Containing Included Employees */
         $teams = Team::query()
             ->where('is_active', true)
             ->whereHas('users', function ($query) use ($employeeIds) {
@@ -179,7 +110,7 @@ class DailyWorkReportRecipientService
             })
             ->get();
 
-        // Team-specific additional recipients.
+        /* Team-specific Recipients */
         if ($teams->isNotEmpty()) {
             $teamRecipients = DailyWorkReportRecipient::query()
                 ->effective($reportDate)
@@ -200,7 +131,6 @@ class DailyWorkReportRecipientService
 
         return $recipients->values();
     }
-
 
     /**
      * Resolve global additional recipients separately.
@@ -234,6 +164,8 @@ class DailyWorkReportRecipientService
 
     /**
      * Add a recipient while deduplicating by email address.
+     *
+     * Multiple recipient sources are retained for the same email.
      */
     private function addRecipient(
         Collection $recipients,
@@ -242,17 +174,19 @@ class DailyWorkReportRecipientService
         string $source
     ): void {
         $email = trim((string) $email);
+        $name = trim((string) $name);
 
         if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
             return;
         }
 
-        $key = mb_strtolower($email);
+        $email = mb_strtolower($email);
+        $key = $email;
 
         if (! $recipients->has($key)) {
             $recipients->put($key, [
                 'email' => $email,
-                'name' => $name,
+                'name' => $name ?: null,
                 'sources' => [],
             ]);
         }
@@ -263,7 +197,7 @@ class DailyWorkReportRecipientService
             $recipient['sources'][] = $source;
         }
 
-        if (empty($recipient['name']) && $name) {
+        if (empty($recipient['name']) && $name !== '') {
             $recipient['name'] = $name;
         }
 

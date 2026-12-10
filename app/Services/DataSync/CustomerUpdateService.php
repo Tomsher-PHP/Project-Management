@@ -24,7 +24,7 @@ class CustomerUpdateService
     /**
      * Update an existing customer and manage customer contacts atomically.
      *
-     * @param  string  $customerCode
+     * @param  string  $externalCode
      * @param  array<string, mixed>  $data
      * @param  ApiClient|null  $apiClient
      * @return array<string, mixed>
@@ -34,54 +34,67 @@ class CustomerUpdateService
      * @throws ValidationException
      * @throws Throwable
      */
-    public function update(string $customerCode, array $data, ?ApiClient $apiClient = null): array
+    public function update(string $externalCode, array $data, ?ApiClient $apiClient = null): array
     {
-        return DB::transaction(function () use ($customerCode, $data, $apiClient) {
+        return DB::transaction(function () use ($externalCode, $data, $apiClient) {
+            if (! $apiClient instanceof ApiClient) {
+                throw new NotFoundHttpException('Customer not found.');
+            }
+
+            $cleanExternalCode = $this->mappingService->sanitizeIdentifier($externalCode);
+
+            if ($cleanExternalCode === null) {
+                throw new NotFoundHttpException('Customer not found.');
+            }
+
+            /** @var DataSyncEntityMapping|null $customerMapping */
+            $customerMapping = DataSyncEntityMapping::query()
+                ->where('api_client_id', $apiClient->id)
+                ->where('entity_type', DataSyncEntityMapping::ENTITY_TYPE_CUSTOMER)
+                ->where('external_code', $cleanExternalCode)
+                ->first();
+
+            if (! $customerMapping) {
+                throw new NotFoundHttpException('Customer not found.');
+            }
+
             /** @var Customer|null $customer */
-            $customer = Customer::query()->where('customer_code', $customerCode)->lockForUpdate()->first();
+            $customer = Customer::query()->where('id', $customerMapping->local_id)->lockForUpdate()->first();
 
             if (! $customer) {
                 throw new NotFoundHttpException('Customer not found.');
             }
 
             // 1. External Mapping Verification & Enrichment
-            $externalCode = array_key_exists('external_code', $data)
+            $bodyExternalCode = array_key_exists('external_code', $data)
                 ? $this->mappingService->sanitizeIdentifier($data['external_code'])
                 : null;
-            $externalId = array_key_exists('external_id', $data)
+            $bodyExternalId = array_key_exists('external_id', $data)
                 ? $this->mappingService->sanitizeIdentifier($data['external_id'])
                 : null;
 
-            if ($apiClient instanceof ApiClient && ($externalCode !== null || $externalId !== null)) {
+            if ($bodyExternalCode !== null || $bodyExternalId !== null) {
+                if ($bodyExternalCode !== null && $customerMapping->external_code !== null && $customerMapping->external_code !== $bodyExternalCode) {
+                    throw new ConflictHttpException('Conflicting external customer code.');
+                }
+
                 $existingMapping = $this->mappingService->findMapping(
                     $apiClient->id,
                     DataSyncEntityMapping::ENTITY_TYPE_CUSTOMER,
-                    $externalCode,
-                    $externalId
+                    $bodyExternalCode,
+                    $bodyExternalId
                 );
 
                 if ($existingMapping !== null && (int) $existingMapping->local_id !== (int) $customer->id) {
                     throw new ConflictHttpException('External mapping belongs to a different customer.');
                 }
 
-                $customerMapping = DataSyncEntityMapping::query()
-                    ->where('api_client_id', $apiClient->id)
-                    ->where('entity_type', DataSyncEntityMapping::ENTITY_TYPE_CUSTOMER)
-                    ->where('local_id', $customer->id)
-                    ->first();
-
-                if ($customerMapping !== null) {
-                    if ($externalCode !== null && $customerMapping->external_code !== null && $customerMapping->external_code !== $externalCode) {
-                        throw new ConflictHttpException('Conflicting external customer code.');
-                    }
-
-                    if ($externalId !== null && $customerMapping->external_id !== null && $customerMapping->external_id !== $externalId) {
-                        throw new ConflictHttpException('Conflicting external customer id.');
-                    }
-
-                    // Safe mapping enrichment if missing a secondary identifier
-                    $this->mappingService->enrichMapping($customerMapping, $externalCode, $externalId);
+                if ($bodyExternalId !== null && $customerMapping->external_id !== null && $customerMapping->external_id !== $bodyExternalId) {
+                    throw new ConflictHttpException('Conflicting external customer id.');
                 }
+
+                // Safe mapping enrichment if missing a secondary identifier
+                $this->mappingService->enrichMapping($customerMapping, $bodyExternalCode, $bodyExternalId);
             }
 
             // 2. Industry Resolution
@@ -169,6 +182,9 @@ class CustomerUpdateService
             if (array_key_exists('emirate', $data) && $customer->emirate !== $data['emirate']) {
                 $customerAttributesToUpdate['emirate'] = $data['emirate'];
             }
+            if (array_key_exists('google_location', $data) && $customer->google_location !== $data['google_location']) {
+                $customerAttributesToUpdate['google_map_link'] = $data['google_location'];
+            }
             if (array_key_exists('company_address', $data) && $customer->company_address !== $data['company_address']) {
                 $customerAttributesToUpdate['company_address'] = $data['company_address'];
             }
@@ -182,121 +198,162 @@ class CustomerUpdateService
                 $customerUpdated = true;
             }
 
-            // 6. Contact Processing
+            // 6. Contact Replacement
+            $contactsDeletedCount = 0;
             $contactsCreatedCount = 0;
-            $contactsUpdatedCount = 0;
 
-            if (array_key_exists('contacts', $data) && is_array($data['contacts']) && ! empty($data['contacts'])) {
-                // Verify all provided contact IDs belong to this customer
-                foreach ($data['contacts'] as $index => $contactData) {
-                    if (! is_array($contactData)) {
-                        continue;
-                    }
-                    if (isset($contactData['id']) && $contactData['id'] !== null) {
-                        $contactId = (int) $contactData['id'];
-                        $belongs = $customer->contacts()->where('id', $contactId)->exists();
-                        if (! $belongs) {
-                            throw ValidationException::withMessages([
-                                "contacts.{$index}.id" => ['The selected contact does not belong to this customer.'],
-                            ]);
-                        }
-                    }
+            if (array_key_exists('contacts', $data) && is_array($data['contacts'])) {
+                $this->validateReplacementContacts($customer, $data['contacts']);
+
+                $existingContacts = $customer->contacts()->lockForUpdate()->get();
+                $oldContactSummaries = $this->formatContactActivitySummaries($existingContacts);
+
+                $contactsDeletedCount = $existingContacts->count();
+                foreach ($existingContacts as $existingContact) {
+                    $existingContact->forceDelete();
                 }
 
-                // Check if any contact in payload is designated as primary
-                $designatedPrimaryContactId = null;
-                $designatedPrimaryIsNewIndex = null;
-
-                foreach ($data['contacts'] as $index => $contactData) {
-                    if (! empty($contactData['is_primary'])) {
-                        if (isset($contactData['id']) && $contactData['id'] !== null) {
-                            $designatedPrimaryContactId = (int) $contactData['id'];
-                        } else {
-                            $designatedPrimaryIsNewIndex = $index;
-                        }
-                        break;
-                    }
-                }
-
-                if ($designatedPrimaryContactId !== null || $designatedPrimaryIsNewIndex !== null) {
-                    // Demote existing primary contacts atomically
-                    $customer->contacts()->where('is_primary', true)->update(['is_primary' => false]);
-                }
-
-                foreach ($data['contacts'] as $index => $contactData) {
+                $createdContacts = [];
+                foreach ($data['contacts'] as $contactData) {
                     if (! is_array($contactData)) {
                         continue;
                     }
 
-                    if (isset($contactData['id']) && $contactData['id'] !== null) {
-                        /** @var CustomerContact $contact */
-                        $contact = $customer->contacts()->lockForUpdate()->findOrFail((int) $contactData['id']);
+                    $email = isset($contactData['email']) && trim((string) $contactData['email']) !== ''
+                        ? trim((string) $contactData['email'])
+                        : null;
 
-                        $contactUpdates = [];
-                        if (array_key_exists('name', $contactData) && $contact->name !== $contactData['name']) {
-                            $contactUpdates['name'] = $contactData['name'];
-                        }
-                        if (array_key_exists('email', $contactData) && $contact->email !== $contactData['email']) {
-                            $contactUpdates['email'] = $contactData['email'];
-                        }
-                        if (array_key_exists('mobile', $contactData) && $contact->mobile !== $contactData['mobile']) {
-                            $contactUpdates['mobile'] = $contactData['mobile'];
-                        }
-                        if (array_key_exists('whatsapp', $contactData) && $contact->whatsapp !== $contactData['whatsapp']) {
-                            $contactUpdates['whatsapp'] = $contactData['whatsapp'];
-                        }
-                        if (array_key_exists('landline', $contactData) && $contact->landline !== $contactData['landline']) {
-                            $contactUpdates['landline'] = $contactData['landline'];
-                        }
-                        if (array_key_exists('designation', $contactData) && $contact->designation !== $contactData['designation']) {
-                            $contactUpdates['designation'] = $contactData['designation'];
-                        }
-                        if (array_key_exists('is_active', $contactData) && (bool) $contact->is_active !== (bool) $contactData['is_active']) {
-                            $contactUpdates['is_active'] = (bool) $contactData['is_active'];
-                        }
+                    $createdContacts[] = CustomerContact::create([
+                        'customer_id' => $customer->id,
+                        'name' => (string) ($contactData['name'] ?? ''),
+                        'email' => $email,
+                        'mobile' => isset($contactData['mobile']) && $contactData['mobile'] !== '' ? (string) $contactData['mobile'] : null,
+                        'whatsapp' => isset($contactData['whatsapp']) && $contactData['whatsapp'] !== '' ? (string) $contactData['whatsapp'] : null,
+                        'landline' => isset($contactData['landline']) && $contactData['landline'] !== '' ? (string) $contactData['landline'] : null,
+                        'designation' => isset($contactData['designation']) && $contactData['designation'] !== '' ? (string) $contactData['designation'] : null,
+                        'is_primary' => (bool) ($contactData['is_primary'] ?? false),
+                        'is_active' => isset($contactData['is_active']) ? (bool) $contactData['is_active'] : true,
+                    ]);
+                    $contactsCreatedCount++;
+                }
 
-                        if ($designatedPrimaryContactId === (int) $contact->id) {
-                            $contactUpdates['is_primary'] = true;
-                        } elseif (array_key_exists('is_primary', $contactData) && (bool) $contact->is_primary !== (bool) $contactData['is_primary']) {
-                            $contactUpdates['is_primary'] = (bool) $contactData['is_primary'];
-                        }
+                if ($contactsDeletedCount > 0 || $contactsCreatedCount > 0) {
+                    $newContactSummaries = $this->formatContactActivitySummaries($createdContacts);
+                    $oldText = ! empty($oldContactSummaries) ? implode(', ', $oldContactSummaries) : null;
+                    $newText = ! empty($newContactSummaries) ? implode(', ', $newContactSummaries) : null;
 
-                        if (! empty($contactUpdates)) {
-                            $contact->update($contactUpdates);
-                            $contactsUpdatedCount++;
-                        }
-                    } else {
-                        // New contact creation
-                        $isPrimary = ($designatedPrimaryIsNewIndex === $index) || (bool) ($contactData['is_primary'] ?? false);
-
-                        CustomerContact::create([
-                            'customer_id' => $customer->id,
-                            'name' => (string) ($contactData['name'] ?? ''),
-                            'email' => isset($contactData['email']) && $contactData['email'] !== '' ? (string) $contactData['email'] : null,
-                            'mobile' => isset($contactData['mobile']) && $contactData['mobile'] !== '' ? (string) $contactData['mobile'] : null,
-                            'whatsapp' => isset($contactData['whatsapp']) && $contactData['whatsapp'] !== '' ? (string) $contactData['whatsapp'] : null,
-                            'landline' => isset($contactData['landline']) && $contactData['landline'] !== '' ? (string) $contactData['landline'] : null,
-                            'designation' => isset($contactData['designation']) && $contactData['designation'] !== '' ? (string) $contactData['designation'] : null,
-                            'is_primary' => $isPrimary,
-                            'is_active' => isset($contactData['is_active']) ? (bool) $contactData['is_active'] : true,
-                        ]);
-                        $contactsCreatedCount++;
-                    }
+                    activity('customers')
+                        ->performedOn($customer)
+                        ->causedBy($apiClient)
+                        ->event('updated')
+                        ->withProperties([
+                            'old' => [
+                                'contacts' => $oldText,
+                            ],
+                            'attributes' => [
+                                'contacts' => $newText,
+                            ],
+                            'labels' => [
+                                'contacts' => 'Contacts',
+                            ],
+                            'display_old' => [
+                                'contacts' => $oldText ?? 'None',
+                            ],
+                            'display_attributes' => [
+                                'contacts' => $newText ?? 'None',
+                            ],
+                            'deleted_count' => $contactsDeletedCount,
+                            'created_count' => $contactsCreatedCount,
+                        ])
+                        ->log('customers.contacts_replaced');
                 }
             }
 
-            $overallUpdated = $customerUpdated || ($contactsCreatedCount > 0) || ($contactsUpdatedCount > 0);
+            $overallUpdated = $customerUpdated || ($contactsDeletedCount > 0) || ($contactsCreatedCount > 0);
 
             return [
                 'customer_id' => $customer->id,
                 'customer_code' => $customer->customer_code,
                 'updated' => $overallUpdated,
                 'contacts' => [
+                    'deleted' => $contactsDeletedCount,
                     'created' => $contactsCreatedCount,
-                    'updated' => $contactsUpdatedCount,
+                    'updated' => 0,
                 ],
             ];
         });
     }
-}
 
+    /**
+     * Validate replacement contacts against payload duplicates, soft-deleted records, and other customers.
+     *
+     * @param  Customer  $customer
+     * @param  array<int, mixed>  $contacts
+     *
+     * @throws ValidationException
+     */
+    protected function validateReplacementContacts(Customer $customer, array $contacts): void
+    {
+        $seenEmails = [];
+
+        foreach ($contacts as $index => $contactData) {
+            if (! is_array($contactData)) {
+                continue;
+            }
+
+            $rawEmail = $contactData['email'] ?? null;
+            if (! is_string($rawEmail) || trim($rawEmail) === '') {
+                continue;
+            }
+
+            $normalizedEmail = strtolower(trim($rawEmail));
+
+            if (isset($seenEmails[$normalizedEmail])) {
+                throw ValidationException::withMessages([
+                    "contacts.{$index}.email" => ['Duplicate contact email in payload is not allowed.'],
+                ]);
+            }
+            $seenEmails[$normalizedEmail] = true;
+
+            $trashedConflict = CustomerContact::onlyTrashed()
+                ->whereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail])
+                ->exists();
+
+            if ($trashedConflict) {
+                throw ValidationException::withMessages([
+                    "contacts.{$index}.email" => ['The contact email conflicts with a previously deleted contact record.'],
+                ]);
+            }
+
+            $otherCustomerConflict = CustomerContact::query()
+                ->where('customer_id', '!=', $customer->id)
+                ->whereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail])
+                ->exists();
+
+            if ($otherCustomerConflict) {
+                throw ValidationException::withMessages([
+                    "contacts.{$index}.email" => ['The contact email is already in use by another customer.'],
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Format contact summaries for activity log display.
+     *
+     * @param  iterable<int, CustomerContact>  $contacts
+     * @return array<int, string>
+     */
+    protected function formatContactActivitySummaries(iterable $contacts): array
+    {
+        $summaries = [];
+
+        foreach ($contacts as $contact) {
+            $summaries[] = $contact->email
+                ? "{$contact->name} <{$contact->email}>"
+                : (string) $contact->name;
+        }
+
+        return $summaries;
+    }
+}

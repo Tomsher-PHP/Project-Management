@@ -160,15 +160,11 @@
                             $progressPercentage = $estimatedSeconds > 0 ? round(($actualSeconds / $estimatedSeconds) * 100, 2) : 0;
                             $progressLabel = rtrim(rtrim(number_format((float) $progressPercentage, 2, '.', ''), '0'), '.');
                             $progressBarWidth = min($progressPercentage, 100);
-                            $derivedTimeClasses = $derivedSeconds <= $estimatedSeconds
-                                ? 'text-success-400 dark:text-success-300'
-                                : 'text-red-500 dark:text-red-400';
-                            $actualTimeClasses = $actualSeconds <= $estimatedSeconds
-                                ? 'text-success-400 dark:text-success-300'
-                                : 'text-red-500 dark:text-red-400';
+                            $derivedTimeClasses = $derivedSeconds <= $estimatedSeconds ? 'text-success-400 dark:text-success-300' : 'text-red-500 dark:text-red-400';
+                            $actualTimeClasses = $actualSeconds <= $estimatedSeconds ? 'text-success-400 dark:text-success-300' : 'text-red-500 dark:text-red-400';
                             $progressColorClasses = match (true) {
                                 $estimatedSeconds <= 0 => 'bg-gray-300 text-bgray-700 dark:text-bgray-300',
-                                $progressPercentage <= 50 => 'bg-success-400 text-success-400 dark:text-success-300',
+                                $progressPercentage <= 90 => 'bg-success-400 text-success-400 dark:text-success-300',
                                 $progressPercentage <= 100 => 'bg-orange-400 text-orange-500 dark:text-orange-300',
                                 default => 'bg-red-500 text-red-500 dark:text-red-400',
                             };

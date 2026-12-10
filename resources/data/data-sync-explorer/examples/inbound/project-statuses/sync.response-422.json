@@ -1,0 +1,9 @@
+{
+    "success": false,
+    "message": "Validation failed.",
+    "errors": {
+        "type": [
+            "The selected type is invalid."
+        ]
+    }
+}

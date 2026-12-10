@@ -10,6 +10,7 @@ use App\Models\Team;
 use App\Models\User;
 use App\Models\UserReportPreference;
 use App\Models\UserSetting;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,16 +24,10 @@ class DailyWorkReportSettingsController extends Controller
 
     public function __construct()
     {
-        $this->pageTitle = 'General Report Settings';
+        $this->pageTitle = 'Report Settings';
         view()->share(['pageTitle' => $this->pageTitle]);
     }
 
-
-    /**
-     * Display a listing of the resource.
-     *
-     * @return View
-     */
     public function index(Request $request): View
     {
         $reportDefinitions = config('report-settings.reports', []);
@@ -40,7 +35,7 @@ class DailyWorkReportSettingsController extends Controller
 
         abort_unless(
             isset($reportDefinitions[$reportKey]) &&
-            ($reportDefinitions[$reportKey]['available'] ?? true),
+                ($reportDefinitions[$reportKey]['available'] ?? true),
             404
         );
 
@@ -65,6 +60,7 @@ class DailyWorkReportSettingsController extends Controller
             ->with(['reportPreferences' => function ($query) use ($reportKey) {
                 $query->where('report_key', $reportKey);
             }])
+            ->where('is_active', true)
             ->orderBy('name')
             ->get(['id', 'name', 'email', 'is_active']);
 
@@ -84,7 +80,7 @@ class DailyWorkReportSettingsController extends Controller
             ->groupBy('status')
             ->pluck('total', 'status');
 
-        return view('settings.daily-work-reports.index', compact(
+        return view('settings.report-settings.daily-work-reports.index', compact(
             'settings',
             'recipients',
             'teams',
@@ -109,7 +105,17 @@ class DailyWorkReportSettingsController extends Controller
             ],
             'enabled' => ['sometimes', 'boolean'],
             'frequency' => ['required', Rule::in(['daily', 'weekdays', 'weekly'])],
-            'delivery_time' => ['required', 'date_format:H:i'],
+            'delivery_time' => [
+                'required',
+                'string',
+                function ($attribute, $value, $fail) {
+                    try {
+                        Carbon::parse($value);
+                    } catch (\Throwable $e) {
+                        $fail('The delivery time is invalid.');
+                    }
+                },
+            ],
             'timezone' => ['required', 'timezone'],
             'reporting_period' => [
                 'required',
@@ -139,7 +145,7 @@ class DailyWorkReportSettingsController extends Controller
         $settings->update([
             'enabled' => $request->boolean('enabled'),
             'frequency' => $validated['frequency'],
-            'delivery_time' => $validated['delivery_time'],
+            'delivery_time' => Carbon::parse($validated['delivery_time'])->format('H:i:s'),
             'timezone' => $validated['timezone'],
             'reporting_period' => $validated['reporting_period'],
             'send_zero_activity' => $request->boolean('send_zero_activity'),
@@ -196,10 +202,8 @@ class DailyWorkReportSettingsController extends Controller
         return back()->with('success', 'Recipient added successfully.');
     }
 
-    public function toggleRecipient(
-    Request $request,
-    DailyWorkReportRecipient $recipient
-    ): \Illuminate\Http\JsonResponse {
+    public function toggleRecipient(Request $request, DailyWorkReportRecipient $recipient): \Illuminate\Http\JsonResponse
+    {
         $validated = $request->validate([
             'report_key' => [
                 'required',
@@ -247,33 +251,45 @@ class DailyWorkReportSettingsController extends Controller
             'report_key' => ['required', Rule::in($reportKeys)],
             'user_id' => ['required', 'integer', Rule::exists('users', 'id')],
             'is_enabled' => ['sometimes', 'required', 'boolean'],
+            'receive_individual_report' => ['sometimes', 'required', 'boolean'],
         ]);
 
-        DB::transaction(function () use ($request, $validated, &$newStatus) {
+        $field = array_key_exists('receive_individual_report', $validated)
+            ? 'receive_individual_report'
+            : 'is_enabled';
+
+        DB::transaction(function () use ($request, $validated, $field, &$newStatus) {
             $preference = UserReportPreference::firstOrNew([
                 'user_id' => $validated['user_id'],
                 'report_key' => $validated['report_key'],
             ]);
 
             // Missing preference means enabled by default.
-            $newStatus = array_key_exists('is_enabled', $validated)
-                ? (bool) $validated['is_enabled']
-                : !($preference->exists ? (bool) $preference->is_enabled : true);
+            $currentStatus = $preference->exists
+                ? (bool) $preference->{$field}
+                : true;
 
-            $preference->is_enabled = $newStatus;
+            $newStatus = array_key_exists($field, $validated)
+                ? (bool) $validated[$field]
+                : ! $currentStatus;
+
+            $preference->{$field} = $newStatus;
             $preference->updated_by = $request->user()->id;
             $preference->save();
 
-            $this->syncDailyWorkReportSetting(
-                (int) $validated['user_id'],
-                $validated['report_key'],
-                $newStatus
-            );
+            if ($field === 'receive_individual_report') {
+                $this->syncDailyWorkReportSetting(
+                    (int) $validated['user_id'],
+                    $validated['report_key'],
+                    $newStatus
+                );
+            }
         });
 
         if ($request->ajax()) {
             return response()->json([
                 'success' => true,
+                'field' => $field,
                 'is_active' => $newStatus,
                 'message' => 'User report preference updated.',
             ]);
@@ -282,69 +298,40 @@ class DailyWorkReportSettingsController extends Controller
         return back()->with('success', 'User report preference updated.');
     }
 
-    public function bulkUpdateUserPreferences(Request $request): RedirectResponse
+    public function bulkUpdateUserPreferences(Request $request)
     {
-        $reportKeys = array_keys(config('report-settings.reports', []));
-
         $validated = $request->validate([
-            'report_key' => ['required', Rule::in($reportKeys)],
+            'report_key' => ['required', 'string'],
             'user_ids' => ['required', 'array', 'min:1'],
-            'user_ids.*' => [
-                'required',
-                'integer',
-                'distinct',
-                Rule::exists('users', 'id'),
-            ],
+            'user_ids.*' => ['required', 'integer', 'exists:users,id'],
+            'preference_type' => ['required', 'in:consolidated,individual'],
             'is_enabled' => ['required', 'boolean'],
         ]);
 
-        DB::transaction(function () use ($request, $validated) {
-            $now = now();
-            $updatedBy = $request->user()->id;
-            $isEnabled = (bool) $validated['is_enabled'];
+        $field = $validated['preference_type'] === 'individual'
+            ? 'receive_individual_report'
+            : 'is_enabled';
 
-            $rows = collect($validated['user_ids'])
-                ->map(fn ($userId) => [
+        foreach ($validated['user_ids'] as $userId) {
+            UserReportPreference::updateOrCreate(
+                [
                     'user_id' => $userId,
                     'report_key' => $validated['report_key'],
-                    'is_enabled' => $isEnabled,
-                    'updated_by' => $updatedBy,
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ])
-                ->all();
-
-            UserReportPreference::upsert(
-                $rows,
-                ['user_id', 'report_key'],
-                ['is_enabled', 'updated_by', 'updated_at']
+                ],
+                [
+                    $field => $validated['is_enabled'],
+                ]
             );
+        }
 
-            if ($validated['report_key'] === 'daily_work') {
-                foreach ($validated['user_ids'] as $userId) {
-                    $this->syncDailyWorkReportSetting(
-                        (int) $userId,
-                        $validated['report_key'],
-                        $isEnabled
-                    );
-                }
-            }
-        });
-
-        return back()->with(
-            'success',
-            'Selected users updated successfully.'
-        );
+        return back()->with('success', 'Employee preferences updated successfully.');
     }
 
     /**
      * Synchronize Daily Work Report preference with User Settings.
      */
-    private function syncDailyWorkReportSetting(
-        int $userId,
-        string $reportKey,
-        bool $isEnabled
-    ): void {
+    private function syncDailyWorkReportSetting(int $userId, string $reportKey, bool $isEnabled): void
+    {
         if ($reportKey !== 'daily_work') {
             return;
         }

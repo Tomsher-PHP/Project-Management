@@ -11,7 +11,7 @@ return [
         'create' => [
             'id' => 'projects.create',
             'name' => 'Create Customer & Projects',
-            'description' => 'Atomically synchronizes one customer organization, customer contacts, and one or multiple projects (up to 50 projects per batch). Creates permanent external identifier mappings to prevent duplicate records.',
+            'description' => 'Atomically synchronizes one customer organization, customer contacts, and one or multiple projects (up to 50 projects per batch). Creates permanent external identifier mappings to prevent duplicate records, and optionally downloads external scope files from external_scope_file_urls.',
             'method' => 'POST',
             'endpoint' => '/api/data-sync/projects',
             'scope' => ApiClient::SCOPE_PROJECTS_WRITE,
@@ -43,7 +43,7 @@ return [
         'update' => [
             'id' => 'projects.update',
             'name' => 'Update Project',
-            'description' => 'Performs partial updates on an existing project identified by its project_code. Omitted fields retain existing values.',
+            'description' => 'Performs partial updates on an existing project identified by its project_code. Omitted fields retain existing values. Optionally downloads and attaches new files from external_scope_file_urls without removing existing attachments.',
             'method' => 'PUT',
             'endpoint' => '/api/integrations/projects/{project_code}',
             'scope' => ApiClient::SCOPE_PROJECTS_WRITE,

@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Holiday;
+use App\Models\LeaveRequest;
 use App\Models\Task;
 use App\Models\TaskComment;
 use App\Models\TaskDeveloperNote;
@@ -10,49 +12,84 @@ use App\Models\TaskStatusHistory;
 use App\Models\TaskTimeLog;
 use App\Models\Team;
 use App\Models\User;
-use App\Models\UserShiftAssignment;
+use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
 class DailyWorkReportService
 {
     /**
-     * Function to generate Individual Employee Report
+     * Generate an individual employee report.
      *
      * @var User $employee
      * @var CarbonInterface $start
      * @var CarbonInterface $end
      * @return array
      */
-    public function generate(User $employee, CarbonInterface $start, CarbonInterface $end): array {
+    public function generate(User $employee, CarbonInterface $start, CarbonInterface $end): array
+    {
         $userId = $employee->id;
-        $reportDate = $start->toDateString();
+        $reportDate = $end->toDateString();
 
         /* Employee Roles */
         $roleNames = $employee->getRoleNames()->implode(', ');
 
         /* Employee Assigned Shift */
-        $shiftAssignment = UserShiftAssignment::query()
-            ->with('shift')
+        $timelineShift = app(UserTimelineService::class)->getAssignedShift(
+            $userId,
+            $reportDate
+        );
+
+        $assignedShift = $timelineShift ? [
+            'name' => $timelineShift['shift_name'] ?? null,
+            'start' => $timelineShift['time_from'] ?? null,
+            'end' => $timelineShift['time_to'] ?? null,
+            'is_weekend' => (bool) ($timelineShift['is_weekend'] ?? false),
+        ] : null;
+
+        /* Employee Attendance */
+        $workspaceHoliday = Holiday::forUserOnDate($employee, $reportDate);
+
+        $workspaceLeave = LeaveRequest::query()
+            ->with('leaveType:id,name')
             ->where('user_id', $userId)
-            ->whereDate('date_from', '<=', $reportDate)
-            ->where(function ($query) use ($reportDate) {
-                $query->whereNull('date_to')
-                    ->orWhereDate('date_to', '>=', $reportDate);
-            })
-            ->orderByDesc('date_from')
+            ->whereIn('status', ['pending', 'approved'])
+            ->whereRaw(
+                'DATE(COALESCE(approved_from_date, requested_from_date)) <= ?',
+                [$reportDate]
+            )
+            ->whereRaw(
+                'DATE(COALESCE(approved_to_date, requested_to_date)) >= ?',
+                [$reportDate]
+            )
             ->first();
 
-        $assignedShift = null;
+        $leaveTypeName = trim($workspaceLeave?->leaveType?->name ?? '');
+        $attendanceStatus = null;
+        $attendanceLabel = null;
 
-        if ($shiftAssignment) {
-            $assignedShift = [
-                'name' => $shiftAssignment->shift_name
-                    ?? $shiftAssignment->shift?->name,
-                'start' => $shiftAssignment->time_from,
-                'end' => $shiftAssignment->time_to,
-            ];
+        if ($workspaceHoliday) {
+            $attendanceStatus = 'holiday';
+            $attendanceLabel = $workspaceHoliday->name;
+        } elseif ($leaveTypeName !== '') {
+            $attendanceStatus = 'leave';
+            $attendanceLabel = 'On ' . $leaveTypeName;
+
+            if (!preg_match('/leave$/i', $leaveTypeName)) {
+                $attendanceLabel .= ' Leave';
+            }
+        } elseif ($assignedShift['is_weekend'] ?? false) {
+            $attendanceStatus = 'day_off';
+            $attendanceLabel = 'Day Off';
         }
+
+        /* Exclude Tasks Whose Request Status Is Rejected */
+        $excludeRejected = function ($query) {
+            $query->where(function ($statusQuery) {
+                $statusQuery->whereNull('request_status')
+                    ->orWhereRaw('LOWER(request_status) != ?', ['rejected']);
+            });
+        };
 
         /* Currently Assigned Tasks */
         $currentTasks = Task::query()
@@ -61,19 +98,43 @@ class DailyWorkReportService
                 'project',
                 'status',
                 'developerNotes',
+                'projectMilestone',
+                'projectSprint',
             ])
             ->whereHas('project', function ($query) {
                 $query->whereNull('deleted_at');
             })
+            ->where(function ($query) use ($excludeRejected) {
+                $excludeRejected($query);
+            })
             ->get();
 
         /* Time Logs During Reporting Period */
+        $timezone = config('constants.timezone', 'UTC');
+
+        $selectedDate = Carbon::parse($reportDate, $timezone);
+
+        $dayStartLocal = $selectedDate->copy()->startOfDay();
+        $dayEndLocal = $dayStartLocal->copy()->addDay();
+
+        $dayStartUtc = $dayStartLocal->copy()->timezone('UTC');
+        $dayEndUtc = $dayEndLocal->copy()->timezone('UTC');
+
         $timeLogs = TaskTimeLog::query()
             ->with(['task.project'])
             ->where('user_id', $userId)
-            ->whereBetween('started_at', [$start, $end])
-            ->whereHas('task', function ($query) {
-                $query->whereNull('deleted_at');
+            ->where('started_at', '<', $dayEndUtc)
+            ->where(function ($query) use ($dayStartUtc) {
+                $query->whereNull('ended_at')
+                    ->orWhere('ended_at', '>', $dayStartUtc);
+            })
+            ->whereHas('task', function ($query) use ($excludeRejected) {
+                $query->whereNull('deleted_at')
+                    ->whereHas('project', function ($projectQuery) {
+                        $projectQuery->whereNull('deleted_at');
+                    });
+
+                $excludeRejected($query);
             })
             ->get();
 
@@ -90,15 +151,20 @@ class DailyWorkReportService
                 'project',
                 'status',
                 'developerNotes',
+                'projectMilestone',
+                'projectSprint',
             ])
             ->whereHas('project', function ($query) {
                 $query->whereNull('deleted_at');
             })
+            ->where(function ($query) use ($excludeRejected) {
+                $excludeRejected($query);
+            })
             ->get();
 
         /* Workload Counts */
-        // Total Tasks: all currently assigned tasks due today or earlier,
-        // regardless of their current status (including completed tasks).
+
+        // Total: currently assigned, due today or earlier, and not completed.
         $totalDueTasks = $currentTasks->filter(
             function ($task) use ($reportDate) {
                 $dueDate = $task->due_date_time;
@@ -109,14 +175,14 @@ class DailyWorkReportService
             }
         );
 
-        // Pending: tasks still in To Do/Pending status and due today or earlier.
+        // Pending: any non-completed status with a due date exactly on the report date.
         $pendingTasks = $currentTasks->filter(
             function ($task) use ($reportDate) {
                 $dueDate = $task->due_date_time;
 
-                return $task->status?->type === TaskStatus::TYPE_PENDING
-                    && $dueDate
-                    && $dueDate->toDateString() <= $reportDate;
+                return $dueDate
+                    && $dueDate->toDateString() === $reportDate
+                    && ! $task->status?->is_completed;
             }
         );
 
@@ -147,30 +213,19 @@ class DailyWorkReportService
             ])
             ->where('added_by', $userId)
             ->whereBetween('added_at', [$start, $end])
-            ->whereHas('task', function ($query) {
-                $query->whereNull('deleted_at');
+            ->whereHas('task', function ($query) use ($excludeRejected) {
+                $query->whereNull('deleted_at')
+                    ->whereHas('project', function ($projectQuery) {
+                        $projectQuery->whereNull('deleted_at');
+                    });
+
+                $excludeRejected($query);
             })
             ->get();
 
         /* Employee's Completed Task Activity */
         $completedTaskIds = $statusChanges
-            ->filter(
-                fn ($history) => $history->status?->is_completed
-            )
-            ->pluck('task_id')
-            ->unique()
-            ->values();
-
-        /* Completed Tasks With Time Logged */
-        $completedLoggedTaskIds = TaskStatusHistory::query()
-            ->whereIn('task_id', $loggedTaskIds)
-            ->whereBetween('added_at', [$start, $end])
-            ->whereHas('status', function ($query) {
-                $query->where('is_completed', true);
-            })
-            ->whereHas('task', function ($query) {
-                $query->whereNull('deleted_at');
-            })
+            ->filter(fn ($history) => $history->status?->is_completed)
             ->pluck('task_id')
             ->unique()
             ->values();
@@ -180,6 +235,14 @@ class DailyWorkReportService
             ->with(['task.project'])
             ->where('user_id', $userId)
             ->whereBetween('created_at', [$start, $end])
+            ->whereHas('task', function ($query) use ($excludeRejected) {
+                $query->whereNull('deleted_at')
+                    ->whereHas('project', function ($projectQuery) {
+                        $projectQuery->whereNull('deleted_at');
+                    });
+
+                $excludeRejected($query);
+            })
             ->get();
 
         /* Developer Notes During Reporting Period */
@@ -187,25 +250,116 @@ class DailyWorkReportService
             ->with(['task.project'])
             ->where('created_by', $userId)
             ->whereBetween('updated_at', [$start, $end])
+            ->whereHas('task', function ($query) use ($excludeRejected) {
+                $query->whereNull('deleted_at')
+                    ->whereHas('project', function ($projectQuery) {
+                        $projectQuery->whereNull('deleted_at');
+                    });
+
+                $excludeRejected($query);
+            })
             ->get();
 
         /* New Task Assignments */
         $newAssignments = $employee->taskAssignmentLogs()
             ->with(['task.project'])
             ->whereBetween('assigned_to', [$start, $end])
+            ->whereHas('task', function ($query) use ($excludeRejected) {
+                $query->whereNull('deleted_at')
+                    ->whereHas('project', function ($projectQuery) {
+                        $projectQuery->whereNull('deleted_at');
+                    });
+
+                $excludeRejected($query);
+            })
             ->get();
 
-        $totalLoggedSeconds = (int) $timeLogs->sum(
-            fn ($log) => (int) ($log->duration_seconds ?? 0)
-        );
+        /* Calculate Daily Worked Time */
+        $totalLoggedSeconds = 0;
+        $userEarliestStart = null;
+        $userLatestEnd = null;
+        $userHasRunning = false;
+        $timeLogEntries = [];
 
+        foreach ($timeLogs as $log) {
+            if (!$log->started_at) {
+                continue;
+            }
+
+            $startedAtLocal = $log->started_at->copy()->timezone($timezone);
+            $endedAtLocal = $log->ended_at
+                ? $log->ended_at->copy()->timezone($timezone)
+                : null;
+
+            $segmentStart = $startedAtLocal->greaterThan($dayStartLocal)
+                ? $startedAtLocal
+                : $dayStartLocal->copy();
+
+            $rawEnd = $endedAtLocal ?? $dayEndLocal;
+
+            $segmentEnd = $rawEnd->lessThan($dayEndLocal)
+                ? $rawEnd
+                : $dayEndLocal->copy();
+
+            if (!$segmentEnd->greaterThan($segmentStart)) {
+                continue;
+            }
+
+            $seconds = 0;
+
+            if (!$log->is_running) {
+                $seconds = (int) $segmentStart->diffInSeconds($segmentEnd);
+                $totalLoggedSeconds += $seconds;
+            }
+
+            if (
+                !$userEarliestStart ||
+                $segmentStart->lessThan($userEarliestStart)
+            ) {
+                $userEarliestStart = $segmentStart->copy();
+            }
+
+            if ($log->is_running) {
+                $userHasRunning = true;
+            } elseif (
+                !$userLatestEnd ||
+                $segmentEnd->greaterThan($userLatestEnd)
+            ) {
+                $userLatestEnd = $segmentEnd->copy();
+            }
+
+            $timeLogEntries[] = [
+                'task_name' => $log->task?->name,
+                'project_name' => $log->task?->project?->name,
+                'started_at' => $segmentStart->toIso8601String(),
+                'ended_at' => $log->is_running
+                    ? null
+                    : $segmentEnd->toIso8601String(),
+                'duration_seconds' => $seconds,
+                'note' => $log->note,
+            ];
+        }
+
+        $timeFormat = config('constants.time_format', 'H:i');
+
+        $workedStartTime = $userEarliestStart
+            ? $userEarliestStart->format($timeFormat)
+            : '--';
+
+        $workedEndTime = $userHasRunning
+            ? 'Running'
+            : ($userLatestEnd
+                ? $userLatestEnd->format($timeFormat)
+                : '--');
+
+        /* Upcoming Tasks */
         $upcomingTasks = $currentTasks->filter(
             function ($task) use ($reportDate) {
                 $dueDate = $task->due_date_time;
 
-                return $task->status?->type === 'pending'
+                return $task->status?->type === TaskStatus::TYPE_PENDING
                     && (
-                        !$dueDate
+                        ! $dueDate
                         || $dueDate->toDateString() > $reportDate
                     );
             }
@@ -235,29 +389,36 @@ class DailyWorkReportService
 
             'shift' => $assignedShift,
 
-            /* Workload Overview */
+            'attendance' => [
+                'status' => $attendanceLabel,
+                'type' => $attendanceStatus,
+                'label' => $attendanceLabel,
+            ],
 
+            /* Workload Overview */
             'current_workload' => [
                 'total' => $totalDueTasks->count(),
-                'completed' => $completedLoggedTaskIds->count(),
+                'completed' => $completedTaskIds->count(),
                 'in_progress' => $inProgressTasks->count(),
                 'pending' => $pendingTasks->count(),
                 'overdue' => $overdueTasks->count(),
+
                 'tasks' => $loggedTasks->map(
                     fn ($task) => $this->taskSummary($task)
                 )->values()->all(),
+
                 'pending_tasks' => $pendingTasks->map(
                     fn ($task) => $this->taskSummary($task)
                 )->values()->all(),
 
                 'upcoming' => $upcomingTasks->count(),
+
                 'upcoming_tasks' => $upcomingTasks->map(
                     fn ($task) => $this->taskSummary($task)
                 )->values()->all(),
             ],
 
             /* Daily Activity */
-
             'daily_activity' => [
                 'completed_task_ids' => $completedTaskIds->all(),
 
@@ -284,18 +445,11 @@ class DailyWorkReportService
 
             /* Time Logs */
             'time_logs' => [
+                'start_time' => $workedStartTime,
+                'end_time' => $workedEndTime,
                 'total_seconds' => $totalLoggedSeconds,
-
-                'entries' => $timeLogs->map(function ($log) {
-                    return [
-                        'task_name' => $log->task?->name,
-                        'project_name' => $log->task?->project?->name,
-                        'started_at' => $log->started_at,
-                        'ended_at' => $log->ended_at,
-                        'duration_seconds' => (int) ($log->duration_seconds ?? 0),
-                        'note' => $log->note,
-                    ];
-                })->values()->all(),
+                'total_worked_time' => formatSecondsToHMS($totalLoggedSeconds),
+                'entries' => $timeLogEntries,
             ],
 
             /* Comments */
@@ -321,8 +475,7 @@ class DailyWorkReportService
     }
 
     /**
-     *
-     * Task Summary
+     * Generate a task summary.
      *
      * @var Task $task
      * @return array
@@ -360,11 +513,14 @@ class DailyWorkReportService
             'id' => $task->id,
             'name' => $task->name,
             'code' => $task->code,
+            'request_type' => $task->request_type,
+            'description' => $task->description,
             // Links
             'url' => route('tasks.edit', $task->id),
             'project_url' => $task->project_id
                 ? route('projects.edit', $task->project_id)
                 : null,
+
             'project' => $task->project?->name,
             'milestone' => $task->projectMilestone?->name,
             'sprints' => $task->projectSprint?->name ?? '-',
@@ -380,15 +536,18 @@ class DailyWorkReportService
     }
 
     /**
+     * Generate a consolidated team-wise report.
      *
-     * Consolidated Team-wise Report
      * The employees collection must be supplied by the existing recipient
-     * reporting-hierarchy logic.
-     * This method does not expand the reporting scope by adding every
-     * user belonging to the same team.
+     * reporting-hierarchy logic. This method does not expand the reporting
+     * scope by adding every user belonging to the same team.
      */
-    public function generateConsolidated(User $reportOwner, Collection $employees, CarbonInterface $start, CarbonInterface $end): array {
-
+    public function generateConsolidated(
+        User $reportOwner,
+        Collection $employees,
+        CarbonInterface $start,
+        CarbonInterface $end
+    ): array {
         /* Normalize Employees */
         $employees = $employees
             ->filter(fn ($employee) => $employee instanceof User)
@@ -399,7 +558,6 @@ class DailyWorkReportService
         /* Generate Individual Reports */
         $employeeReportsById = $employees->mapWithKeys(
             function (User $employee) use ($start, $end) {
-
                 $report = $this->generate($employee, $start, $end);
 
                 return [$employee->id => $report];
@@ -407,7 +565,7 @@ class DailyWorkReportService
         );
 
         /**
-         * Retrieve Team Details
+         * Retrieve team details.
          *
          * Load all users belonging to teams that contain at least one
          * employee in this report. This lets us identify the team leader
@@ -434,12 +592,10 @@ class DailyWorkReportService
         }
 
         /* Build User Team Details */
-
         $teamDetailsByUser = [];
 
         foreach ($teams as $team) {
             foreach ($team->users as $teamUser) {
-
                 $teamRole = $teamUser->pivot->team_role ?? null;
 
                 $teamDetailsByUser[$teamUser->id][] = [
@@ -454,15 +610,14 @@ class DailyWorkReportService
         }
 
         /* Attach Team Details to Each Employee Report */
-
         foreach ($employeeReportsById as $employeeId => $report) {
             $report['employee']['teams'] =
                 $teamDetailsByUser[$employeeId] ?? [];
+
             $employeeReportsById->put($employeeId, $report);
         }
 
         /* Build Team-wise Report Groups */
-
         $teamGroups = [];
         $assignedEmployeeIds = [];
 
@@ -475,9 +630,9 @@ class DailyWorkReportService
                 $teamRole = $teamUser->pivot->team_role ?? null;
 
                 /* Team Leader */
-
                 if ($teamRole === 'team_leader') {
                     $leaderReport = $employeeReportsById->get($teamUser->id);
+
                     $leader = [
                         'id' => $teamUser->id,
                         'name' => $teamUser->name,
@@ -500,7 +655,6 @@ class DailyWorkReportService
                 }
 
                 /* Team Members */
-
                 $memberReport = $employeeReportsById->get($teamUser->id);
 
                 if ($memberReport === null) {
@@ -513,8 +667,7 @@ class DailyWorkReportService
                 $teamReportCount++;
             }
 
-            // Skip Teams Without Any Reports
-
+            // Skip teams without any reports.
             if ($teamReportCount === 0) {
                 continue;
             }
@@ -528,8 +681,9 @@ class DailyWorkReportService
             ];
         }
 
-        //Employees Without a Team
+        /* Employees Without a Team */
         $assignedEmployeeIds = array_unique($assignedEmployeeIds);
+
         $noTeamEmployees = $employeeReportsById
             ->reject(function ($report, $employeeId) use ($assignedEmployeeIds) {
                 return in_array($employeeId, $assignedEmployeeIds);
@@ -552,8 +706,7 @@ class DailyWorkReportService
             ];
         }
 
-        // Consolidated Report
-
+        /* Consolidated Report */
         return [
             'report_owner' => [
                 'id' => $reportOwner->id,
@@ -578,16 +731,20 @@ class DailyWorkReportService
     }
 
     /**
-     * Get the task count URLs for the given employee and date range.
+     * Get task count URLs for the given employee and date range.
      *
-     * @var User  $employee
-     * @var  CarbonInterface  $start
-     * @var  CarbonInterface  $end
+     * @var User $employee
+     * @var CarbonInterface $start
+     * @var CarbonInterface $end
      * @return array
      */
-    private function taskCountUrls(User $employee, CarbonInterface $start, CarbonInterface $end): array {
+    private function taskCountUrls(
+        User $employee,
+        CarbonInterface $start,
+        CarbonInterface $end
+    ): array {
         $userId = $employee->id;
-        $reportDate = $start->toDateString();
+        $reportDate = $end->toDateString();
 
         $pendingStatusIds = TaskStatus::query()
             ->where('type', TaskStatus::TYPE_PENDING)
@@ -623,8 +780,9 @@ class DailyWorkReportService
             ]),
 
             'pending' => $buildUrl([
-                'status_id' => $pendingStatusIds,
+                'due_date_start' => $reportDate,
                 'due_date_end' => $reportDate,
+                'exclude_completed' => 1,
             ]),
 
             'in_progress' => $buildUrl([
@@ -646,7 +804,7 @@ class DailyWorkReportService
             ]),
 
             'overdue' => $buildUrl([
-                'due_date_end' => \Carbon\Carbon::parse($reportDate)
+                'due_date_end' => $end->copy()
                     ->subDay()
                     ->toDateString(),
                 'exclude_completed' => 1,

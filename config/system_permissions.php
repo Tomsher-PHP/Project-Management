@@ -12,6 +12,7 @@ return [
     ['name' => 'user.edit',           'label' => 'User', 'sort_order' => 1060, 'default_checked' => false],
     ['name' => 'user.delete',         'label' => 'User', 'sort_order' => 1080, 'default_checked' => false],
     ['name' => 'user.restore',        'label' => 'User', 'sort_order' => 1100, 'default_checked' => false],
+    ['name' => 'user.export',         'label' => 'User', 'sort_order' => 1110, 'default_checked' => false],
     ['name' => 'user.tree_view',      'label' => 'User', 'sort_order' => 1120, 'default_checked' => true],
     ['name' => 'user.leave_details.view',  'label' => 'Leave Details',    'sort_order' => 1130, 'default_checked' => true],
     ['name' => 'user.leave_details.create', 'label' => 'Leave Details', 'sort_order' => 1140, 'default_checked' => true],
@@ -43,6 +44,7 @@ return [
     ['name' => 'project.remove_team',           'label' => 'Project', 'sort_order' => 4140, 'default_checked' => false],
     ['name' => 'project.add_scope',             'label' => 'Project', 'sort_order' => 4160, 'default_checked' => false],
     ['name' => 'project.remove_scope',          'label' => 'Project', 'sort_order' => 4180, 'default_checked' => false],
+    ['name' => 'project.external_scope',        'label' => 'Project', 'sort_order' => 4185, 'default_checked' => false],
     ['name' => 'project.add_notes_files',       'label' => 'Project', 'sort_order' => 4200, 'default_checked' => false],
     ['name' => 'project.remove_notes_files',    'label' => 'Project', 'sort_order' => 4220, 'default_checked' => false],
     ['name' => 'project.status_change',         'label' => 'Project', 'sort_order' => 4240, 'default_checked' => false],
@@ -87,6 +89,14 @@ return [
     ['name' => 'task.add_notes_files',    'label' => 'Task', 'sort_order' => 7120, 'default_checked' => false],
     ['name' => 'task.remove_notes_files', 'label' => 'Task', 'sort_order' => 7140, 'default_checked' => false],
     ['name' => 'task.move',               'label' => 'Task', 'sort_order' => 7160, 'default_checked' => false],
+    ['name' => 'task.quick_task',         'label' => 'Task', 'sort_order' => 7165, 'default_checked' => false],
+
+    // Ticket Management
+    ['name' => 'ticket.view_all',         'label' => 'Ticket',    'sort_order' => 7200, 'default_checked' => false],
+    ['name' => 'ticket.view',             'label' => 'Ticket',    'sort_order' => 7210, 'default_checked' => false],
+    ['name' => 'ticket.create',           'label' => 'Ticket',    'sort_order' => 7220, 'default_checked' => false],
+    ['name' => 'ticket.edit',             'label' => 'Ticket',    'sort_order' => 7230, 'default_checked' => false],
+    ['name' => 'ticket.reply',            'label' => 'Ticket',    'sort_order' => 7240, 'default_checked' => false],
 
     // SCHEDULE SHIFT
     ['name' => 'schedule_shift.view',   'label' => 'Schedule Shift', 'sort_order' => 8000, 'default_checked' => false],
@@ -275,11 +285,8 @@ return [
     ['name' => 'project_settings.edit',   'label' => 'Settings - Project Settings', 'sort_order' => 57040, 'default_checked' => false],
     ['name' => 'project_settings.delete', 'label' => 'Settings - Project Settings', 'sort_order' => 57060, 'default_checked' => false],
 
-    ['name' => 'daily_work_report.view', 'label' => 'View Daily Work Reports', 'sort_order' => 58000, 'default_checked' => false,],
-    ['name' => 'daily_work_report.edit', 'label' => 'Manage Daily Work Report Settings and Recipients', 'sort_order' => 58020, 'default_checked' => false,],
-    ['name' => 'daily_work_report.generate', 'label' => 'Generate Daily Work Reports', 'sort_order' => 58040, 'default_checked' => false,],
-    ['name' => 'daily_work_report.send_test', 'label' => 'Send Test Daily Work Reports', 'sort_order' => 58060, 'default_checked' => false,],
-    ['name' => 'daily_work_report.retry', 'label' => 'Retry Failed Daily Work Reports', 'sort_order' => 58080, 'default_checked' => false,],
+    // REPORT SETTINGS
+    ['name' => 'report_settings.manage', 'label' => 'Settings - Report Settings', 'sort_order' => 58000, 'default_checked' => false],
 
     // TASK SETTINGS
     ['name' => 'task_settings.view',   'label' => 'Settings - Task Settings', 'sort_order' => 61000, 'default_checked' => false],
@@ -341,12 +348,15 @@ return [
     ['name' => 'data_sync_settings.edit',   'label' => 'Settings - Data Sync', 'sort_order' => 69340, 'default_checked' => false],
     ['name' => 'data_sync_settings.delete', 'label' => 'Settings - Data Sync', 'sort_order' => 69360, 'default_checked' => false],
 
+    // Ticket Settings
+    ['name' => 'ticket_settings.view',          'label' => 'Settings - Ticket Settings',          'sort_order' => 69400, 'default_checked' => false],
+    ['name' => 'ticket_settings.create',        'label' => 'Settings - Ticket Settings',        'sort_order' => 69410, 'default_checked' => false],
+    ['name' => 'ticket_settings.edit',          'label' => 'Settings - Ticket Settings',          'sort_order' => 69420, 'default_checked' => false],
+    ['name' => 'ticket_settings.delete',        'label' => 'Settings - Ticket Settings',        'sort_order' => 69440, 'default_checked' => false],
+
     // ---------------------------------------------------------------------------------------------------------------------------------
     // CONFIGURATION  -- Last Settings Module
     ['name' => 'configuration.view', 'label' => 'Settings - Configuration', 'sort_order' => 100000, 'default_checked' => false],
     ['name' => 'configuration.edit', 'label' => 'Settings - Configuration', 'sort_order' => 100020, 'default_checked' => false],
-
-
-
 
 ];

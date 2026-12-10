@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 
@@ -10,11 +11,47 @@
 <body style="margin:0; padding:0; background-color:#f3f4f6; font-family:Arial, Helvetica, sans-serif; color:#263244;">
 
     @php
-        $reportOwnerName = data_get($report, 'report_owner.name', 'Team');
+        $isIndividualReport = ($reportLog->report_variant ?? 'consolidated') === 'individual';
+
+        $reportOwnerName = $isIndividualReport
+            ? data_get($report, 'employee.name', 'Employee')
+            : data_get($report, 'report_owner.name', 'Team');
+
         $reportPeriodStart = data_get($report, 'period.start', 'N/A');
         $reportPeriodEnd = data_get($report, 'period.end', 'N/A');
-        $teamGroups = collect(data_get($report, 'team_groups', []));
-        $employeeCount = (int) data_get($report, 'employee_count', 0);
+
+        $employeeCount = $isIndividualReport
+            ? 1
+            : (int) data_get($report, 'employee_count', 0);
+
+        /*
+        |--------------------------------------------------------------------------
+        | Prepare Report Groups
+        |--------------------------------------------------------------------------
+        |
+        | Consolidated reports use their existing team_groups structure.
+        | Individual reports are wrapped in one group so the same employee
+        | report layout can be reused without duplicating the sections.
+        |
+        */
+
+        if ($isIndividualReport) {
+            $employeeTeamNames = data_get($report, 'employee.teams', []);
+            $individualTeamName = is_array($employeeTeamNames)
+                ? implode(', ', array_filter($employeeTeamNames))
+                : (string) $employeeTeamNames;
+
+            $teamGroups = collect([
+                [
+                    'team_name' => 'Individual Report',
+                    'leader' => null,
+                    'members' => [$report],
+                    'employee_count' => 1,
+                ],
+            ]);
+        } else {
+            $teamGroups = collect(data_get($report, 'team_groups', []));
+        }
 
         $formatDuration = function ($seconds) {
             $seconds = max(0, (int) $seconds);
@@ -64,6 +101,68 @@
             }
         };
 
+        $formatDeveloperNote = function ($note) {
+            if (empty($note)) {
+                return '';
+            }
+
+            $note = (string) $note;
+
+            // Decode HTML entities, including double-encoded HTML.
+            for ($i = 0; $i < 3; $i++) {
+                $decoded = html_entity_decode(
+                    $note,
+                    ENT_QUOTES | ENT_HTML5,
+                    'UTF-8'
+                );
+
+                if ($decoded === $note) {
+                    break;
+                }
+
+                $note = $decoded;
+            }
+
+            // Remove escape characters before HTML tags.
+            $note = preg_replace('/\\\\+(?=<\/?[a-z][^>]*>)/i', '', $note);
+
+            // Remove Quill UI elements.
+            $note = preg_replace(
+                '/<span[^>]*class=["\'][^"\']*ql-ui[^"\']*["\'][^>]*>.*?<\/span>/is',
+                '',
+                $note
+            );
+
+            // Preserve paragraph breaks and line breaks.
+            $note = preg_replace('/<\s*br\s*\/?>/i', "\n", $note);
+            $note = preg_replace('/<\/\s*(p|div|h[1-6])\s*>/i', "\n", $note);
+
+            // Preserve ordered and unordered list items.
+            $note = preg_replace_callback(
+                '/<\s*li\b([^>]*)>/i',
+                function ($matches) {
+                    if (stripos($matches[1], 'data-list="ordered"') !== false) {
+                        return "\n• ";
+                    }
+
+                    return "\n• ";
+                },
+                $note
+            );
+
+            $note = preg_replace('/<\/\s*li\s*>/i', "\n", $note);
+
+            // Remove remaining HTML tags.
+            $note = strip_tags($note);
+
+            // Clean up whitespace.
+            $note = preg_replace('/[ \t]+/', ' ', $note);
+            $note = preg_replace('/ *\n */', "\n", $note);
+            $note = preg_replace('/\n{3,}/', "\n\n", trim($note));
+
+            return \Illuminate\Support\Str::limit($note, 200, '...');
+        };
+
         $statusColor = function ($status) {
             $status = strtolower((string) $status);
 
@@ -108,10 +207,11 @@
     <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f3f4f6; padding:25px 10px;">
         <tr>
             <td align="center">
-                <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:1100px; background-color:#ffffff; border-radius:10px; overflow:hidden;">
+                <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:1100px; background-color:#ffffff; border-radius:10px; overflow:hidden;box-shadow: 1px 1px 7px 0px #ddd;">
+
                     {{-- Main Header --}}
                     <tr>
-                        <td style="background-color:#c8c8c8; padding:28px 30px;">
+                        <td style="background-color:#fff; padding:28px 30px;">
 
                             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                                 <tr>
@@ -144,7 +244,8 @@
                                         </p>
 
                                         <p style="margin:5px 0 0; color:#242424; font-size:12px; line-height:18px;">
-                                            {{ $employeeCount }} Employees
+                                            {{ $employeeCount }}
+                                            {{ $employeeCount === 1 ? 'Employee' : 'Employees' }}
                                         </p>
 
                                         <p style="margin:5px 0 0; color:#242424; font-size:12px; line-height:18px;">
@@ -174,8 +275,8 @@
                             |--------------------------------------------------------------------------
                             |
                             | Display the team leader first, followed by all team members.
-                            | The team leader is not duplicated in the separate information row
-                            | when their individual report is available.
+                            | Individual reports contain one employee report and use the
+                            | same layout without displaying team-specific information.
                             |
                             */
 
@@ -191,11 +292,15 @@
                             foreach ($teamMembers as $memberReport) {
                                 $teamEmployeeReports->push([
                                     'report' => $memberReport,
-                                    'team_position' => 'Team Member',
+                                    'team_position' => $isIndividualReport ? 'Employee' : 'Team Member',
                                 ]);
                             }
 
-                            $teamEmployeeCount = (int) data_get($teamGroup, 'employee_count', $teamEmployeeReports->count());
+                            $teamEmployeeCount = (int) data_get(
+                                $teamGroup,
+                                'employee_count',
+                                $teamEmployeeReports->count()
+                            );
 
                             $teamLeaderName = data_get($teamLeader, 'name', 'N/A');
                             $teamLeaderEmail = data_get($teamLeader, 'email', '');
@@ -219,7 +324,7 @@
                                             </h2>
                                         </td>
                                         <td align="right">
-                                            <span style="font-size:11px; color:#64748b;">
+                                            <span style="font-size:11px; color:#fff;">
                                                 {{ $teamEmployeeCount }}
                                                 {{ $teamEmployeeCount === 1 ? 'Employee' : 'Employees' }}
                                             </span>
@@ -230,8 +335,7 @@
                         </tr>
 
                         {{-- Team Leader Information --}}
-                        @if (!empty($teamLeader) && empty($leaderReport))
-                            {{-- Show leader details only when their individual report is not included --}}
+                        @if (!$isIndividualReport && !empty($teamLeader) && empty($leaderReport))
                             <tr>
                                 <td style="padding:14px 30px; background-color:#f8fafc; border-bottom:1px solid #e2e8f0;">
                                     <table width="100%" cellpadding="0" cellspacing="0" border="0">
@@ -267,8 +371,11 @@
                                 $employeeName = data_get($employee, 'name', 'N/A');
                                 $employeeEmail = data_get($employee, 'email', 'N/A');
 
-                                // Role string is populated by generateConsolidated().
-                                $employeeRoles = data_get($employee, 'roles', data_get($employee, 'role', 'No Role Assigned'));
+                                $employeeRoles = data_get(
+                                    $employeeReport,
+                                    'employee.roles',
+                                    data_get($employeeReport, 'employee.role', 'No Role Assigned')
+                                );
 
                                 if (is_array($employeeRoles)) {
                                     $employeeRoles = implode(', ', $employeeRoles);
@@ -294,89 +401,91 @@
                                 $shiftEnd = data_get($employeeReport, 'shift.end');
 
                                 // Actual worked timing.
-                                $workedStart = $timeLogs
-                                    ->pluck('started_at')
-                                    ->filter()
-                                    ->map(function ($time) {
-                                        try {
-                                            return \Carbon\Carbon::parse($time);
-                                        } catch (\Throwable $e) {
-                                            return null;
-                                        }
-                                    })
-                                    ->filter()
-                                    ->sortBy(fn($time) => $time->timestamp)
-                                    ->first();
+                                $workedStart = data_get($employeeReport, 'time_logs.start_time');
+                                $workedEnd = data_get($employeeReport, 'time_logs.end_time');
 
-                                $workedEnd = $timeLogs
-                                    ->pluck('ended_at')
-                                    ->filter()
-                                    ->map(function ($time) {
-                                        try {
-                                            return \Carbon\Carbon::parse($time);
-                                        } catch (\Throwable $e) {
-                                            return null;
-                                        }
-                                    })
-                                    ->filter()
-                                    ->sortByDesc(fn($time) => $time->timestamp)
-                                    ->first();
+                                $totalWorkingHours = data_get(
+                                    $employeeReport,
+                                    'time_logs.total_worked_time',
+                                    $formatDuration($totalSeconds)
+                                );
 
-                                $totalWorkingHours = $formatDuration($totalSeconds);
+                                // Attendance information.
+                                $attendanceType = data_get($employeeReport, 'attendance.type');
+                                $attendanceStatus = data_get(
+                                    $employeeReport,
+                                    'attendance.label',
+                                    data_get($employeeReport, 'attendance.status')
+                                );
 
-                                // Attendance: display only leave or day off.
-                                $rawAttendanceStatus = data_get($employeeReport, 'attendance.status');
-                                $attendanceStatus = null;
+                                if (!$attendanceType && $attendanceStatus) {
+                                    $normalizedAttendance = strtolower(trim((string) $attendanceStatus));
 
-                                if ($rawAttendanceStatus) {
-                                    $normalizedAttendance = strtolower(trim((string) $rawAttendanceStatus));
-
-                                    if (str_contains($normalizedAttendance, 'leave') || str_contains($normalizedAttendance, 'day off') || str_contains($normalizedAttendance, 'day_off')) {
-                                        $attendanceStatus = $rawAttendanceStatus;
+                                    if (str_contains($normalizedAttendance, 'holiday')) {
+                                        $attendanceType = 'holiday';
+                                    } elseif (str_contains($normalizedAttendance, 'leave')) {
+                                        $attendanceType = 'leave';
+                                    } elseif (
+                                        str_contains($normalizedAttendance, 'day off') ||
+                                        str_contains($normalizedAttendance, 'day_off')
+                                    ) {
+                                        $attendanceType = 'day_off';
                                     }
+                                }
+
+                                if (!in_array($attendanceType, ['holiday', 'leave', 'day_off'], true)) {
+                                    $attendanceStatus = null;
+                                    $attendanceType = null;
                                 }
 
                                 $taskCountUrls = data_get($employeeReport, 'task_count_urls', []);
                                 $taskCountItems = [
                                     [
                                         'key' => 'total',
-                                        'label' => 'Total Tasks',
+                                        'label' => 'Total Due',
+                                        'description' => 'Tasks due today or on previous days that are not yet completed.',
                                         'value' => $totalTasks,
                                         'color' => '#334155',
                                     ],
                                     [
                                         'key' => 'completed',
                                         'label' => 'Completed',
+                                        'description' => 'Completed tasks that had time logged during the reporting period.',
                                         'value' => $completedTasks,
                                         'color' => '#15803d',
                                     ],
                                     [
                                         'key' => 'in_progress',
                                         'label' => 'In Progress',
+                                        'description' => 'In-progress tasks that had time logged during the reporting period.',
                                         'value' => $inProgressTasks,
                                         'color' => '#2563eb',
                                     ],
                                     [
                                         'key' => 'pending',
                                         'label' => 'Pending',
+                                        'description' => 'Tasks in any non-completed status that are due exactly on the reporting date.',
                                         'value' => $pendingCount,
                                         'color' => '#b45309',
                                     ],
                                     [
                                         'key' => 'upcoming',
                                         'label' => 'Upcoming',
+                                        'description' => 'Tasks scheduled for a future due date.',
                                         'value' => $upcomingCount,
                                         'color' => '#b45309',
                                     ],
                                     [
                                         'key' => 'overdue',
                                         'label' => 'Overdue',
+                                        'description' => 'Tasks whose due date has passed and are still not completed.',
                                         'value' => $overdueTasks,
                                         'color' => '#dc2626',
                                     ],
                                     [
                                         'key' => 'time_logged',
                                         'label' => 'Time Logged',
+                                        'description' => 'Total time recorded through task timers during the reporting period.',
                                         'value' => $totalWorkingHours,
                                         'color' => '#7c3aed',
                                     ],
@@ -391,6 +500,12 @@
                                             <td width="48%" valign="middle">
                                                 <div style="font-size:15px; font-weight:700; color:#1e293b;">
                                                     {{ $employeeName }}
+
+                                                    @if ($attendanceStatus)
+                                                        <span style="display:inline-block; vertical-align:middle; margin-left:6px; padding:3px 8px; background-color:{{ $attendanceType === 'holiday' ? '#dbeafe' : ($attendanceType === 'leave' ? '#ede9fe' : '#fef3c7') }}; color:{{ $attendanceColor($attendanceStatus) }}; border-radius:4px; font-size:10px; font-weight:600;">
+                                                            {{ $attendanceStatus }}
+                                                        </span>
+                                                    @endif
                                                 </div>
                                                 <div style="margin-top:3px; font-size:11px; color:#64748b;">
                                                     {{ $employeeEmail }}
@@ -433,22 +548,6 @@
                                 </td>
                             </tr>
 
-                            {{-- Attendance Information --}}
-                            @if ($attendanceStatus)
-                                <tr>
-                                    <td style="padding:10px 30px 5px;">
-                                        <div style="padding:9px 12px; background-color:#f8fafc; border:1px solid #e2e8f0; border-radius:5px; font-size:11px;">
-                                            <strong style="color:#64748b;">
-                                                Attendance:
-                                            </strong>
-                                            <span style="font-weight:bold; color:{{ $attendanceColor($attendanceStatus) }};">
-                                                {{ $attendanceStatus }}
-                                            </span>
-                                        </div>
-                                    </td>
-                                </tr>
-                            @endif
-
                             {{-- Workload Summary --}}
                             @if (array_key_exists('current_workload', $employeeReport))
                                 <tr>
@@ -476,8 +575,15 @@
                                                                         {{ $item['value'] }}
                                                                     </div>
 
-                                                                    <div style="margin-top:4px; font-size:10px; color:#64748b;">
+                                                                    <div style="margin-top:4px; font-size:10px; color:#64748b; white-space:nowrap;">
                                                                         {{ $item['label'] }}
+
+                                                                        <span
+                                                                            title="{{ $item['description'] }}"
+                                                                            style="display:inline-block; margin-left:2px; width:13px; height:13px; line-height:13px; border-radius:50%; background-color:#e2e8f0; color:#475569; font-size:9px; font-weight:bold; text-align:center; cursor:help;"
+                                                                        >
+                                                                            i
+                                                                        </span>
                                                                     </div>
 
                                                                     @if ($isClickable)
@@ -490,7 +596,6 @@
                                                 @endforeach
                                             </tr>
                                         </table>
-
                                     </td>
                                 </tr>
                             @endif
@@ -527,6 +632,12 @@
                                                                 </strong>
                                                             @endif
 
+                                                            @if (($task['request_type'] ?? null) === 'break')
+                                                                <span style="display:inline-block; margin-left:5px; padding:2px 6px; border-radius:4px; background:#fef3c7; color:#92400e; font-size:9px; font-weight:600; vertical-align:middle;">
+                                                                    Break
+                                                                </span>
+                                                            @endif
+
                                                             @if (!empty($task['code']))
                                                                 <div style="margin-top:4px; font-size:10px; color:#94a3b8;">
                                                                     {{ $task['code'] }}
@@ -536,11 +647,10 @@
 
                                                         {{-- Project, Milestone and Sprint --}}
                                                         <td style="padding:10px; border-bottom:1px solid #e5e7eb; font-size:12px; color:#334155;">
-
                                                             @if (!empty($task['project_url']))
                                                                 <a href="{{ $task['project_url'] }}"
-                                                                target="_blank"
-                                                                style="font-weight:600; color:#2563eb; text-decoration:none;">
+                                                                    target="_blank"
+                                                                    style="font-weight:600; color:#2563eb; text-decoration:none;">
                                                                     {{ $task['project'] ?? 'N/A' }}
                                                                 </a>
                                                             @else
@@ -627,9 +737,9 @@
                                                                 @endphp
 
                                                                 @if (!empty($earlyDuration))
-                                                                    <div style="margin-top:6px; color:#15803d; font-weight:bold;">
+                                                                    {{-- <div style="margin-top:6px; color:#15803d; font-weight:bold;">
                                                                         ✓ Completed {{ implode(' ', $earlyDuration) }} early
-                                                                    </div>
+                                                                    </div> --}}
                                                                 @endif
                                                             @endif
                                                         </td>
@@ -641,7 +751,6 @@
                                                                 $actualSeconds = (int) ($task['actual_time_seconds'] ?? 0);
 
                                                                 $estimatedTime = $estimatedSeconds > 0 ? formatSecondsToHMS($estimatedSeconds) : '--';
-
                                                                 $spentTime = formatSecondsToHMS($actualSeconds);
                                                             @endphp
 
@@ -658,10 +767,27 @@
 
                                                         {{-- Developer Notes --}}
                                                         <td style="padding:10px; border-bottom:1px solid #e5e7eb; font-size:12px; color:#334155;">
-                                                            @if (!empty($task['developer_note']))
-                                                                <div style="white-space:pre-line; line-height:1.6;">
-                                                                    {{ $task['developer_note'] }}
+                                                            @if (($task['request_type'] ?? null) === 'break')
+                                                                @if (!empty($task['description']))
+                                                                    <div style="line-height:1.6; white-space:pre-line;">
+                                                                        {{ $task['description'] }}
+                                                                    </div>
+                                                                @else
+                                                                    <span style="color:#94a3b8;">
+                                                                        No break request description
+                                                                    </span>
+                                                                @endif
+                                                            @elseif (!empty($task['developer_note']))
+                                                                <div style="line-height:1.6; white-space:pre-line;">
+                                                                    {{ $formatDeveloperNote($task['developer_note']) }}
                                                                 </div>
+
+                                                                @if (!empty($task['url']))
+                                                                    <a href="{{ $task['url'] }}" target="_blank"
+                                                                        style="display:inline-block; margin-top:6px; color:#16a34a; font-weight:600; text-decoration:none;">
+                                                                        Read More →
+                                                                    </a>
+                                                                @endif
                                                             @else
                                                                 <span style="color:#94a3b8;">
                                                                     No developer notes
@@ -722,12 +848,12 @@
                                                         $reportDate = null;
 
                                                         try {
-                                                            $reportDate = \Carbon\Carbon::parse($periodStart)->toDateString();
+                                                            $reportDate = \Carbon\Carbon::parse($periodEnd)->toDateString();
                                                         } catch (\Throwable $e) {
                                                             $reportDate = null;
                                                         }
 
-                                                        $isOverdue = $dueDate && $reportDate && $dueDate->toDateString() <= $reportDate;
+                                                        $isOverdue = $dueDate && $reportDate && $dueDate->toDateString() < $reportDate;
                                                     @endphp
 
                                                     <tr>
@@ -750,11 +876,10 @@
 
                                                         {{-- Project, Milestone and Sprint --}}
                                                         <td style="padding:10px; border-bottom:1px solid #e5e7eb; font-size:12px; color:#334155;">
-
                                                             @if (!empty($task['project_url']))
                                                                 <a href="{{ $task['project_url'] }}"
-                                                                target="_blank"
-                                                                style="font-weight:600; color:#2563eb; text-decoration:none;">
+                                                                    target="_blank"
+                                                                    style="font-weight:600; color:#2563eb; text-decoration:none;">
                                                                     {{ $task['project'] ?? 'N/A' }}
                                                                 </a>
                                                             @else
@@ -796,7 +921,7 @@
                                             </table>
                                         @else
                                             <p style="padding:15px; background-color:#f8fafc; color:#64748b; font-size:13px; border-radius:5px;">
-                                                No pending tasks due today or earlier.
+                                                No pending tasks due today.
                                             </p>
                                         @endif
                                     </td>

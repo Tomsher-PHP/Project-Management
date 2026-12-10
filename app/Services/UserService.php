@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exports\UserDetailsExport;
 use App\Jobs\SendWelcomeMailJob;
 use App\Models\Configuration;
 use App\Models\ProjectMember;
@@ -11,9 +12,12 @@ use App\Models\UserDetail;
 use App\Models\UserGeneralSetting;
 use App\Models\UserNotificationSetting;
 use App\Models\UserSetting;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Maatwebsite\Excel\Facades\Excel;
 use Spatie\Activitylog\Facades\LogBatch;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class UserService
 {
@@ -64,11 +68,8 @@ class UserService
             }
 
             // Create user details
-            $user->details()->create(
-                collect($data)
-                    ->only((new UserDetail())->getFillable())
-                    ->toArray()
-            );
+            $detailsData = $this->prepareUserDetailsData($data);
+            $user->details()->create($detailsData);
 
             // Handle profile image upload
             if (!empty($data['profile_image'])) {
@@ -196,9 +197,7 @@ class UserService
             }
 
             // Update or create user details
-            $detailsData = collect($data)
-                ->only((new UserDetail())->getFillable())
-                ->toArray();
+            $detailsData = $this->prepareUserDetailsData($data);
 
             $user->details()->updateOrCreate([], $detailsData);
 
@@ -322,7 +321,7 @@ class UserService
      * @param User $authUser The user for whom to retrieve accessible users.
      * @param array $excludeIds Optional array of user IDs to exclude from the results.
      * @param array $includeIds Optional array of user IDs to include in the results (even if not accessible).
-     * @return \Illuminate\Support\Collection Collection of User models.
+     * @return \Illuminate\Support\Collection of User models.
      */
     public function getAccessibleUsers(User $authUser, array $excludeIds = [], array $includeIds = [])
     {
@@ -446,15 +445,33 @@ class UserService
                 'name' => $data['name'],
             ]);
 
+            // Handle legacy contact_person fallback if emergency_contacts is not provided
+            if (!array_key_exists('emergency_contacts', $data) && (array_key_exists('contact_person', $data) || array_key_exists('contact_person_number', $data))) {
+                $existingContacts = $user->details?->emergency_contacts ?? [];
+                if (!empty($data['contact_person']) || !empty($data['contact_person_number'])) {
+                    if (!empty($existingContacts)) {
+                        $existingContacts[0]['name'] = $data['contact_person'] ?? null;
+                        $existingContacts[0]['number'] = $data['contact_person_number'] ?? null;
+                    } else {
+                        $existingContacts = [
+                            [
+                                'name' => $data['contact_person'] ?? null,
+                                'number' => $data['contact_person_number'] ?? null,
+                                'relation' => null,
+                            ],
+                        ];
+                    }
+                } else {
+                    $existingContacts = null;
+                }
+                $data['emergency_contacts'] = $existingContacts;
+            }
+
+            $detailsData = $this->prepareUserDetailsData($data);
+
             $user->details()->updateOrCreate(
                 ['user_id' => $user->id],
-                [
-                    'phone' => $data['phone'] ?? null,
-                    'whatsapp' => $data['whatsapp'] ?? null,
-                    'contact_person' => $data['contact_person'] ?? null,
-                    'contact_person_number' => $data['contact_person_number'] ?? null,
-                    'address' => $data['address'] ?? null,
-                ]
+                $detailsData
             );
 
             if (!empty($data['profile_image'])) {
@@ -467,6 +484,116 @@ class UserService
         });
     }
 
+    /**
+     * Prepare and sanitize user details data for storage.
+     */
+    public function prepareUserDetailsData(array $data): array
+    {
+        $fillable = (new UserDetail())->getFillable();
+        $detailsData = collect($data)->only($fillable)->toArray();
+
+        // Process emergency contacts
+        if (array_key_exists('emergency_contacts', $data)) {
+            $contacts = [];
+            if (is_array($data['emergency_contacts'])) {
+                foreach ($data['emergency_contacts'] as $contact) {
+                    if (!is_array($contact)) {
+                        continue;
+                    }
+                    $name = isset($contact['name']) && trim((string)$contact['name']) !== '' ? trim((string)$contact['name']) : null;
+                    $number = isset($contact['number']) && trim((string)$contact['number']) !== '' ? trim((string)$contact['number']) : null;
+                    $relation = isset($contact['relation']) && trim((string)$contact['relation']) !== '' ? trim((string)$contact['relation']) : null;
+
+                    if ($name !== null || $number !== null || $relation !== null) {
+                        $contacts[] = [
+                            'name' => $name,
+                            'number' => $number,
+                            'relation' => $relation,
+                        ];
+                    }
+                }
+            }
+
+            $detailsData['emergency_contacts'] = !empty($contacts) ? array_values($contacts) : null;
+        }
+
+        // Process native contacts
+        if (array_key_exists('native_contacts', $data)) {
+            $contacts = [];
+            if (is_array($data['native_contacts'])) {
+                foreach ($data['native_contacts'] as $contact) {
+                    if (!is_array($contact)) {
+                        continue;
+                    }
+                    $name = isset($contact['name']) && trim((string)$contact['name']) !== '' ? trim((string)$contact['name']) : null;
+                    $number = isset($contact['number']) && trim((string)$contact['number']) !== '' ? trim((string)$contact['number']) : null;
+                    $relation = isset($contact['relation']) && trim((string)$contact['relation']) !== '' ? trim((string)$contact['relation']) : null;
+
+                    if ($name !== null || $number !== null || $relation !== null) {
+                        $contacts[] = [
+                            'name' => $name,
+                            'number' => $number,
+                            'relation' => $relation,
+                        ];
+                    }
+                }
+            }
+
+            $detailsData['native_contacts'] = !empty($contacts) ? array_values($contacts) : null;
+        }
+
+        // Process shirt sizes
+        if (array_key_exists('shirt_sizes', $data)) {
+            if (is_array($data['shirt_sizes'])) {
+                $casual = isset($data['shirt_sizes']['casual']) && trim((string)$data['shirt_sizes']['casual']) !== '' ? trim((string)$data['shirt_sizes']['casual']) : null;
+                $formal = isset($data['shirt_sizes']['formal']) && trim((string)$data['shirt_sizes']['formal']) !== '' ? trim((string)$data['shirt_sizes']['formal']) : null;
+
+                if ($casual !== null || $formal !== null) {
+                    $detailsData['shirt_sizes'] = [
+                        'casual' => $casual,
+                        'formal' => $formal,
+                    ];
+                } else {
+                    $detailsData['shirt_sizes'] = null;
+                }
+            } else {
+                $detailsData['shirt_sizes'] = null;
+            }
+        }
+
+        // Process shoe sizes
+        if (array_key_exists('shoe_sizes', $data)) {
+            if (is_array($data['shoe_sizes'])) {
+                $casual = isset($data['shoe_sizes']['casual']) && trim((string)$data['shoe_sizes']['casual']) !== '' ? trim((string)$data['shoe_sizes']['casual']) : null;
+                $formal = isset($data['shoe_sizes']['formal']) && trim((string)$data['shoe_sizes']['formal']) !== '' ? trim((string)$data['shoe_sizes']['formal']) : null;
+
+                if ($casual !== null || $formal !== null) {
+                    $detailsData['shoe_sizes'] = [
+                        'casual' => $casual,
+                        'formal' => $formal,
+                    ];
+                } else {
+                    $detailsData['shoe_sizes'] = null;
+                }
+            } else {
+                $detailsData['shoe_sizes'] = null;
+            }
+        }
+
+        // Normalize Marital Status & Children Count
+        if (array_key_exists('marital_status', $data)) {
+            $maritalStatus = isset($data['marital_status']) && trim((string)$data['marital_status']) !== '' ? trim((string)$data['marital_status']) : null;
+            $detailsData['marital_status'] = $maritalStatus;
+        }
+
+        if (array_key_exists('children_count', $data)) {
+            $childrenCount = $data['children_count'];
+            $detailsData['children_count'] = ($childrenCount !== null && $childrenCount !== '') ? (int)$childrenCount : null;
+        }
+
+        return $detailsData;
+    }
+
     // Disable dependentcies when user is deleted
     public function disableUserDependencies(User $user)
     {
@@ -474,5 +601,76 @@ class UserService
         ProjectMember::where('user_id', $user->id)->update([
             'is_active' => false,
         ]);
+    }
+
+    /**
+     * Build the base query for listing and exporting eligible users.
+     */
+    public function getUsersListingQuery(User $authUser, array $filters = []): Builder
+    {
+        return User::accessibleBy($authUser)
+            ->filter($filters)
+            ->sort($filters)
+            ->orderBy('users.id', 'desc')
+            ->where('is_super_admin', false)
+            ->where('delete_status', false)
+            ->whereNot('id', $authUser->id);
+    }
+
+    /**
+     * Export eligible users and their details to an Excel file.
+     */
+    public function exportUsersToExcel(User $authUser, array $filters = []): BinaryFileResponse
+    {
+        $users = $this->getUsersListingQuery($authUser, $filters)
+            ->select([
+                'users.id',
+                'users.name',
+                'users.email',
+                'users.is_active',
+            ])
+            ->with([
+                'details' => function ($query): void {
+                    $query->select([
+                        'id',
+                        'user_id',
+                        'department_id',
+                        'designation_id',
+                        'reporter_id',
+                        'manager_id',
+                        'employee_id',
+                        'gender',
+                        'dob',
+                        'phone',
+                        'whatsapp',
+                        'joining_date',
+                        'leaving_date',
+                        'marital_status',
+                        'children_count',
+                        'favorite_color',
+                        'address',
+                        'native_address',
+                        'emergency_contacts',
+                        'native_contacts',
+                        'shirt_sizes',
+                        'shoe_sizes',
+                    ]);
+                },
+                'details.department:id,name',
+                'details.designation:id,name',
+                'details.reporter:id,name',
+                'details.manager:id,name',
+            ])
+            ->get();
+
+        $timestamp = now((string) config('constants.timezone', config('app.timezone')))
+            ->format('Y-m-d_H-i-s');
+
+        $fileName = 'users_details_' . $timestamp . '.xlsx';
+
+        return Excel::download(
+            new UserDetailsExport($users),
+            $fileName
+        );
     }
 }

@@ -178,6 +178,14 @@
     z-index: 9999 !important;
 }
 
+.ts-dropdown.ts-dropdown-auto-position {
+    overflow: hidden;
+}
+
+.ts-dropdown.ts-dropdown-auto-position.ts-dropdown-up {
+    margin-top: 0;
+}
+
 select {
     appearance: none !important;
     -webkit-appearance: none !important;
@@ -216,6 +224,20 @@ select {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.ts-dropdown .option[aria-disabled="true"],
+.ts-dropdown .ts-option[aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: not-allowed !important;
+    pointer-events: none;
+    color: #9ca3af !important;
+}
+
+.dark .ts-dropdown .option[aria-disabled="true"],
+.dark .ts-dropdown .ts-option[aria-disabled="true"] {
+    opacity: 0.4;
+    color: #6b7280 !important;
 }
 
 .ts-dropdown .option *,

@@ -19,6 +19,7 @@ class LeaveType extends Model
         'description',
         'is_file_upload_required',
         'is_paid',
+        'paid_type',
         'status',
         'created_by',
         'updated_by',

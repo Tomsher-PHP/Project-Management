@@ -49,8 +49,9 @@ class CustomerController extends Controller
 
         // Generate customer code
         $customerCode = Customer::generateCustomerCode();
+        $hasExistingPassword = false;
 
-        return view('customers.create', compact('industries', 'parentIndustries', 'nextIndustrySortOrder', 'customerCode', 'emirates', 'salesPeople'));
+        return view('customers.create', compact('industries', 'parentIndustries', 'nextIndustrySortOrder', 'customerCode', 'emirates', 'salesPeople', 'hasExistingPassword'));
     }
 
     public function store(CustomerRequest $request, CustomerServices $service)
@@ -94,6 +95,7 @@ class CustomerController extends Controller
 
     public function edit(Customer $customer)
     {
+        $customer->loadMissing('country');
         $selectedIndustryId = $customer->industry_id;
 
         $industries = Industry::forForm($selectedIndustryId, ['order_by' => 'sort_order', 'direction' => 'asc'])->get();
@@ -113,12 +115,14 @@ class CustomerController extends Controller
 
         // Generate customer code
         $customerCode = $customer->customer_code;
+        $hasExistingPassword = filled($customer->getRawOriginal('password'));
 
-        return view('customers.edit', compact('customer', 'industries', 'parentIndustries', 'nextIndustrySortOrder', 'emirates', 'customerCode', 'salesPeople'));
+        return view('customers.edit', compact('customer', 'industries', 'parentIndustries', 'nextIndustrySortOrder', 'emirates', 'customerCode', 'salesPeople', 'hasExistingPassword'));
     }
 
     public function update(CustomerRequest $request, Customer $customer, CustomerServices $service)
     {
+
         $service->update($customer, $request->validated());
 
         return redirect(session('customers_return_url', route('customers.index')))->with('success', 'Customer updated successfully.');

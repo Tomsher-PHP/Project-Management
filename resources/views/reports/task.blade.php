@@ -240,7 +240,7 @@
                             $actualTimeClasses = $actualSeconds <= $estimatedSeconds ? 'text-success-400 dark:text-success-300' : 'text-red-500 dark:text-red-400';
                             $progressColorClasses = match (true) {
                                 $estimatedSeconds <= 0 => 'bg-gray-300 text-bgray-700 dark:text-bgray-300',
-                                $progressPercentage <= 50 => 'bg-success-400 text-success-400 dark:text-success-300',
+                                $progressPercentage <= 90 => 'bg-success-400 text-success-400 dark:text-success-300',
                                 $progressPercentage <= 100 => 'bg-orange-400 text-orange-500 dark:text-orange-300',
                                 default => 'bg-red-500 text-red-500 dark:text-red-400',
                             };
@@ -315,24 +315,14 @@
                                 @php
                                     $developerNote = $task->developerNotes->first();
 
-                                    $developerNoteText = $developerNote?->note
-                                        ?? $developerNote?->content
-                                        ?? '';
+                                    $developerNoteText = $developerNote?->note ?? ($developerNote?->content ?? '');
 
                                     $developerNotePreview = trim(strip_tags($developerNoteText));
                                 @endphp
 
                                 @if (filled($developerNotePreview))
-                                    <button
-                                        type="button"
-                                        class="group flex w-full min-w-0 items-start gap-2 text-left rounded-md
-                                            transition hover:bg-bgray-50 dark:hover:bg-darkblack-500"
-                                        data-report-developer-note
-                                        data-task-name="{{ $task->name }}"
-                                        data-note="{{ $developerNoteText }}"
-                                        title="View Full Developer Notes"
-                                        aria-label="View full developer notes for {{ $task->name }}"
-                                    >
+                                    <button type="button" class="group flex w-full min-w-0 items-start gap-2 text-left rounded-md
+                                            transition hover:bg-bgray-50 dark:hover:bg-darkblack-500" data-report-developer-note data-task-name="{{ $task->name }}" data-note="{{ $developerNoteText }}" title="View Full Developer Notes" aria-label="View full developer notes for {{ $task->name }}">
                                         <span class="min-w-0 flex-1 break-words group-hover:text-blue-600 dark:group-hover:text-blue-400">
                                             {{ limitStringChar($developerNotePreview, 30) }}
                                         </span>
@@ -406,14 +396,22 @@
         $isAssigneeFilterApplied = $selectedAssigneeFilterIds->isNotEmpty();
 
         $taskFilterDependencies = [
-            'teams' => $teams->map(fn($team) => [
-                'id' => $team->id,
-                'name' => $team->name,
-                'users' => $team->users->map(fn($user) => [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                ])->values(),
-            ])->values(),
+            'teams' => $teams
+                ->map(
+                    fn($team) => [
+                        'id' => $team->id,
+                        'name' => $team->name,
+                        'users' => $team->users
+                            ->map(
+                                fn($user) => [
+                                    'id' => $user->id,
+                                    'name' => $user->name,
+                                ],
+                            )
+                            ->values(),
+                    ],
+                )
+                ->values(),
             'hasExplicitAssigneeFilter' => $isAssigneeFilterApplied,
             'hasAssigneeFilterAppliedParameter' => request()->has('user_filter_applied'),
         ];
@@ -750,6 +748,64 @@
                 document.body.classList.remove('overflow-hidden');
             };
 
+            const createSafeNoteContent = (html) => {
+                const template = document.createElement('template');
+                template.innerHTML = html;
+
+                const allowedTags = new Set([
+                    'P', 'BR', 'STRONG', 'B', 'EM', 'I', 'U', 'S',
+                    'OL', 'UL', 'LI', 'H1', 'H2', 'H3', 'A', 'BLOCKQUOTE', 'CODE', 'PRE'
+                ]);
+
+                const cleanNode = (node) => {
+                    Array.from(node.childNodes).forEach((child) => {
+                        if (child.nodeType === Node.ELEMENT_NODE) {
+                            if (!allowedTags.has(child.tagName)) {
+                                child.replaceWith(document.createTextNode(child.textContent));
+                                return;
+                            }
+
+                            Array.from(child.attributes).forEach((attribute) => {
+                                if (
+                                    child.tagName !== 'A' ||
+                                    !['href', 'target', 'rel'].includes(attribute.name)
+                                ) {
+                                    child.removeAttribute(attribute.name);
+                                }
+                            });
+
+                            if (child.tagName === 'A') {
+                                const href = child.getAttribute('href') || '';
+                                const protocol = (() => {
+                                    try {
+                                        return new URL(href, window.location.origin).protocol;
+                                    } catch {
+                                        return '';
+                                    }
+                                })();
+
+                                if (!['http:', 'https:', 'mailto:'].includes(protocol)) {
+                                    child.removeAttribute('href');
+                                }
+
+                                child.setAttribute('rel', 'noopener noreferrer');
+                            }
+
+                            cleanNode(child);
+                        } else if (child.nodeType !== Node.TEXT_NODE) {
+                            child.remove();
+                        }
+                    });
+                };
+
+                cleanNode(template.content);
+
+                return {
+                    html: template.innerHTML,
+                    hasElements: template.content.children.length > 0,
+                };
+            };
+
             document.addEventListener('click', (event) => {
                 if (!(event.target instanceof Element)) return;
 
@@ -757,8 +813,11 @@
 
                 if (!button) return;
 
+                const safeNote = createSafeNoteContent(button.dataset.note || '');
+
                 taskName.textContent = button.dataset.taskName || 'Task';
-                content.textContent = button.dataset.note || '';
+                content.classList.toggle('whitespace-pre-wrap', !safeNote.hasElements);
+                content.innerHTML = safeNote.html;
 
                 modal.classList.remove('hidden');
                 modal.classList.add('flex');
@@ -783,54 +842,28 @@
         });
     </script>
 
-{{-- Developer Notes Modal --}}
-<div
-    id="report-developer-note-modal"
-    class="fixed inset-0 z-[100] hidden items-center justify-center bg-black/50 p-4"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="report-developer-note-title"
->
-    <div class="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl bg-white shadow-xl dark:bg-darkblack-600">
+    <!-- Developer Notes Modal -->
+    <div id="report-developer-note-modal" class="fixed inset-0 z-[100] hidden items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="report-developer-note-title">
+        <div class="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl bg-white shadow-xl dark:bg-darkblack-600">
+            <div class="flex items-start justify-between border-b border-gray-200 p-5 dark:border-darkblack-400">
+                <div>
+                    <h3 id="report-developer-note-title" class="text-lg font-semibold text-bgray-900 dark:text-white">
+                        Developer Notes
+                    </h3>
 
-        <div class="flex items-start justify-between border-b border-gray-200 p-5 dark:border-darkblack-400">
-            <div>
-                <h3
-                    id="report-developer-note-title"
-                    class="text-lg font-semibold text-bgray-900 dark:text-white"
-                >
-                    Developer Notes
-                </h3>
+                    <p id="report-developer-note-task" class="mt-1 text-sm text-bgray-700 dark:text-bgray-300"></p>
+                </div>
 
-                <p
-                    id="report-developer-note-task"
-                    class="mt-1 text-sm text-bgray-500 dark:text-bgray-300"
-                ></p>
+                <button type="button" id="report-developer-note-close" class="rounded-lg p-2 text-bgray-500 transition hover:bg-gray-100 dark:hover:bg-darkblack-500" aria-label="Close developer notes">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 6 6 18" />
+                        <path d="m6 6 12 12" />
+                    </svg>
+                </button>
             </div>
 
-            <button
-                type="button"
-                id="report-developer-note-close"
-                class="rounded-lg p-2 text-bgray-500 transition hover:bg-gray-100 dark:hover:bg-darkblack-500"
-                aria-label="Close developer notes"
-            >
-                <svg xmlns="http://www.w3.org/2000/svg"
-                     width="20" height="20" viewBox="0 0 24 24"
-                     fill="none" stroke="currentColor" stroke-width="2"
-                     stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M18 6 6 18"/>
-                    <path d="m6 6 12 12"/>
-                </svg>
-            </button>
+            <div id="report-developer-note-content" class="prose max-w-none overflow-y-auto break-words p-5 text-sm leading-6 text-bgray-700 dark:prose-invert dark:text-bgray-300 [&>p]:mb-2 [&>p:last-child]:mb-0"></div>
         </div>
-
-        <div
-            id="report-developer-note-content"
-            class="overflow-y-auto whitespace-pre-wrap break-words p-5 text-sm leading-6 text-bgray-700 dark:text-bgray-200"
-        ></div>
-
-
     </div>
-</div>
 
 @endsection

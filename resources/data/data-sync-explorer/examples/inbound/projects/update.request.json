@@ -11,5 +11,9 @@
     ],
     "category_codes": [
         "600001"
+    ],
+    "external_scope_file_urls": [
+        "https://crm.example.com/uploads/project-scope.pdf",
+        "https://crm.example.com/uploads/requirements.docx"
     ]
 }

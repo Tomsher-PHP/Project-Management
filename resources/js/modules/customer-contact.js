@@ -1,190 +1,314 @@
 let contactIndex = 0;
-let editingIndex = null;
 let editingCard = null;
 
 $(document).ready(function () {
-
     const modal = $('#multi-step-modal');
     const form = modal.find('form');
-    contactIndex = $('#extraContactsContainer .contact-item').length;
+    const contactsContainer = $('#extraContactsContainer');
 
-    // OPEN CREATE
-    $('.modal-open[data-target="#multi-step-modal"]').on('click', function () {
-        editingIndex = null;
+    contactIndex = contactsContainer.find('.contact-item').length;
+
+    initCustomerLoginAccess();
+
+    $(document).on('click', '.modal-open[data-target="#multi-step-modal"]', function () {
         editingCard = null;
+        resetModalForm();
 
-        let module = $(this).data('module');
-
-        // Change title and button text
-        modal.find('.modal-title').text(`Add ${module}`);
-        modal.find('.submit-btn').text(`Add`);
-
-        modal.removeClass('hidden');
-
-        clearForms(form);
+        modal.find('.modal-title').text(`Add ${$(this).data('module') || 'Contact'}`);
+        modal.find('#addDataBtn, .submit-btn').text('Add');
+        modal.removeClass('hidden').addClass('block');
     });
 
-    // --- Edit Contact ---
-    $(document).on('click', '.edit-contact', function () {
+    $(document).on('click', '.edit-contact', function (event) {
+        event.preventDefault();
+
         editingCard = $(this).closest('.contact-item');
-        // editingIndex = editingCard.index();
-        editingIndex = $(this).data('index');
 
-        // Load data into modal
-        form.find('[name="name"]').val(editingCard.find('.contact-name-input').val());
-        form.find('[name="email"]').val(editingCard.find('.contact-email-input').val());
-        form.find('[name="designation"]').val(editingCard.find('.contact-designation-input').val());
-        form.find('[name="mobile"]').val(editingCard.find('.contact-mobile-input').val());
-        form.find('[name="landline"]').val(editingCard.find('.contact-landline-input').val());
-        form.find('[name="whatsapp"]').val(editingCard.find('.contact-whatsapp-input').val());
+        ['name', 'email', 'designation', 'mobile', 'landline', 'whatsapp'].forEach(function (field) {
+            form.find(`[name="${field}"]`).val(
+                editingCard.find(`.contact-${field}-input`).val() || '',
+            );
+        });
 
-        modal.find('.modal-title').text('Edit Contact');
-        modal.find('#addDataBtn').text('Update');
-        modal.removeClass('hidden');
+        modal.find('.modal-title').text('Edit Extra Contact');
+        modal.find('#addDataBtn, .submit-btn').text('Update');
+        modal.removeClass('hidden').addClass('block');
     });
 
-    // CLOSE MODAL
-    $(document).on('click', '.modal-close', function () {
-        let modal = $(this).closest('.modal');
-
-        modal.addClass('hidden');
+    $(document).on('click', '#multi-step-modal .modal-close', function (event) {
+        event.preventDefault();
+        modal.addClass('hidden').removeClass('block');
+        resetModalForm();
         editingCard = null;
-        editingIndex = null;
-        clearForms(modal.find('form'));
     });
 
-    // SAVE CONTACT (frontend only)
-    $(document).on('click', '#addDataBtn', function () {
+    $(document).on('click', '#addDataBtn', function (event) {
+        event.preventDefault();
 
-        let modal = $('#multi-step-modal');
-        let form = modal.find('form');
-
-        const data = getFormData(form);
+        const data = getFormData();
+        clearErrors();
 
         if (!data.name) {
-            showError(form, 'name', 'Name is required');
+            showError('name', 'Name is required.');
             return;
         }
 
-        // If email is filled, check if it's valid
         if (data.email && !isValidEmail(data.email)) {
-            showError(form, 'email', 'Please enter a valid email address');
+            showError('email', 'Please enter a valid email address.');
             return;
         }
 
-        // At least one contact field is required
-        if (!data.email && !data.mobile && !data.landline && !data.whatsapp) {
-            showError(form, 'email', 'At least one required (Email, Mobile, WhatsApp, Landline)');
+        if (!data.email && !data.mobile && !data.whatsapp && !data.landline) {
+            showError(
+                'email',
+                'Please provide at least one contact method (Email, Mobile, WhatsApp, or Landline).',
+            );
             return;
         }
 
-        // EDIT MODE
-        if (editingCard !== null) {
-
-            editingCard.find('.contact-name').text(data.name);
-            editingCard.find('.contact-email').text(data.email ?? '--');
-            editingCard.find('.contact-designation').text(data.designation ?? '--');
-            editingCard.find('.contact-mobile').text(data.mobile ?? '--');
-            editingCard.find('.contact-landline').text(data.landline ?? '--');
-            editingCard.find('.contact-whatsapp').text(data.whatsapp ?? '--');
-
-            // Update hidden inputs
-            Object.entries(data).forEach(([key, value]) => {
-                editingCard.find(`.contact-${key}-input`).val(value);
-            });
-
+        if (editingCard) {
+            updateContactCard(editingCard, data);
         } else {
-            // CREATE MODE
-            const template = createContactTemplate(data, contactIndex);
-            $('#extraContactsContainer').append(template);
+            contactsContainer.append(createContactCard(data, contactIndex));
             contactIndex++;
         }
 
-        // Reset state
+        reindexContacts();
+        modal.addClass('hidden').removeClass('block');
+        resetModalForm();
         editingCard = null;
-        editingIndex = null;
-
-        clearForms(form);
-        modal.addClass('hidden').removeClass('flex');
     });
 
-    // REMOVE CONTACT
-    $(document).on('click', '.remove-contact', function () {
-        const card = $(this).closest('.contact-item');
-        card.remove();
-
-        // Reindex all cards
-        $('#extraContactsContainer .contact-item').each(function (i) {
-
-            // Update edit button index
-            $(this).find('.edit-contact').attr('data-index', i);
-
-            // Update input names
-            $(this).find('input').each(function () {
-                let name = $(this).attr('name');
-                if (name) {
-                    let newName = name.replace(/contacts\[\d+\]/, `contacts[${i}]`);
-                    $(this).attr('name', newName);
-                }
-            });
-        });
-
-        // Reset global index
-        contactIndex = $('#extraContactsContainer .contact-item').length;
+    $(document).on('click', '.remove-contact', function (event) {
+        event.preventDefault();
+        $(this).closest('.contact-item').remove();
+        reindexContacts();
     });
 
-    // Get form data
-    const getFormData = (form) => {
+    function getFormData() {
         return {
-            name: form.find('[name="name"]').val(),
-            email: form.find('[name="email"]').val(),
-            designation: form.find('[name="designation"]').val(),
-            mobile: form.find('[name="mobile"]').val(),
-            landline: form.find('[name="landline"]').val(),
-            whatsapp: form.find('[name="whatsapp"]').val(),
+            name: valueOf('name'),
+            email: valueOf('email').toLowerCase(),
+            designation: valueOf('designation'),
+            mobile: valueOf('mobile'),
+            landline: valueOf('landline'),
+            whatsapp: valueOf('whatsapp'),
         };
     }
 
-    // Create template
-    const createContactTemplate = (data, index) => {
-        const template = $($('#contact-template').html());
+    function valueOf(field) {
+        return String(form.find(`[name="${field}"]`).val() || '').trim();
+    }
 
-        template.find('.edit-contact').attr('data-index', index);
+    function createContactCard(data, index) {
+        const templateHtml = $('#contact-template').html();
 
-        template.find('.contact-name').text(data.name);
-        template.find('.contact-email').text(data.email ?? '--');
-        template.find('.contact-designation').text(data.designation ?? '--');
-        template.find('.contact-mobile').text(data.mobile ?? '--');
-        template.find('.contact-landline').text(data.landline ?? '--');
-        template.find('.contact-whatsapp').text(data.whatsapp ?? '--');
+        if (!templateHtml) {
+            throw new Error('The customer contact card template was not found.');
+        }
 
-        Object.entries(data).forEach(([key, value]) => {
-            template.find(`.contact-${key}-input`)
-                .attr('name', `contacts[${index}][${key}]`)
-                .val(value);
+        const card = $(templateHtml);
+        updateContactCard(card, data);
+        setContactInputNames(card, index);
+
+        return card;
+    }
+
+    function updateContactCard(card, data) {
+        card.find('.contact-name').text(data.name);
+        card.find('.contact-email').text(data.email || '--');
+        card.find('.contact-designation').text(data.designation || '--');
+        card.find('.contact-mobile').text(data.mobile || '--');
+        card.find('.contact-landline').text(data.landline || '--');
+        card.find('.contact-whatsapp').text(data.whatsapp || '--');
+
+        ['name', 'email', 'designation', 'mobile', 'landline', 'whatsapp'].forEach(function (field) {
+            card.find(`.contact-${field}-input`).val(data[field] || '');
+        });
+    }
+
+    function setContactInputNames(card, index) {
+        const fieldClasses = {
+            name: 'contact-name-input',
+            email: 'contact-email-input',
+            designation: 'contact-designation-input',
+            mobile: 'contact-mobile-input',
+            landline: 'contact-landline-input',
+            whatsapp: 'contact-whatsapp-input',
+        };
+
+        Object.entries(fieldClasses).forEach(function ([field, className]) {
+            card.find(`.${className}`).attr('name', `contacts[${index}][${field}]`);
         });
 
-        return template;
+        card.find('.edit-contact').attr('data-index', index);
     }
 
-    // Show validation error
-    const showError = (form, fieldName, message) => {
+    function reindexContacts() {
+        contactsContainer.find('.contact-item').each(function (index) {
+            const card = $(this);
+
+            card.find('.edit-contact').attr('data-index', index);
+            card.find('input[name]').each(function () {
+                const input = $(this);
+                input.attr(
+                    'name',
+                    input.attr('name').replace(/^contacts\[\d+\]/, `contacts[${index}]`),
+                );
+            });
+        });
+
+        contactIndex = contactsContainer.find('.contact-item').length;
+    }
+
+    function resetModalForm() {
+        if (form[0]) {
+            form[0].reset();
+        }
+
+        clearErrors();
+    }
+
+    function showError(fieldName, message) {
+        const field = form.find(`[name="${fieldName}"]`).first();
+
+        if (!field.length) {
+            return;
+        }
+
+        field.addClass('border-red-500');
+        $('<p>')
+            .addClass('error-text mt-1 text-sm text-error-300')
+            .text(message)
+            .appendTo(field.closest('.flex.flex-col'));
+    }
+
+    function clearErrors() {
         form.find('.error-text').remove();
-        let fieldWrapper = form.find(`[name="${fieldName}"]`).closest('div');
-        fieldWrapper.append(`<span class="text-red-500 error-text">${message}</span>`);
+        form.find('.border-red-500').removeClass('border-red-500');
     }
 
-    // Clear form elements and errors
-    const clearForms = (form) => {
-        form[0].reset();
-        form.find('.error-text').remove();
-        form.find('input').removeClass('border-red-500');
-        form.find('select').removeClass('border-red-500');
-        form.find('textarea').removeClass('border-red-500');
+    function isValidEmail(email) {
+        return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
     }
 
-    const isValidEmail = (email) => {
-        const regex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        return regex.test(email);
+    function initCustomerLoginAccess() {
+        const scope = $('[data-customer-login-scope]');
+        if (!scope.length) {
+            return;
+        }
+
+        const toggle = scope.find('[data-customer-login-toggle]');
+        const fields = scope.find('[data-customer-login-fields]');
+        const usernameInput = scope.find('[data-customer-username]');
+        const passwordInput = scope.find('[data-customer-password]');
+        const confirmationInput = scope.find('[data-customer-password-confirmation]');
+        const confirmationStar = scope.find('[data-customer-password-confirmation-required]');
+        const companyEmailInput = $('#email');
+        const hasExistingPassword = scope.attr('data-has-existing-password') === '1';
+
+        let usernameManuallyEdited = String(usernameInput.val() || '').trim() !== '';
+
+        function syncCustomerLoginState(clearPasswords) {
+            const enabled = toggle.is(':checked');
+
+            fields.toggleClass('hidden', !enabled);
+            fields.find('input').prop('disabled', !enabled);
+            usernameInput.prop('required', enabled);
+
+            if (enabled) {
+                if (String(usernameInput.val() || '').trim() === '') {
+                    const companyEmail = String(companyEmailInput.val() || '').trim().toLowerCase();
+                    if (companyEmail !== '') {
+                        usernameInput.val(companyEmail);
+                    }
+                }
+                syncPasswordRequirements();
+            } else {
+                passwordInput.prop('required', false);
+                confirmationInput.prop('required', false);
+
+                if (clearPasswords) {
+                    passwordInput.val('').attr('type', 'password');
+                    confirmationInput.val('').attr('type', 'password');
+                }
+            }
+        }
+
+        function syncPasswordRequirements() {
+            const enabled = toggle.is(':checked');
+            if (!enabled) {
+                passwordInput.prop('required', false);
+                confirmationInput.prop('required', false);
+                return;
+            }
+
+            const hasTypedPassword = String(passwordInput.val() || '') !== '';
+            const requirePassword = !hasExistingPassword;
+            const requireConfirmation = !hasExistingPassword || hasTypedPassword;
+
+            passwordInput.prop('required', requirePassword);
+            confirmationInput.prop('required', requireConfirmation);
+            confirmationStar.toggleClass('hidden', !requireConfirmation);
+        }
+
+        toggle.on('change', function () {
+            syncCustomerLoginState(!toggle.is(':checked'));
+        });
+
+        usernameInput.on('input', function () {
+            usernameManuallyEdited = String(usernameInput.val() || '').trim() !== '';
+        });
+
+        companyEmailInput.on('input', function () {
+            if (!toggle.is(':checked') || usernameManuallyEdited) {
+                return;
+            }
+
+            usernameInput.val(String(companyEmailInput.val() || '').trim().toLowerCase());
+        });
+
+        passwordInput.on('input', function () {
+            syncPasswordRequirements();
+            confirmationInput[0]?.setCustomValidity('');
+        });
+
+        confirmationInput.on('input', function () {
+            confirmationInput[0]?.setCustomValidity('');
+        });
+
+        scope.closest('form').on('submit', function (event) {
+            if (!toggle.is(':checked')) {
+                return;
+            }
+
+            const password = String(passwordInput.val() || '');
+            const confirmation = String(confirmationInput.val() || '');
+
+            if (password !== '' && password !== confirmation) {
+                confirmationInput[0]?.setCustomValidity('Password confirmation does not match.');
+                confirmationInput[0]?.reportValidity();
+                event.preventDefault();
+                return;
+            }
+
+            confirmationInput[0]?.setCustomValidity('');
+        });
+
+        $(document).on('click', '[data-password-toggle]', function () {
+            const button = $(this);
+            const input = document.getElementById(button.data('target'));
+
+            if (!input) {
+                return;
+            }
+
+            const showPassword = input.type === 'password';
+            input.type = showPassword ? 'text' : 'password';
+            button.attr('aria-label', showPassword ? 'Hide password' : 'Show password');
+            button.attr('title', showPassword ? 'Hide password' : 'Show password');
+        });
+
+        syncCustomerLoginState(false);
     }
 });

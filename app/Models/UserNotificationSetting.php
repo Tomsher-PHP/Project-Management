@@ -15,6 +15,10 @@ class UserNotificationSetting extends Model
     public const TASK_STATUS_CHANGED = 'task_status_changed';
     public const TASK_TIMELINE_CHANGED = 'task_timeline_changed';
 
+    public const TICKET_CREATED = 'ticket_created';
+    public const TICKET_STATUS_CHANGED = 'ticket_status_changed';
+    public const TICKET_REPLY = 'ticket_reply';
+
     public const TEAM_ASSIGNED = 'team_assigned';
     public const SHIFT_SCHEDULED = 'shift_scheduled';
     public const APPRAISAL_ASSIGNED = 'appraisal_assigned';
