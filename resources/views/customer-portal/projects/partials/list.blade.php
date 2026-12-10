@@ -42,7 +42,7 @@
                             </td>
                             <td class="px-6 py-2 xl:w-[165px] xl:px-0">
                                 <div class="flex w-full items-center space-x-2.5">
-                                    <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">Stage</span>
+                                    <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">Category</span>
                                 </div>
                             </td>
                             <td class="px-6 py-2 xl:w-[180px] xl:px-0">
@@ -64,9 +64,8 @@
                                     'search' => ($filters['search'] ?? '') !== '' ? $filters['search'] : null,
                                     'status_id' => $filters['status_id'] ?? null,
                                     'status_group' => $filters['status_group'] ?? null,
-                                    'project_stage_id' => $filters['project_stage_id'] ?? null,
                                     'service_type_id' => $filters['service_type_id'] ?? null,
-                                    'category_id' => $filters['category_id'] ?? null,
+                                    'category_ids' => !empty($filters['category_ids']) ? $filters['category_ids'] : null,
                                     'sort_by' => $filters['sort_by'] ?? null,
                                     'sort_dir' => !empty($filters['sort_by']) ? $filters['sort_dir'] ?? 'asc' : null,
                                     'per_page' => (int) ($filters['per_page'] ?? 10) !== 10 ? (int) $filters['per_page'] : null,
@@ -110,11 +109,16 @@
                                         {{ $project['status']['name'] ?? '—' }}
                                     </span>
                                 </td>
-                                <td class="px-6 py-5 xl:w-[165px] xl:px-0">
-                                    <span class="inline-flex w-fit items-center gap-2 rounded-full border border-bgray-200 px-3 py-1 text-xs font-semibold text-bgray-700 dark:border-darkblack-400 dark:text-bgray-300">
-                                        <span class="h-2.5 w-2.5 rounded-full" style="background-color: {{ $project['stage']['color'] ?? '#CBD5E1' }}"></span>
-                                        {{ $project['stage']['name'] ?? '—' }}
-                                    </span>
+                                <td class="px-6 py-5 xl:w-[180px] xl:px-0">
+                                    <div class="flex w-full flex-wrap gap-1.5">
+                                        @forelse ($project['categories'] as $category)
+                                            <span class="inline-flex w-fit items-center rounded-full border border-bgray-200 px-2.5 py-1 text-xs font-semibold text-bgray-700 dark:border-darkblack-400 dark:text-bgray-300">
+                                                {{ $category['name'] }}
+                                            </span>
+                                        @empty
+                                            <span class="text-sm font-semibold leading-[22px] text-bgray-700 dark:text-bgray-50">—</span>
+                                        @endforelse
+                                    </div>
                                 </td>
                                 <td class="px-6 py-5 xl:w-[180px] xl:px-0">
                                     <div class="flex w-full items-center">

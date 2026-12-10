@@ -8,7 +8,7 @@
             'count' => $summary['total'] ?? 0,
             'key' => 'total',
             'url' => route('customer.projects.index'),
-            'active' => $hasNoStatusFilter && ($filters['search'] ?? '') === '' && empty($filters['project_stage_id']) && empty($filters['service_type_id']),
+            'active' => $hasNoStatusFilter && ($filters['search'] ?? '') === '' && empty($filters['category_ids']) && empty($filters['category_id']) && empty($filters['service_type_id']),
             'color' => 'text-bgray-900 dark:text-white',
             'badge' => 'bg-bgray-100 text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-200',
             'icon' => '<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" /></svg>',

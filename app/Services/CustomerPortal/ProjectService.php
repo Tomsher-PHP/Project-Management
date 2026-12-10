@@ -5,7 +5,6 @@ namespace App\Services\CustomerPortal;
 use App\Models\Customer;
 use App\Models\Project;
 use App\Models\ProjectCategory;
-use App\Models\ProjectStage;
 use App\Models\ProjectStatus;
 use App\Models\ProjectTimeline;
 use App\Models\ServiceType;
@@ -58,14 +57,13 @@ class ProjectService
                 'projects.project_code',
                 'projects.name',
                 'projects.status_id',
-                'projects.project_stage_id',
+                'projects.project_category_ids',
                 'projects.start_date',
                 'projects.customer_end_date',
                 'projects.created_at',
             ])
             ->with([
                 'projectStatus:id,name,color,type,is_completed,is_active,deleted_at',
-                'projectStage:id,name,color,is_active,deleted_at',
                 'serviceTypes:id,name,color,is_active,deleted_at',
             ]);
 
@@ -83,10 +81,15 @@ class ProjectService
                 ->orderByDesc('projects.id');
         }
 
-        return $query
+        $paginator = $query
             ->paginate($perPage)
-            ->withQueryString()
-            ->through(fn (Project $project): array => $this->transformProjectListItem($project));
+            ->withQueryString();
+
+        $categoriesById = $this->loadCategoriesMapForProjects($paginator->getCollection());
+
+        return $paginator->through(
+            fn (Project $project): array => $this->transformProjectListItem($project, $categoriesById)
+        );
     }
 
     /**
@@ -102,13 +105,12 @@ class ProjectService
                 'projects.project_code',
                 'projects.name',
                 'projects.status_id',
-                'projects.project_stage_id',
+                'projects.project_category_ids',
                 'projects.start_date',
                 'projects.customer_end_date',
             ])
             ->with([
                 'projectStatus:id,name,color,type,is_completed,is_active,deleted_at',
-                'projectStage:id,name,color,is_active,deleted_at',
                 'serviceTypes:id,name,color,is_active,deleted_at',
                 'projectTimelines' => function ($timelineQuery) {
                     $timelineQuery
@@ -169,11 +171,10 @@ class ProjectService
     }
 
     /**
-     * Retrieve sanitized status and stage history entries (no employee names or internal remarks).
+     * Retrieve sanitized status history entries (no employee names or internal remarks).
      *
      * @return array{
-     *     status_history: Collection<int, array{from_label: string, from_color: string, to_label: string, to_color: string, changed_at: string}>,
-     *     stage_history: Collection<int, array{from_label: string, from_color: string, to_label: string, to_color: string, changed_at: string}>
+     *     status_history: Collection<int, array{from_label: string, from_color: string, to_label: string, to_color: string, changed_at: string}>
      * }
      *
      * @throws \Illuminate\Database\Eloquent\ModelNotFoundException
@@ -181,7 +182,7 @@ class ProjectService
     public function getCustomerHistory(Customer $customer, int $projectId): array
     {
         $project = $this->baseCustomerQuery($customer)
-            ->select(['projects.id', 'projects.status_id', 'projects.project_stage_id'])
+            ->select(['projects.id', 'projects.status_id'])
             ->with([
                 'statusHistories' => function ($query) {
                     $query->orderByDesc('added_at')->orderByDesc('id')
@@ -189,12 +190,6 @@ class ProjectService
                 },
                 'statusHistories.fromStatus:id,name,color,is_active,deleted_at',
                 'statusHistories.status:id,name,color,is_active,deleted_at',
-                'stageHistories' => function ($query) {
-                    $query->orderByDesc('added_at')->orderByDesc('id')
-                        ->select(['id', 'project_id', 'from_stage_id', 'stage_id', 'added_at']);
-                },
-                'stageHistories.fromStage:id,name,color,is_active,deleted_at',
-                'stageHistories.stage:id,name,color,is_active,deleted_at',
             ])
             ->where('projects.id', $projectId)
             ->firstOrFail();
@@ -212,22 +207,8 @@ class ProjectService
             ];
         })->values();
 
-        $stageHistory = $project->stageHistories->map(function ($entry): array {
-            $from = $entry->fromStage;
-            $to = $entry->stage;
-
-            return [
-                'from_label' => ($from && ! $from->trashed()) ? (string) $from->name : 'No Stage',
-                'from_color' => ($from && ! $from->trashed()) ? $this->sanitizeColor($from->color, '#9CA3AF') : '#9CA3AF',
-                'to_label' => ($to && ! $to->trashed()) ? (string) $to->name : 'No Stage',
-                'to_color' => ($to && ! $to->trashed()) ? $this->sanitizeColor($to->color, '#6B7280') : '#6B7280',
-                'changed_at' => AppServiceProvider::formatAppDateTime($entry->added_at, '—'),
-            ];
-        })->values();
-
         return [
             'status_history' => $statusHistory,
-            'stage_history' => $stageHistory,
         ];
     }
 
@@ -248,9 +229,22 @@ class ProjectService
             }
         }
 
-        foreach (['status_id', 'project_stage_id', 'service_type_id', 'category_id', 'page'] as $intKey) {
+        foreach (['status_id', 'service_type_id', 'category_id', 'page'] as $intKey) {
             if (isset($query[$intKey]) && is_numeric($query[$intKey]) && (int) $query[$intKey] >= 1) {
                 $safe[$intKey] = (int) $query[$intKey];
+            }
+        }
+
+        if (isset($query['category_ids']) && is_array($query['category_ids'])) {
+            $categoryIds = collect($query['category_ids'])
+                ->filter(static fn ($id): bool => is_numeric($id) && (int) $id >= 1)
+                ->map(static fn ($id): int => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
+
+            if (! empty($categoryIds)) {
+                $safe['category_ids'] = $categoryIds;
             }
         }
 
@@ -303,7 +297,7 @@ class ProjectService
     /**
      * Retrieve filter dropdown options strictly scoped to the authenticated customer's visible projects.
      *
-     * @return array{statuses: Collection<int, ProjectStatus>, stages: Collection<int, ProjectStage>, service_types: Collection<int, ServiceType>}
+     * @return array{statuses: Collection<int, ProjectStatus>, categories: Collection<int, ProjectCategory>, service_types: Collection<int, ServiceType>}
      */
     public function getFilterOptions(Customer $customer): array
     {
@@ -314,10 +308,14 @@ class ProjectService
             ->distinct()
             ->pluck('projects.status_id');
 
-        $stageIds = (clone $baseQuery)
-            ->whereNotNull('projects.project_stage_id')
-            ->distinct()
-            ->pluck('projects.project_stage_id');
+        $categoryIds = (clone $baseQuery)
+            ->whereNotNull('projects.project_category_ids')
+            ->pluck('projects.project_category_ids')
+            ->flatten()
+            ->filter(fn ($id): bool => is_numeric($id))
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->values();
 
         $statuses = $statusIds->isEmpty()
             ? collect()
@@ -328,14 +326,14 @@ class ProjectService
                 ->orderBy('name')
                 ->get(['id', 'name', 'color']);
 
-        $stages = $stageIds->isEmpty()
+        $categories = $categoryIds->isEmpty()
             ? collect()
-            : ProjectStage::query()
-                ->whereIn('id', $stageIds)
+            : ProjectCategory::query()
+                ->whereIn('id', $categoryIds)
                 ->where('is_active', true)
                 ->orderBy('sort_order')
                 ->orderBy('name')
-                ->get(['id', 'name', 'color']);
+                ->get(['id', 'name']);
 
         $serviceTypes = ServiceType::query()
             ->where('service_types.is_active', true)
@@ -348,7 +346,7 @@ class ProjectService
 
         return [
             'statuses' => $statuses,
-            'stages' => $stages,
+            'categories' => $categories,
             'service_types' => $serviceTypes,
         ];
     }
@@ -389,10 +387,6 @@ class ProjectService
             });
         }
 
-        if (! empty($filters['project_stage_id'])) {
-            $query->where('projects.project_stage_id', (int) $filters['project_stage_id']);
-        }
-
         if (! empty($filters['service_type_id'])) {
             $serviceTypeId = (int) $filters['service_type_id'];
             $query->whereHas('serviceTypes', function (Builder $serviceTypeQuery) use ($serviceTypeId) {
@@ -402,17 +396,35 @@ class ProjectService
             });
         }
 
-        if (! empty($filters['category_id'])) {
-            $categoryId = (int) $filters['category_id'];
-            $hasActiveCategory = ProjectCategory::query()
-                ->where('id', $categoryId)
-                ->where('is_active', true)
-                ->exists();
+        $categoryIds = collect($filters['category_ids'] ?? [])
+            ->map(static fn ($id): int => (int) $id)
+            ->filter(static fn (int $id): bool => $id >= 1)
+            ->values()
+            ->all();
 
-            if ($hasActiveCategory) {
-                $query->where(function (Builder $categoryQuery) use ($categoryId) {
-                    $categoryQuery->whereJsonContains('projects.project_category_ids', $categoryId)
-                        ->orWhereJsonContains('projects.project_category_ids', (string) $categoryId);
+        if (! empty($filters['category_id'])) {
+            $singleCategoryId = (int) $filters['category_id'];
+            if ($singleCategoryId >= 1 && ! in_array($singleCategoryId, $categoryIds, true)) {
+                $categoryIds[] = $singleCategoryId;
+            }
+        }
+
+        $categoryIds = array_values(array_unique($categoryIds));
+
+        if (! empty($categoryIds)) {
+            $activeCategoryIds = ProjectCategory::query()
+                ->whereIn('id', $categoryIds)
+                ->where('is_active', true)
+                ->pluck('id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+
+            if (! empty($activeCategoryIds)) {
+                $query->where(function (Builder $categoryQuery) use ($activeCategoryIds) {
+                    foreach ($activeCategoryIds as $categoryId) {
+                        $categoryQuery->orWhereJsonContains('projects.project_category_ids', $categoryId)
+                            ->orWhereJsonContains('projects.project_category_ids', (string) $categoryId);
+                    }
                 });
             } else {
                 $query->whereRaw('1 = 0');
@@ -421,20 +433,50 @@ class ProjectService
     }
 
     /**
+     * Batch-load active, non-deleted categories for a collection of projects.
+     *
+     * @param  Collection<int, Project>  $projects
+     * @return Collection<int, ProjectCategory>
+     */
+    protected function loadCategoriesMapForProjects(Collection $projects): Collection
+    {
+        $categoryIds = $projects
+            ->pluck('project_category_ids')
+            ->flatten()
+            ->filter(static fn ($id): bool => is_numeric($id))
+            ->map(static fn ($id): int => (int) $id)
+            ->unique()
+            ->values();
+
+        if ($categoryIds->isEmpty()) {
+            return collect();
+        }
+
+        return ProjectCategory::query()
+            ->whereIn('id', $categoryIds)
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->keyBy('id');
+    }
+
+    /**
      * Map a Project model to an explicit customer-facing allowlist array.
      *
+     * @param  Collection<int, ProjectCategory>|null  $categoriesById
      * @return array{
      *     id: int,
      *     name: string,
      *     project_code: string,
      *     status: array{name: string, color: string}|null,
-     *     stage: array{name: string, color: string}|null,
+     *     categories: array<int, array{id: int, name: string}>,
      *     service_types: array<int, array{name: string, color: string}>,
      *     expected_delivery_date: string,
      *     has_expected_delivery_date: bool
      * }
      */
-    protected function transformProjectListItem(Project $project): array
+    protected function transformProjectListItem(Project $project, ?Collection $categoriesById = null): array
     {
         $status = $project->projectStatus;
         $statusData = ($status && ! $status->trashed() && $status->is_active)
@@ -444,13 +486,18 @@ class ProjectService
             ]
             : null;
 
-        $stage = $project->projectStage;
-        $stageData = ($stage && ! $stage->trashed() && $stage->is_active)
-            ? [
-                'name' => (string) $stage->name,
-                'color' => $this->sanitizeColor($stage->color, '#6B7280'),
-            ]
-            : null;
+        $categoryMap = $categoriesById ?? $this->loadCategoriesMapForProjects(collect([$project]));
+        $categories = collect($project->project_category_ids ?? [])
+            ->filter(static fn ($id): bool => is_numeric($id))
+            ->map(static fn ($id): ?ProjectCategory => $categoryMap->get((int) $id))
+            ->filter(static fn (?ProjectCategory $category): bool => $category !== null)
+            ->unique('id')
+            ->values()
+            ->map(static fn (ProjectCategory $category): array => [
+                'id' => (int) $category->id,
+                'name' => (string) $category->name,
+            ])
+            ->all();
 
         $serviceTypes = $project->serviceTypes
             ->filter(fn (ServiceType $serviceType): bool => ! $serviceType->trashed() && (bool) $serviceType->is_active)
@@ -468,7 +515,7 @@ class ProjectService
             'name' => (string) $project->name,
             'project_code' => (string) $project->project_code,
             'status' => $statusData,
-            'stage' => $stageData,
+            'categories' => $categories,
             'service_types' => $serviceTypes,
             'expected_delivery_date' => $formattedDeliveryDate,
             'has_expected_delivery_date' => $project->customer_end_date !== null,
@@ -483,7 +530,7 @@ class ProjectService
      *     name: string,
      *     project_code: string,
      *     status: array{name: string, color: string}|null,
-     *     stage: array{name: string, color: string}|null,
+     *     categories: array<int, array{id: int, name: string}>,
      *     service_types: array<int, array{name: string, color: string}>,
      *     expected_delivery_date: string,
      *     has_expected_delivery_date: bool

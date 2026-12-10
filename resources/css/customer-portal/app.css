@@ -22,9 +22,12 @@
 
 .ts-wrapper .ts-control {
     width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box;
 }
 
-.ts-wrapper.single.plugin-dropdown_input.dropdown-active .ts-control .items-placeholder {
+.ts-wrapper.single.plugin-dropdown_input.dropdown-active .ts-control .items-placeholder,
+.ts-wrapper.multi.plugin-dropdown_input.dropdown-active:not(.has-items) .ts-control .items-placeholder {
     display: inline-block !important;
     opacity: 0.65;
 }

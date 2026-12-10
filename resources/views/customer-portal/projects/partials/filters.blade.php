@@ -1,5 +1,6 @@
 @php
-    $hasActiveFilters = ($filters['search'] ?? '') !== '' || !empty($filters['status_id']) || !empty($filters['status_group']) || !empty($filters['project_stage_id']) || !empty($filters['service_type_id']) || !empty($filters['category_id']);
+    $selectedCategoryIds = array_values(array_filter(array_map('intval', $filters['category_ids'] ?? [])));
+    $hasActiveFilters = ($filters['search'] ?? '') !== '' || !empty($filters['status_id']) || !empty($filters['status_group']) || !empty($selectedCategoryIds) || !empty($filters['service_type_id']);
 @endphp
 
 <div class="rounded-lg border border-bgray-200 bg-white p-5 shadow-sm dark:border-darkblack-400 dark:bg-darkblack-600">
@@ -35,14 +36,14 @@
         </div>
 
         <div class="flex min-w-0 flex-col">
-            <label for="cp-project-stage" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-bgray-600 dark:text-bgray-300">
-                Stage
+            <label for="cp-project-categories" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-bgray-600 dark:text-bgray-300">
+                Category
             </label>
-            <select id="cp-project-stage" name="project_stage_id" class="tom-select w-full">
-                <option value="">All Stages</option>
-                @foreach ($filterOptions['stages'] as $stage)
-                    <option value="{{ $stage->id }}" @selected((int) ($filters['project_stage_id'] ?? 0) === (int) $stage->id)>
-                        {{ $stage->name }}
+            <select id="cp-project-categories" name="category_ids[]" class="tom-select-multiple w-full" multiple data-sort="0">
+                <option value="">All Categories</option>
+                @foreach ($filterOptions['categories'] as $category)
+                    <option value="{{ $category->id }}" @selected(in_array((int) $category->id, $selectedCategoryIds, true))>
+                        {{ $category->name }}
                     </option>
                 @endforeach
             </select>
