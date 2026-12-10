@@ -364,11 +364,11 @@ Route::middleware([
         Route::resource('meeting-tags', MeetingSettingsController::class)->middleware('permission.type:meeting_settings.delete')->only(['destroy']);
 
         // Leave Type Routes
-        Route::patch('/leave-types/toggle-status', [LeaveTypeController::class, 'toggleStatus'])->middleware('permission.type:leave-type.edit')->name('leave-type.toggleStatus');
-        Route::resource('leave-types', LeaveTypeController::class)->middleware('permission.type:leave-type.view')->only(['index']);
-        Route::resource('leave-types', LeaveTypeController::class)->middleware('permission.type:leave-type.create')->only(['store']);
-        Route::resource('leave-types', LeaveTypeController::class)->middleware('permission.type:leave-type.edit')->only(['update']);
-        Route::resource('leave-types', LeaveTypeController::class)->middleware('permission.type:leave-type.delete')->only(['destroy']);
+        Route::patch('/leave-types/toggle-status', [LeaveTypeController::class, 'toggleStatus'])->middleware('permission.type:leave_types.edit')->name('leave-type.toggleStatus');
+        Route::resource('leave-types', LeaveTypeController::class)->middleware('permission.type:leave_types.view')->only(['index']);
+        Route::resource('leave-types', LeaveTypeController::class)->middleware('permission.type:leave_types.create')->only(['store']);
+        Route::resource('leave-types', LeaveTypeController::class)->middleware('permission.type:leave_types.edit')->only(['update']);
+        Route::resource('leave-types', LeaveTypeController::class)->middleware('permission.type:leave_types.delete')->only(['destroy']);
 
         // Leave Notification Settings Routes
         Route::get('leave-notifications', [LeaveNotificationSettingController::class, 'edit',])->name('leave-notifications.edit');
@@ -496,7 +496,6 @@ Route::middleware([
         Route::resource('ticket-statuses', TicketStatusController::class)->middleware('permission.type:ticket_settings.create')->only(['create', 'store']);
         Route::resource('ticket-statuses', TicketStatusController::class)->middleware('permission.type:ticket_settings.edit')->only(['edit', 'update']);
         Route::resource('ticket-statuses', TicketStatusController::class)->middleware('permission.type:ticket_settings.delete')->only(['destroy']);
-
     });
 
     Route::get('/daily-work-report/preview', DailyWorkReportPreviewController::class)->middleware(['auth'])->name('daily-work-report.preview');
