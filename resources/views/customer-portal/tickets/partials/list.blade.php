@@ -7,7 +7,7 @@
     <div class="flex flex-col space-y-5">
         @if ($tickets->isEmpty())
             <div class="px-6 py-12 text-center">
-                @if (! $hasAnyTickets)
+                @if (!$hasAnyTickets)
                     <p class="text-base font-semibold text-bgray-900 dark:text-white">
                         No tickets have been created yet.
                     </p>
@@ -30,7 +30,7 @@
                                     <x-sorting.sortable-column column="subject" label="Ticket" />
                                 </div>
                             </td>
-                            @if (! $hideProjectColumn)
+                            @if (!$hideProjectColumn)
                                 <td class="px-6 py-2 xl:w-[200px] xl:px-0">
                                     <div class="flex w-full items-center space-x-2.5">
                                         <x-sorting.sortable-column column="project.name" label="Project" />
@@ -72,6 +72,13 @@
                                     <div class="flex items-start gap-2.5 pr-4">
                                         @if ($ticket['has_unread'])
                                             <span class="mt-2 h-2 w-2 shrink-0 rounded-full bg-success-300" title="Unread update" aria-label="Unread update"></span>
+                                        @else
+                                            <span class="mt-1 inline-flex shrink-0 text-bgray-600 dark:text-bgray-300" title="Read" aria-label="Read">
+                                                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 19V9a2 2 0 011.06-1.76l7-3.89a2 2 0 011.88 0l7 3.89A2 2 0 0121 9v10a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3.27 8.5l7.67 4.78a2 2 0 002.12 0L20.73 8.5" />
+                                                </svg>
+                                            </span>
                                         @endif
                                         <div class="min-w-0">
                                             <a href="{{ route('customer.tickets.show', $ticket['id']) }}" class="group inline-block">
@@ -85,7 +92,7 @@
                                         </div>
                                     </div>
                                 </td>
-                                @if (! $hideProjectColumn)
+                                @if (!$hideProjectColumn)
                                     <td class="px-6 py-5 xl:w-[200px] xl:px-0">
                                         <span class="text-sm font-medium text-bgray-800 dark:text-bgray-300">
                                             {{ $ticket['project']['name'] ?? '—' }}
