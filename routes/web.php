@@ -1020,9 +1020,6 @@ Route::middleware([
     Route::get('tickets/{ticket}', [TicketController::class, 'show'])->whereNumber('ticket')->middleware('permission.type:ticket.view|ticket.view_all')->name('tickets.show');
     Route::get('tickets/{ticket}/edit', [TicketController::class, 'edit'])->whereNumber('ticket')->middleware('permission.type:ticket.edit')->name('tickets.edit');
     Route::match(['put', 'patch'], 'tickets/{ticket}', [TicketController::class, 'update'])->whereNumber('ticket')->middleware('permission.type:ticket.edit')->name('tickets.update');
-    Route::get('tickets/{ticket}/assignment-options', [TicketController::class, 'assignmentOptions'])->whereNumber('ticket')->middleware('permission.type:ticket.edit')->name('tickets.assignment.options');
-    Route::patch('tickets/{ticket}/assignment', [TicketController::class, 'updateAssignment'])->whereNumber('ticket')->middleware('permission.type:ticket.edit')->name('tickets.assignment.update');
-    Route::get('tickets/{ticket}/status-options', [TicketController::class, 'statusOptions'])->whereNumber('ticket')->middleware('permission.type:ticket.edit')->name('tickets.status.options');
     Route::patch('tickets/{ticket}/status', [TicketController::class, 'updateStatus'])->whereNumber('ticket')->middleware('permission.type:ticket.edit')->name('tickets.status.update');
     Route::post('tickets/{ticket}/reply', [TicketController::class, 'reply'])->whereNumber('ticket')->middleware('permission.type:ticket.reply')->name('tickets.reply');
     Route::patch('tickets/{ticket}/mark-as-read', [TicketController::class, 'markAsRead'])->whereNumber('ticket')->middleware('permission.type:ticket.view|ticket.view_all')->name('tickets.mark_as_read');
