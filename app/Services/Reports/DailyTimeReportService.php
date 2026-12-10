@@ -3,6 +3,7 @@
 namespace App\Services\Reports;
 
 use App\Exports\DailyTimeReportExport;
+use App\Models\LeaveRequest;
 use App\Models\TaskTimeLog;
 use App\Models\User;
 use App\Models\UserShiftAssignment;
@@ -347,17 +348,23 @@ class DailyTimeReportService
             }
         }
 
-        $rows = collect($aggregates)->map(function (array $row) use ($dateFormat, $timeFormat) {
+        $leavesByUser = $this->getLeavesByUser($userIds, $matrixStartDate, $matrixEndDate);
+
+        $rows = collect($aggregates)->map(function (array $row) use ($dateFormat, $timeFormat, $leavesByUser) {
             /** @var Carbon $selectedDate */
             $selectedDate = $row['date'];
             $user = $row['user'];
+            $leave = $this->resolveLeaveForDate($leavesByUser->get($row['user_id']), $selectedDate);
+            $leaveLabel = $this->formatLeaveLabel($leave);
+            $leaveColor = $leave?->leaveType?->color ?: null;
             $shiftDetails = $this->resolveShiftDetails(
                 $user,
                 $selectedDate,
                 $row['earliest_start'],
                 $row['latest_end'],
                 $row['has_running'],
-                $timeFormat
+                $timeFormat,
+                $leaveLabel
             );
             $totalWorkedSeconds = (int) $row['total_worked_seconds'];
 
@@ -388,6 +395,8 @@ class DailyTimeReportService
                 'end_time_status' => $shiftDetails['end_time_status'],
                 'shift_working_hour' => $shiftDetails['shift_working_hour'],
                 'shift_working_seconds' => $shiftDetails['shift_working_seconds'],
+                'is_on_leave' => $shiftDetails['is_on_leave'],
+                'leave_color' => $leaveColor,
                 'total_worked_time' => $totalWorkedTimeDisplay,
                 'total_worked_seconds' => $totalWorkedSeconds,
                 'worked_time_status' => $shiftDetails['is_non_working_day']
@@ -561,9 +570,10 @@ class DailyTimeReportService
             ->values();
     }
 
-    protected function resolveShiftDetails(User $user, Carbon $selectedDate, ?Carbon $actualStart, ?Carbon $actualEnd, bool $hasRunning, string $timeFormat): array
+    protected function resolveShiftDetails(User $user, Carbon $selectedDate, ?Carbon $actualStart, ?Carbon $actualEnd, bool $hasRunning, string $timeFormat, ?string $leaveLabel = null): array
     {
         $assignment = $this->resolveShiftAssignmentForDate($user, $selectedDate);
+        $isOnLeave = $leaveLabel !== null;
 
         if (! $assignment) {
             return [
@@ -572,10 +582,11 @@ class DailyTimeReportService
                 'shift_color_code' => null,
                 'shift_time_from' => '--',
                 'shift_time_to' => '--',
-                'shift_working_hour' => '--',
+                'shift_working_hour' => $isOnLeave ? $leaveLabel : '--',
                 'shift_working_seconds' => null,
                 'start_time_status' => 'success',
                 'end_time_status' => 'success',
+                'is_on_leave' => $isOnLeave,
                 'is_non_working_day' => true,
             ];
         }
@@ -593,7 +604,10 @@ class DailyTimeReportService
             $shiftEnd->addDay();
         }
 
-        if ($isWeekend) {
+        if ($isOnLeave) {
+            $shiftWorkingHour = $leaveLabel;
+            $workingSeconds = null;
+        } elseif ($isWeekend) {
             $shiftWorkingHour = 'Day Off';
             $workingSeconds = null;
         } else {
@@ -606,6 +620,7 @@ class DailyTimeReportService
         }
 
         $baseShiftName = $assignment->shift_name ?: '--';
+        $isNonWorkingDay = $isOnLeave || $isWeekend;
 
         return [
             'shift_id' => $assignment->shift_id ? (int) $assignment->shift_id : null,
@@ -615,18 +630,83 @@ class DailyTimeReportService
             'shift_time_to' => $isWeekend ? '--' : $shiftEnd->format($timeFormat),
             'shift_working_hour' => $shiftWorkingHour,
             'shift_working_seconds' => $workingSeconds,
-            'start_time_status' => $isWeekend
+            'start_time_status' => $isNonWorkingDay
                 ? 'success'
                 : ($actualStart
                     ? ($actualStart->lessThanOrEqualTo($shiftStart->copy()->addSeconds(60)) ? 'success' : 'danger')
                     : null),
-            'end_time_status' => $isWeekend
+            'end_time_status' => $isNonWorkingDay
                 ? 'success'
                 : ((! $hasRunning && $actualEnd)
                     ? ($actualEnd->greaterThanOrEqualTo($shiftEnd) ? 'success' : 'danger')
                     : null),
-            'is_non_working_day' => $isWeekend,
+            'is_on_leave' => $isOnLeave,
+            'is_non_working_day' => $isNonWorkingDay,
         ];
+    }
+
+    protected function getLeavesByUser(array $userIds, Carbon $startDate, Carbon $endDate): Collection
+    {
+        if ($userIds === []) {
+            return collect();
+        }
+
+        return LeaveRequest::query()
+            ->with('leaveType:id,name,color')
+            ->whereIn('user_id', $userIds)
+            ->whereIn('status', ['pending', 'approved'])
+            ->whereRaw(
+                'DATE(COALESCE(approved_from_date, requested_from_date)) <= ?',
+                [$endDate->toDateString()]
+            )
+            ->whereRaw(
+                'DATE(COALESCE(approved_to_date, requested_to_date)) >= ?',
+                [$startDate->toDateString()]
+            )
+            ->orderByRaw("CASE WHEN status = 'approved' THEN 0 ELSE 1 END")
+            ->orderByDesc('id')
+            ->get()
+            ->groupBy('user_id');
+    }
+
+    protected function resolveLeaveForDate(?Collection $userLeaves, Carbon $selectedDate): ?LeaveRequest
+    {
+        if (! $userLeaves || $userLeaves->isEmpty()) {
+            return null;
+        }
+
+        $dateString = $selectedDate->toDateString();
+
+        return $userLeaves->first(function (LeaveRequest $leave) use ($dateString) {
+            $fromDate = ($leave->approved_from_date ?? $leave->requested_from_date)?->toDateString();
+            $toDate = ($leave->approved_to_date ?? $leave->requested_to_date)?->toDateString();
+
+            return $fromDate !== null
+                && $toDate !== null
+                && $fromDate <= $dateString
+                && $toDate >= $dateString;
+        });
+    }
+
+    protected function formatLeaveLabel(?LeaveRequest $leave): ?string
+    {
+        if (! $leave) {
+            return null;
+        }
+
+        $leaveTypeName = trim((string) ($leave->leaveType?->name ?? ''));
+
+        if ($leaveTypeName === '') {
+            return 'On Leave';
+        }
+
+        $label = 'On ' . $leaveTypeName;
+
+        if (! preg_match('/leave$/i', $leaveTypeName)) {
+            $label .= ' Leave';
+        }
+
+        return $label;
     }
 
     protected function resolveShiftBoundary(Carbon $selectedDate, mixed $time): Carbon
