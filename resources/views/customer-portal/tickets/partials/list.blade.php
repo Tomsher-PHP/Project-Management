@@ -72,13 +72,6 @@
                                     <div class="flex items-start gap-2.5 pr-4">
                                         @if ($ticket['has_unread'])
                                             <span class="mt-2 h-2 w-2 shrink-0 rounded-full bg-success-300" title="Unread update" aria-label="Unread update"></span>
-                                        @else
-                                            <span class="mt-1 inline-flex shrink-0 text-bgray-600 dark:text-bgray-300" title="Read" aria-label="Read">
-                                                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 19V9a2 2 0 011.06-1.76l7-3.89a2 2 0 011.88 0l7 3.89A2 2 0 0121 9v10a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
-                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3.27 8.5l7.67 4.78a2 2 0 002.12 0L20.73 8.5" />
-                                                </svg>
-                                            </span>
                                         @endif
                                         <div class="min-w-0">
                                             <a href="{{ route('customer.tickets.show', $ticket['id']) }}" class="group inline-block">
@@ -86,9 +79,25 @@
                                                     {{ $ticket['subject'] }}
                                                 </p>
                                             </a>
-                                            <p class="mt-0.5 text-sm text-bgray-600 dark:text-bgray-300">
-                                                {{ $ticket['ticket_number'] }}
-                                            </p>
+                                            <div class="mt-0.5 flex items-center gap-1.5 text-sm text-bgray-600 dark:text-bgray-300">
+                                                <span>{{ $ticket['ticket_number'] }}</span>
+                                                @if (!empty($ticket['created_by_customer']))
+                                                    @if (!empty($ticket['is_read']))
+                                                        <span class="inline-flex shrink-0 text-success-400 dark:text-success-300" title="Opened by support" aria-label="Opened by support">
+                                                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                                                <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                            </svg>
+                                                        </span>
+                                                    @else
+                                                        <span class="inline-flex shrink-0 text-bgray-400 dark:text-bgray-500" title="Not opened by support yet" aria-label="Not opened by support yet">
+                                                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                                                            </svg>
+                                                        </span>
+                                                    @endif
+                                                @endif
+                                            </div>
                                         </div>
                                     </div>
                                 </td>

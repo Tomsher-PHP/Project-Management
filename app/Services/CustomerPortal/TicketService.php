@@ -1850,6 +1850,8 @@ class TicketService
                 '—'
             ),
             'has_unread' => $hasUnreadInitial || $hasUnreadReply,
+            'created_by_customer' => $ticket->created_by_type === Customer::class,
+            'is_read' => (bool) $ticket->is_read,
             'can_edit' => $this->canEditTicket($ticket, $customer),
         ];
     }
