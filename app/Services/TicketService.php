@@ -621,6 +621,11 @@ class TicketService
         $statusOptions = $canManageStatus ? $this->formatStatusTransitionOptions($ticket, $user) : [];
         $unreadInitial = ! $ticket->is_read && $ticket->created_by_type === Customer::class;
 
+        $canViewProject = $ticket->project !== null
+            && ! $ticket->project->trashed()
+            && ! $ticket->project->is_system
+            && ($user->is_super_admin || ($user->can('project.view') && $user->can('view', $ticket->project)));
+
         $actions = [
             'can_edit' => $canEdit,
             'can_reply' => $replyEligibility['can_public_reply'] || $replyEligibility['can_internal_note'],
@@ -642,6 +647,7 @@ class TicketService
                     'id' => $ticket->project ? (int) $ticket->project->id : null,
                     'name' => (string) ($ticket->project?->name ?? '—'),
                     'project_code' => (string) ($ticket->project?->project_code ?? '—'),
+                    'can_view' => $canViewProject,
                 ],
                 'category' => $ticket->category ? [
                     'name' => (string) $ticket->category->name,
@@ -1427,7 +1433,8 @@ class TicketService
     {
         $activities = $ticket->activities()
             ->with('actor')
-            ->chronological()
+            ->orderByDesc('ticket_activities.created_at')
+            ->orderByDesc('ticket_activities.id')
             ->limit(150)
             ->get();
 
