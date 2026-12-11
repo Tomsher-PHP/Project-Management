@@ -8,6 +8,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const taskNameNode = modal.querySelector('[data-extend-time-task-name]');
     const currentEstimateNode = modal.querySelector('[data-extend-time-current-estimate]');
+    const workedTimeNode = modal.querySelector('[data-extend-time-worked-time]');
     const modalTitleNode = modal.querySelector('[data-extend-time-modal-title]');
     const submitBtn = form.querySelector('[data-extend-time-submit]');
 
@@ -64,6 +65,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (currentEstimateNode) {
             currentEstimateNode.textContent = currentEstimate;
         }
+        if (workedTimeNode) {
+            workedTimeNode.textContent = '--';
+        }
         if (modalTitleNode) {
             modalTitleNode.textContent = 'Request Estimate Time Change';
         }
@@ -112,6 +116,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
             const result = await response.json();
+
+            if (workedTimeNode && response.ok && result.status) {
+                workedTimeNode.textContent = result.worked_time_formatted || '--';
+            }
 
             if (response.ok && result.status && result.data) {
                 if (totalInput) {
@@ -171,6 +179,9 @@ document.addEventListener('DOMContentLoaded', () => {
         modal.classList.add('hidden');
         modal.classList.remove('flex');
         modal.setAttribute('aria-hidden', 'true');
+        if (workedTimeNode) {
+            workedTimeNode.textContent = '--';
+        }
         resetErrors();
         form.reset();
         setFormAvailability(false);

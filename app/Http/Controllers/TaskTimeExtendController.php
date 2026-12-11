@@ -7,6 +7,7 @@ use App\Http\Requests\TaskTimeExtendRejectRequest;
 use App\Http\Requests\TaskTimeExtendStoreRequest;
 use App\Models\Task;
 use App\Models\TaskExtendTimeRequest;
+use App\Models\TaskTimeLog;
 use App\Services\TaskTimeExtendService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -143,6 +144,21 @@ class TaskTimeExtendController extends Controller
             ], 403);
         }
 
+        $completedWorkedSeconds = (int) TaskTimeLog::query()
+            ->where('task_id', $task->id)
+            ->where('is_running', false)
+            ->sum('duration_seconds');
+
+        $runningWorkedSeconds = (int) TaskTimeLog::query()
+            ->where('task_id', $task->id)
+            ->where('is_running', true)
+            ->whereNotNull('started_at')
+            ->get(['started_at'])
+            ->sum(fn (TaskTimeLog $log) => max(0, (int) $log->started_at->diffInSeconds(now())));
+
+        $workedSeconds = $completedWorkedSeconds + $runningWorkedSeconds;
+        $workedTimeFormatted = formatSecondsToHoursMinutes($workedSeconds);
+
         // Find any existing request, regardless of status.
         $existingRequest = TaskExtendTimeRequest::where('task_id', $task->id)
             ->latest('id')
@@ -151,6 +167,8 @@ class TaskTimeExtendController extends Controller
         if ($existingRequest) {
             return response()->json([
                 'status' => true,
+                'worked_time_seconds' => $workedSeconds,
+                'worked_time_formatted' => $workedTimeFormatted,
                 'data' => [
                     'id' => $existingRequest->id,
                     'new_estimated_time_minutes' => (int) (($existingRequest->user_requested_time_seconds ?? $existingRequest->new_estimated_time_seconds) / 60),
@@ -166,6 +184,8 @@ class TaskTimeExtendController extends Controller
 
         return response()->json([
             'status' => true,
+            'worked_time_seconds' => $workedSeconds,
+            'worked_time_formatted' => $workedTimeFormatted,
             'data' => null,
         ]);
     }

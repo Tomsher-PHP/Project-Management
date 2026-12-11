@@ -29,10 +29,19 @@
                             </div>
                         </div>
 
-                        <div>
-                            <label class="mb-2 block text-sm font-medium text-bgray-700 dark:text-bgray-300">Current Estimated Time</label>
-                            <div class="rounded-lg border border-gray-200 bg-bgray-50 px-3 py-2.5 text-sm font-medium text-bgray-800 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-300" data-extend-time-current-estimate>
-                                --
+                        <div class="flex items-start gap-4">
+                            <div class="min-w-0 flex-1">
+                                <label class="mb-2 block text-sm font-medium text-bgray-700 dark:text-bgray-300">Current Estimated Time</label>
+                                <div class="rounded-lg border border-gray-200 bg-bgray-50 px-3 py-2.5 text-sm font-medium text-bgray-800 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-300" data-extend-time-current-estimate>
+                                    --
+                                </div>
+                            </div>
+
+                            <div class="min-w-0 flex-1">
+                                <label class="mb-2 block text-sm font-medium text-bgray-700 dark:text-bgray-300">Worked Time</label>
+                                <div class="rounded-lg border border-gray-200 bg-bgray-50 px-3 py-2.5 text-sm font-medium text-bgray-800 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-300" data-extend-time-worked-time>
+                                    --
+                                </div>
                             </div>
                         </div>
 
