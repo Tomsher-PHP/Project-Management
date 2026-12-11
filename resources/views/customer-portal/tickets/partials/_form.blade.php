@@ -10,7 +10,7 @@
     </div>
 
     <div class="max-h-[72vh] space-y-2 overflow-y-auto px-6 py-2">
-        <div class="hidden rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/40 dark:bg-red-900/20 dark:text-red-300" data-cp-ticket-form-alert></div>
+        <div class="hidden rounded-lg bg-error-50 px-4 py-3 text-sm text-error-300 dark:border-red-900/40 dark:bg-red-900/20 dark:text-red-300" data-cp-ticket-form-alert></div>
 
         <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
             <div>

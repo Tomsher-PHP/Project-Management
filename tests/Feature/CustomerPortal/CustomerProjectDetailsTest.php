@@ -4,6 +4,7 @@ namespace Tests\Feature\CustomerPortal;
 
 use App\Models\Customer;
 use App\Models\Project;
+use App\Models\ProjectCategory;
 use App\Models\ProjectStage;
 use App\Models\ProjectStageHistory;
 use App\Models\ProjectStatus;
@@ -121,6 +122,12 @@ class CustomerProjectDetailsTest extends TestCase
             'sort_order' => 1,
             'is_active' => true,
         ]);
+        $category = ProjectCategory::query()->create([
+            'name' => 'Portal Category',
+            'code' => ProjectCategory::generateUniqueCode(),
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
         $serviceGroup = ServiceGroup::query()->create([
             'code' => 'SG-DET-1',
             'name' => 'Details Service Group',
@@ -143,6 +150,7 @@ class CustomerProjectDetailsTest extends TestCase
             'customer_id' => $customer->id,
             'status_id' => $status->id,
             'project_stage_id' => $stage->id,
+            'project_category_ids' => [$category->id],
             'customer_end_date' => $customerEndDate,
             'is_active' => true,
             'is_public' => true,
@@ -178,7 +186,8 @@ class CustomerProjectDetailsTest extends TestCase
         $response->assertSeeText('PRJ-DET-001');
         $response->assertSeeText('Custom Portal Dev');
         $response->assertSeeText('In Progress');
-        $response->assertSeeText('Development Stage');
+        $response->assertSeeText('Portal Category');
+        $response->assertDontSeeText('Development Stage');
         $response->assertSeeText($formattedDeliveryDate);
         $response->assertSeeText('Overview');
         $response->assertSeeText('Project Information');
@@ -451,9 +460,9 @@ class CustomerProjectDetailsTest extends TestCase
         $historyRes->assertOk()->assertJson(['status' => true, 'tab' => 'history']);
         $historyHtml = $historyRes->json('html');
         $this->assertStringContainsString('Status Timeline', $historyHtml);
-        $this->assertStringContainsString('Stage Timeline', $historyHtml);
+        $this->assertStringNotContainsString('Stage Timeline', $historyHtml);
         $this->assertStringContainsString('In Progress', $historyHtml);
-        $this->assertStringContainsString('Stage One', $historyHtml);
+        $this->assertStringNotContainsString('Stage One', $historyHtml);
         $this->assertStringNotContainsString('Internal History Employee', $historyHtml);
         $this->assertStringNotContainsString('Secret status change remark', $historyHtml);
         $this->assertStringNotContainsString('Secret stage change remark', $historyHtml);

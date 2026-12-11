@@ -130,50 +130,54 @@ class AppServiceProvider extends ServiceProvider
         $emailSuffix = '@gmail.com';
         $companyCurrency = config('constants.currency');
 
-        if (Schema::hasTable('configurations')) {
-            $selectColumns = ['date_format', 'time_format', 'timezone'];
+        try {
+            if (Schema::hasTable('configurations')) {
+                $selectColumns = ['date_format', 'time_format', 'timezone'];
 
-            if (Schema::hasColumn('configurations', 'website')) {
-                $selectColumns[] = 'website';
+                if (Schema::hasColumn('configurations', 'website')) {
+                    $selectColumns[] = 'website';
+                }
+
+                if (Schema::hasColumn('configurations', 'email_suffix')) {
+                    $selectColumns[] = 'email_suffix';
+                }
+
+                if (Schema::hasColumn('configurations', 'currency')) {
+                    $selectColumns[] = 'currency';
+                }
+
+                $configuration = Configuration::query()->select($selectColumns)->first();
+
+                if (! empty($configuration?->date_format)) {
+                    $dateFormat = $configuration->date_format;
+                }
+
+                if (! empty($configuration?->time_format)) {
+                    $timeFormat = $configuration->time_format;
+                }
+
+                if (! empty($configuration?->timezone)) {
+                    $timezone = $configuration->timezone;
+                }
+
+                if (! empty($configuration?->website)) {
+                    $companyWebsite = $configuration->website;
+                }
+
+                if ($configuration && in_array('email_suffix', $selectColumns, true)) {
+                    $emailSuffix = ! empty($configuration->email_suffix)
+                        ? $configuration->email_suffix
+                        : $emailSuffix;
+                }
+
+                if ($configuration && in_array('currency', $selectColumns, true)) {
+                    $companyCurrency = ! empty($configuration->currency)
+                        ? $configuration->currency
+                        : $companyCurrency;
+                }
             }
-
-            if (Schema::hasColumn('configurations', 'email_suffix')) {
-                $selectColumns[] = 'email_suffix';
-            }
-
-            if (Schema::hasColumn('configurations', 'currency')) {
-                $selectColumns[] = 'currency';
-            }
-
-            $configuration = Configuration::query()->select($selectColumns)->first();
-
-            if (! empty($configuration?->date_format)) {
-                $dateFormat = $configuration->date_format;
-            }
-
-            if (! empty($configuration?->time_format)) {
-                $timeFormat = $configuration->time_format;
-            }
-
-            if (! empty($configuration?->timezone)) {
-                $timezone = $configuration->timezone;
-            }
-
-            if (! empty($configuration?->website)) {
-                $companyWebsite = $configuration->website;
-            }
-
-            if ($configuration && in_array('email_suffix', $selectColumns, true)) {
-                $emailSuffix = ! empty($configuration->email_suffix)
-                    ? $configuration->email_suffix
-                    : $emailSuffix;
-            }
-
-            if ($configuration && in_array('currency', $selectColumns, true)) {
-                $companyCurrency = ! empty($configuration->currency)
-                    ? $configuration->currency
-                    : $companyCurrency;
-            }
+        } catch (\Throwable) {
+            // Fall back to default constants when the database is unavailable during boot.
         }
 
         config([

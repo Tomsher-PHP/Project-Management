@@ -256,7 +256,7 @@ class TaskQuickStoreRequest extends FormRequest
         ];
     }
 
-    private function resolveProject(): ?Project
+    protected function resolveProject(): ?Project
     {
         $project = $this->route('project');
 

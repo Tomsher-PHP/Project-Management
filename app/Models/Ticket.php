@@ -65,8 +65,8 @@ class Ticket extends Model
     protected $table = 'tickets';
 
     /**
-     * System-managed fields (ticket_number, customer_id, project_id, created_by_*,
-     * is_read, read_at, and activity/lifecycle timestamps) are intentionally
+     * System-managed fields (ticket_number, last_task_sequence, customer_id, project_id,
+     * created_by_*, is_read, read_at, and activity/lifecycle timestamps) are intentionally
      * excluded from mass assignment and controlled by the service layer.
      */
     protected $fillable = [
@@ -79,8 +79,13 @@ class Ticket extends Model
     ];
 
     protected $attributes = [
+        'last_task_sequence' => 0,
         'priority' => self::DEFAULT_PRIORITY,
         'is_read' => false,
+    ];
+
+    protected $hidden = [
+        'last_task_sequence',
     ];
 
     protected $searchable = [
@@ -101,6 +106,7 @@ class Ticket extends Model
     protected function casts(): array
     {
         return [
+            'last_task_sequence' => 'integer',
             'customer_id' => 'integer',
             'project_id' => 'integer',
             'category_id' => 'integer',

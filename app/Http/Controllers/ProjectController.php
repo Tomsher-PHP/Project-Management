@@ -483,7 +483,7 @@ class ProjectController extends Controller
 
     public function uploadScopeFile(ProjectFileRequest $request, Project $project, ProjectServices $service)
     {
-        $attachments = $service->uploadFile($project, $request->validated(), 'scope_files');
+        $attachments = $service->uploadFile($project, $request->validated(), Project::CAT_SCOPEFILES);
 
         $html = [];
         foreach ($attachments as $file) {
@@ -736,9 +736,16 @@ class ProjectController extends Controller
 
     private function renderScopeTab(Project $project): string
     {
-        $project->load(['scopeFiles.addedBy']);
+        $relations = ['scopeFiles.addedBy'];
+        $showExternalScope = auth()->user()?->can('project.external_scope') ?? false;
 
-        return view('projects.partials.tabs.scope', compact('project'))->render();
+        if ($showExternalScope) {
+            $relations[] = 'externalScopeFiles.addedBy';
+        }
+
+        $project->load($relations);
+
+        return view('projects.partials.tabs.scope', compact('project', 'showExternalScope'))->render();
     }
 
     private function renderNotesTab(Project $project, Request $request): string

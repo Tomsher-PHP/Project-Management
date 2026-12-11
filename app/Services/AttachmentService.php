@@ -66,7 +66,7 @@ class AttachmentService
      *        Returns the created Attachment model instance
      *        or null on failure.
      */
-    public function upload($file, $directory = 'attachments', $attachable, $disk = 'public', $visibility = 'public', $isPrimary = false, $category = null, bool $useExplicitAddedBy = false, ?int $addedBy = null)
+    public function upload($file, $directory = 'attachments', $attachable, $disk = 'public', $visibility = 'public', $isPrimary = false, $category = null, bool $useExplicitAddedBy = false, ?int $addedBy = null, ?string $sourceUrl = null)
     {
         // 1. Generate Unique File Name
         $originalName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
@@ -128,6 +128,11 @@ class AttachmentService
 
         if ($useExplicitAddedBy) {
             $attributes['added_by'] = $addedBy;
+        }
+
+        if ($sourceUrl !== null && $sourceUrl !== '') {
+            $attributes['source_url'] = $sourceUrl;
+            $attributes['source_url_hash'] = hash('sha256', $sourceUrl);
         }
 
         return Attachment::create($attributes);

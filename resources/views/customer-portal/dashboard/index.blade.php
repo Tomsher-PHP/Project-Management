@@ -2,24 +2,35 @@
 
 @section('title', 'Dashboard')
 
-@section('breadcrumbs')
-    <ol class="flex items-center gap-2">
-        <li class="font-medium text-bgray-900 dark:text-white">Dashboard</li>
-    </ol>
-@endsection
-
 @section('content')
-    <div class="space-y-6">
-        <div class="rounded-lg border border-bgray-200 bg-white p-6 shadow-sm dark:border-darkblack-400 dark:bg-darkblack-600 sm:p-8">
-            <h1 class="text-2xl font-bold tracking-tight text-bgray-900 dark:text-white">
-                Dashboard
-            </h1>
-            <p class="mt-2 text-base text-bgray-700 dark:text-bgray-200">
-                Welcome, <span class="font-semibold text-bgray-900 dark:text-white">{{ $customer->name }}</span>.
-            </p>
-            <p class="mt-3 text-sm text-bgray-600 dark:text-bgray-300">
-                You are signed in to the {{ config('app.name', 'Project Management') }} Customer Portal. Additional portal modules will appear here as they become available.
-            </p>
+    <div class="space-y-6" data-cp-dashboard-root data-cp-dashboard-summary-url="{{ route('customer.dashboard.summary') }}">
+        <!-- 1. Summary Tiles: Projects & Tickets -->
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            @include('customer-portal.dashboard.partials.project-counts')
+            @include('customer-portal.dashboard.partials.ticket-counts')
+        </div>
+
+        <!-- 2. Main Analytics & Urgent Ticket Notifications -->
+        <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
+            <!-- Left / Main Charts Column -->
+            <div class="space-y-6 xl:col-span-8">
+                @include('customer-portal.dashboard.partials.projects-count')
+
+                <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+                    @include('customer-portal.dashboard.partials.projects-by-status')
+                    @include('customer-portal.dashboard.partials.projects-by-service-type')
+                </div>
+            </div>
+
+            <!-- Right Sidebar: Urgent Ticket Notifications -->
+            <div class="xl:col-span-4">
+                @include('customer-portal.dashboard.partials.urgent-tickets')
+            </div>
         </div>
     </div>
 @endsection
+
+@push('scripts')
+    <script src="{{ asset(config('assets.js.chart')) }}"></script>
+    @vite('resources/js/customer-portal/dashboard/index.js')
+@endpush

@@ -96,6 +96,7 @@ export default defineConfig({
                 'resources/css/customer-portal/app.css',
                 'resources/css/customer-portal/auth.css',
                 'resources/js/customer-portal/app.js',
+                'resources/js/customer-portal/dashboard/index.js',
                 'resources/js/customer-portal/auth/login.js',
                 'resources/js/customer-portal/auth/verify-otp.js',
                 'resources/js/customer-portal/auth/reset-password.js',

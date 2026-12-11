@@ -31,7 +31,11 @@
             </div>
 
             <!-- Right Sidebar: w-full xl:w-auto xl:flex-[0.4] shrink-0 -->
-            <div class="w-full xl:w-auto xl:flex-[0.4] shrink-0">
+            <div class="w-full xl:w-auto xl:flex-[0.4] shrink-0 space-y-6">
+
+                @if ($canViewTickets ?? false)
+                    @include('dashboard.partials.open-tickets')
+                @endif
 
                 @include('dashboard.partials.requests')
 

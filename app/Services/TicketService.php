@@ -7,11 +7,13 @@ use App\Models\Customer;
 use App\Models\CustomerNotification;
 use App\Models\Project;
 use App\Models\ProjectStatus;
+use App\Models\Task;
 use App\Models\Ticket;
 use App\Models\TicketActivity;
 use App\Models\TicketCategory;
 use App\Models\TicketMessage;
 use App\Models\TicketStatus;
+use App\Models\TicketTask;
 use App\Models\User;
 use App\Providers\AppServiceProvider;
 use App\Services\CustomerPortal\TicketNotificationService as CustomerTicketNotificationService;
@@ -63,6 +65,17 @@ class TicketService
     ];
 
     /**
+     * Ticket status types that disallow creating new tasks.
+     *
+     * @var array<int, string>
+     */
+    public const TASK_CREATION_RESTRICTED_STATUS_TYPES = [
+        TicketStatus::TYPE_RESOLVED,
+        TicketStatus::TYPE_CLOSED,
+        TicketStatus::TYPE_CANCELLED,
+    ];
+
+    /**
      * Assignment role priority order for automatic initial assignment.
      *
      * @var array<int, string>
@@ -79,7 +92,8 @@ class TicketService
         protected TicketActivityService $ticketActivityService,
         protected AttachmentService $attachmentService,
         protected TicketLifecycleService $ticketLifecycleService,
-        protected NotificationService $notificationService
+        protected NotificationService $notificationService,
+        protected TaskServices $taskServices
     ) {
         $this->filesystemDisk = (string) config('filesystems.default', 'public');
     }
@@ -457,7 +471,7 @@ class TicketService
                 'id' => (int) $ticket->id,
                 'ticket_number' => (string) $ticket->ticket_number,
                 'subject' => (string) $ticket->subject,
-                'description' => (string) $ticket->description,
+                'description' => self::sanitizeHtml((string) $ticket->description),
                 'category_id' => (int) $ticket->category_id,
                 'priority' => (string) $ticket->priority,
                 'project_name' => (string) ($ticket->project?->name ?? '—'),
@@ -540,7 +554,6 @@ class TicketService
                 'project.customer:id,is_active,deleted_at',
                 'category:id,name,color,deleted_at',
                 'status:id,name,color,type,deleted_at',
-                'assignee:id,name,deleted_at',
                 'createdBy',
                 'attachments' => function ($attachmentQuery) {
                     $attachmentQuery->where('is_active', true)->whereNull('deleted_at')->orderBy('id');
@@ -595,6 +608,7 @@ class TicketService
         });
 
         $activities = $this->getTicketActivities($ticket);
+        $relatedTasks = $this->getRelatedTasksForTicket($ticket, $user);
 
         $createdBy = $ticket->createdBy;
         $creatorTypeLabel = $ticket->created_by_type === Customer::class ? 'Customer' : 'Employee';
@@ -602,16 +616,21 @@ class TicketService
 
         $replyEligibility = $this->getReplyEligibility($ticket, $user);
         $canEdit = ($user->is_super_admin || $user->can('ticket.edit')) && ! $ticket->trashed();
-        $canManageAssignment = $this->canManageAssignment($ticket, $user);
         $canManageStatus = $this->canManageStatus($ticket, $user);
+        $canCreateTask = $this->canCreateTaskForTicket($ticket, $user);
         $statusOptions = $canManageStatus ? $this->formatStatusTransitionOptions($ticket, $user) : [];
         $unreadInitial = ! $ticket->is_read && $ticket->created_by_type === Customer::class;
+
+        $canViewProject = $ticket->project !== null
+            && ! $ticket->project->trashed()
+            && ! $ticket->project->is_system
+            && ($user->is_super_admin || ($user->can('project.view') && $user->can('view', $ticket->project)));
 
         $actions = [
             'can_edit' => $canEdit,
             'can_reply' => $replyEligibility['can_public_reply'] || $replyEligibility['can_internal_note'],
-            'can_manage_assignment' => $canManageAssignment,
             'can_manage_status' => $canManageStatus,
+            'can_create_task' => $canCreateTask,
         ];
 
         return [
@@ -619,14 +638,16 @@ class TicketService
                 'id' => (int) $ticket->id,
                 'ticket_number' => (string) $ticket->ticket_number,
                 'subject' => (string) $ticket->subject,
-                'description' => (string) $ticket->description,
+                'description' => self::sanitizeHtml((string) $ticket->description),
                 'customer' => [
                     'name' => (string) ($ticket->customer?->name ?? '—'),
                     'customer_code' => (string) ($ticket->customer?->customer_code ?? '—'),
                 ],
                 'project' => [
+                    'id' => $ticket->project ? (int) $ticket->project->id : null,
                     'name' => (string) ($ticket->project?->name ?? '—'),
                     'project_code' => (string) ($ticket->project?->project_code ?? '—'),
+                    'can_view' => $canViewProject,
                 ],
                 'category' => $ticket->category ? [
                     'name' => (string) $ticket->category->name,
@@ -643,8 +664,6 @@ class TicketService
                     'label' => $ticket->priority_label,
                     'meta' => $ticket->priority_meta,
                 ],
-                'assignee_name' => (string) ($ticket->assignee?->name ?? 'Unassigned'),
-                'is_assigned' => $ticket->assigned_to !== null,
                 'created_by_name' => (string) $creatorName,
                 'created_by_type_label' => $creatorTypeLabel,
                 'created_at' => AppServiceProvider::formatAppDateTime($ticket->created_at, '—'),
@@ -657,20 +676,53 @@ class TicketService
                 'can_public_reply' => $replyEligibility['can_public_reply'],
                 'can_internal_note' => $replyEligibility['can_internal_note'],
                 'can_reply' => $actions['can_reply'],
-                'can_manage_assignment' => $canManageAssignment,
                 'can_manage_status' => $canManageStatus,
+                'can_create_task' => $canCreateTask,
                 'status_options' => $statusOptions,
                 'actions' => $actions,
             ],
             'actions' => $actions,
             'messages' => $messages,
             'activities' => $activities,
+            'related_tasks' => $relatedTasks,
             'unread' => [
                 'has_unread' => $unreadInitial || ! empty($unreadCustomerMessageIds),
                 'acknowledge_initial' => $unreadInitial,
                 'message_ids' => $unreadCustomerMessageIds,
             ],
         ];
+    }
+
+    /**
+     * Retrieve accessible non-deleted tasks associated with a ticket.
+     *
+     * @return Collection<int, Task>
+     */
+    protected function getRelatedTasksForTicket(Ticket $ticket, User $user): Collection
+    {
+        if (! $user->is_super_admin && ! $user->canAny(['task.view', 'task.view_all_tasks'])) {
+            return collect();
+        }
+
+        return $ticket->tasks()
+            ->whereNull('tasks.deleted_at')
+            ->accessibleBy($user)
+            ->with([
+                'status:id,name,color,is_completed',
+                'currentAssignee',
+            ])
+            ->orderByDesc('ticket_tasks.created_at')
+            ->orderByDesc('tasks.id')
+            ->get([
+                'tasks.id',
+                'tasks.code',
+                'tasks.name',
+                'tasks.status_id',
+                'tasks.priority',
+                'tasks.current_assignee_id',
+                'tasks.due_date_time',
+                'tasks.project_id',
+            ]);
     }
 
     /**
@@ -959,177 +1011,184 @@ class TicketService
     }
 
     /**
-     * Determine whether an employee can manage ticket assignment.
+     * Determine whether an internal employee can create tasks against a ticket.
      */
-    public function canManageAssignment(Ticket $ticket, User $user): bool
+    public function canCreateTaskForTicket(Ticket $ticket, User $user): bool
     {
-        if (! $user->is_super_admin && ! $user->can('ticket.edit')) {
+        if (! $user->is_super_admin && ! $user->can('task.create')) {
             return false;
+        }
+
+        if (! $user->is_super_admin && ! $user->can('ticket.view_all')) {
+            if (! $user->can('ticket.view')) {
+                return false;
+            }
+
+            if (! $ticket->project || ! $ticket->project->hasActiveMember((int) $user->getKey())) {
+                return false;
+            }
         }
 
         if (! $this->isProjectAndUserEligibleForTicketMutation($ticket, $user)) {
             return false;
         }
 
-        return in_array((string) ($ticket->status?->type ?? ''), [
-            TicketStatus::TYPE_OPEN,
-            TicketStatus::TYPE_IN_PROGRESS,
-            TicketStatus::TYPE_AWAITING_CUSTOMER,
-            TicketStatus::TYPE_ON_HOLD,
-            TicketStatus::TYPE_RESOLVED,
-        ], true);
-    }
-
-    /**
-     * Retrieve active project members eligible to be assigned to tickets on the given project.
-     *
-     * @return Collection<int, User>
-     */
-    public function getEligibleAssignees(Project $project): Collection
-    {
-        return $project->activeMembers()
-            ->where('users.is_active', true)
-            ->where('users.delete_status', 0)
-            ->whereNull('users.deleted_at')
-            ->orderBy('users.name')
-            ->get(['users.id', 'users.name', 'users.is_super_admin'])
-            ->filter(fn(User $member): bool => $member->is_super_admin || $member->canAny(['ticket.view', 'ticket.view_all']))
-            ->values();
-    }
-
-    /**
-     * Retrieve authorised assignment modal dependencies for an accessible ticket.
-     *
-     * @return array<string, mixed>
-     */
-    public function getAssignmentDependencies(User $user, int $ticketId): array
-    {
-        $ticket = $this->accessibleQuery($user)
-            ->with([
-                'project:id,name,project_code,status_id,is_active,is_system,deleted_at',
-                'project.projectStatus:id,type,deleted_at',
-                'status:id,name,color,type,deleted_at',
-                'assignee:id,name,deleted_at',
-            ])
-            ->where('tickets.id', $ticketId)
-            ->firstOrFail();
-
-        if (! $this->canManageAssignment($ticket, $user)) {
-            abort(403, 'Assignment cannot be modified for this ticket in its current state.');
+        $status = $ticket->status;
+        if (! $status || $status->trashed()) {
+            return false;
         }
 
-        $eligible = $this->getEligibleAssignees($ticket->project);
-        $currentAssignee = $ticket->assignee;
-        $currentIsEligible = $currentAssignee
-            ? $eligible->contains(fn(User $member): bool => (int) $member->getKey() === (int) $currentAssignee->getKey())
-            : false;
+        $statusType = (string) $status->type;
+        if (! array_key_exists($statusType, TicketStatus::types())) {
+            return false;
+        }
 
-        return [
-            'ticket_id' => (int) $ticket->getKey(),
-            'current_assignee' => $currentAssignee ? [
-                'id' => (int) $currentAssignee->getKey(),
-                'name' => (string) $currentAssignee->name,
-                'is_eligible' => $currentIsEligible,
-            ] : null,
-            'eligible_assignees' => $eligible->map(fn(User $member): array => [
-                'id' => (int) $member->getKey(),
-                'name' => (string) $member->name,
-                'project_role' => (string) ($member->pivot?->project_role ?? ''),
-            ])->values(),
-        ];
+        return ! in_array($statusType, self::TASK_CREATION_RESTRICTED_STATUS_TYPES, true);
     }
 
     /**
-     * Assign, reassign, or unassign an accessible ticket inside a locked transaction.
+     * Create one or more tasks for an eligible ticket inside a locked transaction.
      *
-     * @return array<string, mixed>
+     * @param  array<string, mixed>  $validated
+     * @return Collection<int, Task>
      */
-    public function assignTicket(User $user, int $ticketId, ?int $assignedTo): array
+    public function createTaskForTicket(User $user, int $ticketId, array $validated): Collection
     {
-        if (! $user->is_super_admin && ! $user->can('ticket.edit')) {
-            abort(403, 'You are not authorised to manage ticket assignment.');
+        if (! $user->is_super_admin && ! $user->can('task.create')) {
+            abort(403, 'You are not authorised to create tasks.');
         }
 
-        return DB::transaction(function () use ($user, $ticketId, $assignedTo): array {
-            $locked = $this->accessibleQuery($user)
+        if (! $user->is_super_admin && ! $user->canAny(['ticket.view', 'ticket.view_all'])) {
+            abort(403, 'You are not authorised to access this ticket.');
+        }
+
+        $requestType = ($validated['request_type'] ?? Task::REQUEST_TYPE_ASSIGNED) === Task::REQUEST_TYPE_SELF
+            ? Task::REQUEST_TYPE_SELF
+            : Task::REQUEST_TYPE_ASSIGNED;
+
+        $createdTasks = DB::transaction(function () use ($user, $ticketId, $validated): Collection {
+            $lockedTicket = $this->accessibleQuery($user)
                 ->whereKey($ticketId)
                 ->with([
-                    'project:id,name,project_code,status_id,is_active,is_system,deleted_at',
+                    'project:id,name,project_code,project_flow,status_id,default_billable,default_task_estimate_seconds,is_active,is_system,deleted_at',
                     'project.projectStatus:id,type,deleted_at',
-                    'status:id,name,color,type,deleted_at',
-                    'assignee:id,name,deleted_at',
+                    'status:id,name,type,deleted_at',
                 ])
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if (! $this->canManageAssignment($locked, $user)) {
-                abort(403, 'Assignment cannot be modified for this ticket in its current state.');
+            if (! $this->isProjectAndUserEligibleForTicketMutation($lockedTicket, $user)) {
+                throw ValidationException::withMessages([
+                    'ticket' => ['Tasks cannot be created for this ticket in its current project state.'],
+                ]);
             }
 
-            $currentAssigneeId = $locked->assigned_to !== null ? (int) $locked->assigned_to : null;
-            $targetAssigneeId = $assignedTo !== null && $assignedTo > 0 ? $assignedTo : null;
+            $status = $lockedTicket->status;
+            $statusType = (string) ($status?->type ?? '');
 
-            if ($currentAssigneeId === $targetAssigneeId) {
-                return [
-                    'ticket_id' => (int) $locked->getKey(),
-                    'assigned_to' => $currentAssigneeId,
-                    'assignee_name' => (string) ($locked->assignee?->name ?? 'Unassigned'),
-                    'changed' => false,
-                ];
+            if (! $status || $status->trashed() || ! array_key_exists($statusType, TicketStatus::types())) {
+                throw ValidationException::withMessages([
+                    'status' => ['Tasks cannot be created because the ticket status is invalid or unavailable.'],
+                ]);
             }
 
-            $targetUser = null;
-            if ($targetAssigneeId !== null) {
-                $targetUser = $this->getEligibleAssignees($locked->project)
-                    ->first(fn(User $member): bool => (int) $member->getKey() === $targetAssigneeId);
+            if (in_array($statusType, self::TASK_CREATION_RESTRICTED_STATUS_TYPES, true)) {
+                throw ValidationException::withMessages([
+                    'status' => ['Tasks cannot be created for resolved, closed, or cancelled tickets.'],
+                ]);
+            }
 
-                if (! $targetUser) {
+            $project = $lockedTicket->project;
+
+            unset($validated['code'], $validated['project_id']);
+            $validated['project_id'] = (int) $project->getKey();
+
+            $submittedAssigneeIds = [];
+            if (array_key_exists('current_assignee_ids', $validated) && is_array($validated['current_assignee_ids'])) {
+                $submittedAssigneeIds = array_values(array_unique(array_filter(
+                    array_map(static fn ($v) => is_numeric($v) ? (int) $v : null, $validated['current_assignee_ids']),
+                    static fn ($v) => $v !== null
+                )));
+            } elseif (! empty($validated['current_assignee_id'])) {
+                $submittedAssigneeIds = [(int) $validated['current_assignee_id']];
+            }
+
+            if (! empty($submittedAssigneeIds)) {
+                $eligibleCount = $project->activeMembers()
+                    ->whereIn('users.id', $submittedAssigneeIds)
+                    ->where('users.is_active', true)
+                    ->count();
+
+                if ($eligibleCount !== count($submittedAssigneeIds)) {
                     throw ValidationException::withMessages([
-                        'assigned_to' => ['The selected employee is not an eligible active member of this project.'],
+                        'current_assignee_ids' => ['Selected assignees must be active members of the ticket project.'],
                     ]);
                 }
             }
 
-            $previousName = $locked->assignee?->name;
-            $now = now()->utc();
-
-            $locked->assigned_to = $targetAssigneeId;
-            $locked->last_internal_activity_at = $now;
-            $locked->save();
-
-            if ($currentAssigneeId === null && $targetUser !== null) {
-                $action = TicketActivity::ACTION_ASSIGNED;
-                $description = "Ticket assigned to {$targetUser->name}.";
-            } elseif ($currentAssigneeId !== null && $targetUser !== null) {
-                $action = TicketActivity::ACTION_REASSIGNED;
-                $description = sprintf(
-                    'Ticket reassigned from %s to %s.',
-                    $previousName ?: 'Previous Staff',
-                    $targetUser->name
-                );
-            } else {
-                $action = TicketActivity::ACTION_UNASSIGNED;
-                $description = sprintf('%s was unassigned from the ticket.', $previousName ?: 'Employee');
+            if (! filled($validated['name'] ?? null)) {
+                $validated['name'] = sprintf('%s - %s', $lockedTicket->ticket_number, $lockedTicket->subject);
             }
 
-            $this->ticketActivityService->record(
-                ticket: $locked,
-                action: $action,
-                actor: $user,
-                description: $description,
-                oldValues: ['assigned_to' => $currentAssigneeId],
-                newValues: ['assigned_to' => $targetAssigneeId],
-                isInternal: true,
-                createdAt: $now
+            if (! array_key_exists('description', $validated)) {
+                $validated['description'] = $lockedTicket->description;
+            }
+
+            $nextSequence = (int) $lockedTicket->last_task_sequence;
+            $codeResolver = function () use ($lockedTicket, &$nextSequence): string {
+                do {
+                    $nextSequence++;
+                    $candidate = sprintf('%s-%02d', $lockedTicket->ticket_number, $nextSequence);
+                } while (Task::withTrashed()->where('code', $candidate)->exists());
+
+                return $candidate;
+            };
+
+            $tasks = $this->taskServices->createQuickTask(
+                project: $project,
+                validated: $validated,
+                codeResolver: $codeResolver,
+                dispatchNotifications: false
             );
 
-            return [
-                'ticket_id' => (int) $locked->getKey(),
-                'assigned_to' => $targetAssigneeId,
-                'assignee_name' => $targetUser ? (string) $targetUser->name : 'Unassigned',
-                'changed' => true,
-            ];
+            $now = now()->utc();
+            $lockedTicket->last_task_sequence = $nextSequence;
+            $lockedTicket->last_internal_activity_at = $now;
+            $lockedTicket->save();
+
+            foreach ($tasks as $task) {
+                TicketTask::create([
+                    'ticket_id' => (int) $lockedTicket->getKey(),
+                    'task_id' => (int) $task->getKey(),
+                    'linked_by' => (int) $user->getKey(),
+                    'created_at' => $now,
+                ]);
+
+                $this->ticketActivityService->record(
+                    ticket: $lockedTicket,
+                    action: TicketActivity::ACTION_TASK_CREATED,
+                    actor: $user,
+                    description: sprintf('Created task %s (%s).', $task->code, $task->name),
+                    newValues: [
+                        'task_id' => (int) $task->getKey(),
+                        'task_code' => (string) $task->code,
+                        'task_name' => (string) $task->name,
+                    ],
+                    meta: [
+                        'task_id' => (int) $task->getKey(),
+                        'task_code' => (string) $task->code,
+                    ],
+                    isInternal: true,
+                    createdAt: $now,
+                );
+            }
+
+            return $tasks;
         });
+
+        $this->taskServices->dispatchQuickTaskNotifications($createdTasks, $requestType);
+
+        return $createdTasks;
     }
 
     /**
@@ -1182,41 +1241,6 @@ class TicketService
             ->orderBy('sort_order', 'asc')
             ->orderBy('id', 'asc')
             ->get(['id', 'name', 'type', 'color']);
-    }
-
-    /**
-     * Retrieve authorised Change Status modal dependencies.
-     *
-     * @return array<string, mixed>
-     */
-    public function getStatusDependencies(User $user, int $ticketId): array
-    {
-        $ticket = $this->accessibleQuery($user)
-            ->with([
-                'project:id,name,project_code,status_id,is_active,is_system,deleted_at',
-                'project.projectStatus:id,type,deleted_at',
-                'status:id,name,color,type,deleted_at',
-            ])
-            ->where('tickets.id', $ticketId)
-            ->firstOrFail();
-
-        if (! $this->canManageStatus($ticket, $user)) {
-            abort(403, 'Status cannot be changed for this ticket in its current state.');
-        }
-
-        $currentStatus = $ticket->status;
-        $currentType = (string) $currentStatus->type;
-
-        return [
-            'ticket_id' => (int) $ticket->getKey(),
-            'current_status' => [
-                'id' => (int) $currentStatus->id,
-                'name' => (string) $currentStatus->name,
-                'type' => $currentType,
-                'color' => (string) ($currentStatus->color ?: '#6B7280'),
-            ],
-            'available_statuses' => $this->formatStatusTransitionOptions($ticket, $user),
-        ];
     }
 
     /**
@@ -1409,7 +1433,8 @@ class TicketService
     {
         $activities = $ticket->activities()
             ->with('actor')
-            ->chronological()
+            ->orderByDesc('ticket_activities.created_at')
+            ->orderByDesc('ticket_activities.id')
             ->limit(150)
             ->get();
 

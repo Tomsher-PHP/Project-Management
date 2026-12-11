@@ -66,6 +66,25 @@
                         </a>
                     </span>
                 @endif
+                @if ($task->tickets->isNotEmpty())
+                    <span>
+                        <strong>Ticket:</strong>
+                        @foreach ($task->tickets as $linkedTicket)
+                            @php
+                                $canViewLinkedTicket = auth()->user()?->is_super_admin
+                                    || auth()->user()?->can('ticket.view_all')
+                                    || (auth()->user()?->can('ticket.view') && $project && $project->hasActiveMember((int) auth()->id()));
+                            @endphp
+                            @if ($canViewLinkedTicket)
+                                <a href="{{ route('tickets.show', $linkedTicket->id) }}" class="transition duration-200 hover:text-success-400 dark:hover:text-success-300">
+                                    {{ $linkedTicket->ticket_number }}
+                                </a>@if (! $loop->last), @endif
+                            @else
+                                {{ $linkedTicket->ticket_number }}@if (! $loop->last), @endif
+                            @endif
+                        @endforeach
+                    </span>
+                @endif
                 <span><strong>Type:</strong> {{ $taskTypeLabel }}</span>
                 <span><strong>Mode:</strong> {{ $taskModeLabel }}</span>
                 <span>

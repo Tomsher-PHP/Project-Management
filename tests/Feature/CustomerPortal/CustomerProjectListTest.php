@@ -4,6 +4,7 @@ namespace Tests\Feature\CustomerPortal;
 
 use App\Models\Customer;
 use App\Models\Project;
+use App\Models\ProjectCategory;
 use App\Models\ProjectStage;
 use App\Models\ProjectStatus;
 use App\Models\ServiceGroup;
@@ -74,6 +75,25 @@ class CustomerProjectListTest extends TestCase
             'is_active' => true,
         ]);
 
+        $categoryWeb = ProjectCategory::query()->create([
+            'name' => 'Web Category',
+            'code' => ProjectCategory::generateUniqueCode(),
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+        $categoryMobile = ProjectCategory::query()->create([
+            'name' => 'Mobile Category',
+            'code' => ProjectCategory::generateUniqueCode(),
+            'sort_order' => 2,
+            'is_active' => true,
+        ]);
+        $categoryOtherOnly = ProjectCategory::query()->create([
+            'name' => 'Other Customer Category',
+            'code' => ProjectCategory::generateUniqueCode(),
+            'sort_order' => 3,
+            'is_active' => true,
+        ]);
+
         $deliveryDate = now()->addDays(20)->startOfDay();
         $formattedDeliveryDate = AppServiceProvider::formatAppDate($deliveryDate);
 
@@ -83,6 +103,7 @@ class CustomerProjectListTest extends TestCase
             'customer_id' => $customerA->id,
             'status_id' => $statusInProgress->id,
             'project_stage_id' => $stageDesign->id,
+            'project_category_ids' => [$categoryWeb->id],
             'customer_end_date' => $deliveryDate,
             'is_active' => true,
             'is_public' => true,
@@ -96,6 +117,7 @@ class CustomerProjectListTest extends TestCase
             'customer_id' => $customerA->id,
             'status_id' => $statusCompleted->id,
             'project_stage_id' => null,
+            'project_category_ids' => [$categoryMobile->id],
             'customer_end_date' => null,
             'is_active' => true,
             'is_public' => true,
@@ -108,6 +130,7 @@ class CustomerProjectListTest extends TestCase
             'customer_id' => $customerB->id,
             'status_id' => $statusOtherCustomerOnly->id,
             'project_stage_id' => $stageOtherOnly->id,
+            'project_category_ids' => [$categoryOtherOnly->id],
             'is_active' => true,
             'is_public' => true,
             'is_system' => false,
@@ -121,7 +144,9 @@ class CustomerProjectListTest extends TestCase
         $response->assertSeeText('Alpha Portal Build');
         $response->assertSeeText('PRJ-ALPHA-01');
         $response->assertSeeText('Web Development');
-        $response->assertSeeText('Design Stage');
+        $response->assertSeeText('Web Category');
+        $response->assertSeeText('Mobile Category');
+        $response->assertDontSeeText('Design Stage');
         $response->assertSeeText($formattedDeliveryDate);
         $response->assertSeeText('Beta Mobile App');
         $response->assertSee(route('customer.projects.show', $projectAlpha->id), false);
@@ -129,18 +154,27 @@ class CustomerProjectListTest extends TestCase
         // Filter dropdowns must not include Customer B's exclusive options
         $response->assertDontSeeText('Other Customer Internal');
         $response->assertDontSeeText('Other Customer Stage');
+        $response->assertDontSeeText('Other Customer Category');
         $response->assertDontSeeText('Other Customer Service');
 
-        // Search by code + status/stage/service filters
+        // Search by code + status/category/service filters
         $filtered = $this->sendWithJar('GET', route('customer.projects.index', [
             'search' => 'PRJ-ALPHA',
             'status_id' => $statusInProgress->id,
-            'project_stage_id' => $stageDesign->id,
+            'category_ids' => [$categoryWeb->id],
             'service_type_id' => $serviceWeb->id,
         ], false), $jar);
         $filtered->assertOk();
         $filtered->assertSeeText('Alpha Portal Build');
         $filtered->assertDontSeeText('Beta Mobile App');
+
+        // Multiple select category filter returns projects matching any selected category
+        $multiCategoryFiltered = $this->sendWithJar('GET', route('customer.projects.index', [
+            'category_ids' => [$categoryWeb->id, $categoryMobile->id],
+        ], false), $jar);
+        $multiCategoryFiltered->assertOk();
+        $multiCategoryFiltered->assertSeeText('Alpha Portal Build');
+        $multiCategoryFiltered->assertSeeText('Beta Mobile App');
 
         // Summary tile links & filtering by status_group
         $response->assertSee(route('customer.projects.index', ['status_group' => 'in_progress']), false);

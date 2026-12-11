@@ -46,7 +46,7 @@
                 @foreach ($note->attachments as $attachment)
                     @php
                         $ext = strtolower(pathinfo($attachment->original_name, PATHINFO_EXTENSION));
-                        $isImage = in_array($ext, ['jpg', 'jpeg', 'png']);
+                        $isImage = in_array($ext, ['jpg', 'jpeg', 'png', 'webp']);
                         $attachmentUrl = rescue(fn() => $attachment->url, null, false);
                     @endphp
 

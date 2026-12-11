@@ -2,13 +2,16 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Requests\TicketAssignmentRequest;
 use App\Http\Requests\TicketFilterRequest;
 use App\Http\Requests\TicketMarkAsReadRequest;
 use App\Http\Requests\TicketReplyRequest;
 use App\Http\Requests\TicketStatusUpdateRequest;
 use App\Http\Requests\TicketStoreRequest;
+use App\Http\Requests\TicketTaskStoreRequest;
 use App\Http\Requests\TicketUpdateRequest;
+use App\Models\Project;
+use App\Models\Task;
+use App\Services\TaskFormService;
 use App\Services\TicketService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -139,7 +142,7 @@ class TicketController extends Controller
     /**
      * Display an accessible ticket's details, conversation history, and activity timeline.
      */
-    public function show(Request $request, int $ticket): View|JsonResponse
+    public function show(Request $request, int $ticket, TaskFormService $taskFormService): View|JsonResponse
     {
         $user = $request->user();
         $messagesPage = max(1, $request->integer('messages_page', 1));
@@ -172,11 +175,38 @@ class TicketController extends Controller
                     'timeline_html' => view('tickets.partials.activity-timeline', [
                         'activities' => $details['activities'],
                     ])->render(),
+                    'related_tasks_html' => view('tickets.partials.related-tasks', [
+                        'ticket' => $details['ticket'],
+                        'relatedTasks' => $details['related_tasks'],
+                    ])->render(),
                 ],
             ], Response::HTTP_OK);
         }
 
-        return view('tickets.show', array_merge($details, [
+        $taskCreateData = [];
+        $projectId = $details['ticket']['project']['id'] ?? null;
+
+        if ($projectId && ($user->is_super_admin || $user->can('task.create'))) {
+            $project = Project::query()
+                ->with(['projectTimelines'])
+                ->where('is_system', false)
+                ->find($projectId);
+
+            if ($project) {
+                $taskCreateDependencies = $taskFormService->getInitialDependencies();
+                $taskCreateDependencies['projects'] = $taskFormService->buildDependencies($project)['projects'];
+
+                $taskCreateData = array_merge(
+                    $taskFormService->getCreateData($user),
+                    [
+                        'taskCreateDependencies' => $taskCreateDependencies,
+                        'taskCreateFixedProject' => $project,
+                    ]
+                );
+            }
+        }
+
+        return view('tickets.show', array_merge($details, $taskCreateData, [
             'pageTitle' => $details['ticket']['ticket_number'] . ' — ' . $details['ticket']['subject'],
         ]));
     }
@@ -231,53 +261,6 @@ class TicketController extends Controller
     }
 
     /**
-     * Retrieve eligible project members for manual ticket assignment.
-     */
-    public function assignmentOptions(Request $request, int $ticket): JsonResponse
-    {
-        return response()->json([
-            'status' => true,
-            'data' => $this->ticketService->getAssignmentDependencies($request->user(), $ticket),
-        ], Response::HTTP_OK);
-    }
-
-    /**
-     * Assign, reassign, or unassign an accessible ticket.
-     */
-    public function updateAssignment(TicketAssignmentRequest $request, int $ticket): JsonResponse
-    {
-        $assignedTo = $request->validated('assigned_to');
-        $result = $this->ticketService->assignTicket(
-            $request->user(),
-            $ticket,
-            $assignedTo !== null ? (int) $assignedTo : null
-        );
-
-        $message = match (true) {
-            ! $result['changed'] => 'Ticket assignment unchanged.',
-            $result['assigned_to'] === null => 'Ticket assignment removed.',
-            default => 'Ticket assignment updated successfully.',
-        };
-
-        return response()->json([
-            'status' => true,
-            'message' => $message,
-            'data' => $result,
-        ], Response::HTTP_OK);
-    }
-
-    /**
-     * Retrieve permitted target statuses for an accessible ticket.
-     */
-    public function statusOptions(Request $request, int $ticket): JsonResponse
-    {
-        return response()->json([
-            'status' => true,
-            'data' => $this->ticketService->getStatusDependencies($request->user(), $ticket),
-        ], Response::HTTP_OK);
-    }
-
-    /**
      * Transition an accessible ticket to an authorised target status.
      */
     public function updateStatus(TicketStatusUpdateRequest $request, int $ticket): JsonResponse
@@ -295,5 +278,42 @@ class TicketController extends Controller
             'message' => $result['changed'] ? 'Ticket status updated successfully.' : 'Ticket status unchanged.',
             'data' => $result,
         ], Response::HTTP_OK);
+    }
+
+    /**
+     * Create one or more tasks against an eligible ticket.
+     */
+    public function storeTask(TicketTaskStoreRequest $request, int $ticket): JsonResponse
+    {
+        $tasks = $this->ticketService->createTaskForTicket(
+            $request->user(),
+            $ticket,
+            $request->validated()
+        );
+
+        $firstTask = $tasks->first();
+        $createdCount = $tasks->count();
+        $requestType = $firstTask?->request_type;
+
+        $message = $createdCount > 1
+            ? "{$createdCount} tasks created successfully."
+            : ($requestType === Task::REQUEST_TYPE_SELF
+                ? 'Task request submitted successfully.'
+                : 'Task created successfully.');
+
+        return response()->json([
+            'status' => true,
+            'message' => $message,
+            'ticket_id' => $ticket,
+            'task_id' => $firstTask?->id,
+            'created_count' => $createdCount,
+            'request_type' => $requestType,
+            'request_status' => $firstTask?->request_status,
+            'tasks' => $tasks->map(static fn (Task $task): array => [
+                'id' => (int) $task->id,
+                'code' => (string) $task->code,
+                'name' => (string) $task->name,
+            ])->values()->all(),
+        ], Response::HTTP_CREATED);
     }
 }

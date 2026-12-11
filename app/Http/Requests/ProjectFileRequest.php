@@ -23,7 +23,7 @@ class ProjectFileRequest extends FormRequest
     {
         return [
             'project_files' => ['required', 'array'],
-            'project_files.*' => ['file', 'mimes:pdf,xls,xlsx,doc,docx,ppt,pptx,jpg,jpeg,png', 'max:1048576'], // 1GB
+            'project_files.*' => ['file', 'mimes:pdf,xls,xlsx,doc,docx,ppt,pptx,jpg,jpeg,png,webp', 'max:1048576'], // 1GB
         ];
     }
 

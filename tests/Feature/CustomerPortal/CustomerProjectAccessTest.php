@@ -349,9 +349,9 @@ class CustomerProjectAccessTest extends TestCase
 
         foreach ([
             ['status_id' => $statusB->id],
-            ['project_stage_id' => $stageB->id],
             ['service_type_id' => $serviceTypeB->id],
             ['category_id' => $categoryB->id],
+            ['category_ids' => [$categoryB->id]],
         ] as $params) {
             $res = $this->sendWithJar('GET', route('customer.projects.index', $params, false), $jar);
             $res->assertOk();

@@ -19,7 +19,13 @@
         <div>
             <dt class="text-xs font-medium text-bgray-600 dark:text-bgray-300">Project</dt>
             <dd class="mt-1 text-sm font-semibold text-bgray-900 dark:text-white">
-                {{ $ticket['project']['name'] ?? '—' }}
+                @if (! empty($ticket['project']['id']) && ($ticket['project']['can_view'] ?? false))
+                    <a href="{{ route('projects.edit', $ticket['project']['id']) }}" class="transition duration-200 hover:text-success-400 dark:hover:text-success-300">
+                        {{ $ticket['project']['name'] ?? '—' }}
+                    </a>
+                @else
+                    {{ $ticket['project']['name'] ?? '—' }}
+                @endif
                 @if (! empty($ticket['project']['project_code']) && $ticket['project']['project_code'] !== '—')
                     <span class="text-xs font-medium text-bgray-600 dark:text-bgray-300">({{ $ticket['project']['project_code'] }})</span>
                 @endif
@@ -47,23 +53,6 @@
                     <span class="h-2 w-2 rounded-full" style="background-color: {{ $ticket['status']['color'] ?? '#6B7280' }}"></span>
                     {{ $ticket['status']['name'] ?? '—' }}
                 </span>
-                @if ($ticket['can_manage_status'] ?? false)
-                    <button type="button" data-ticket-status-trigger class="text-xs font-semibold text-success-400 transition hover:underline dark:text-success-300">
-                        Change
-                    </button>
-                @endif
-            </dd>
-        </div>
-
-        <div>
-            <dt class="text-xs font-medium text-bgray-600 dark:text-bgray-300">Assigned To</dt>
-            <dd class="mt-1 flex flex-wrap items-center gap-2 text-sm font-semibold text-bgray-900 dark:text-white">
-                <span>{{ $ticket['assignee_name'] }}</span>
-                @if ($ticket['can_manage_assignment'] ?? false)
-                    <button type="button" data-ticket-assignment-trigger class="text-xs font-semibold text-success-400 transition hover:underline dark:text-success-300">
-                        {{ ($ticket['is_assigned'] ?? false) ? 'Change' : 'Assign' }}
-                    </button>
-                @endif
             </dd>
         </div>
 

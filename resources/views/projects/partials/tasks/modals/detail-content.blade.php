@@ -32,8 +32,8 @@
             ->values(),
     ];
     $detailEstimatedSeconds = (int) ($task->estimated_time_seconds ?? 0);
-    $detailActualSeconds = (int) ($task->actual_time_seconds ?? 0);
-    $actualTimeClasses = $detailEstimatedSeconds <= 0 || $detailActualSeconds > $detailEstimatedSeconds ? 'text-error-300 dark:text-red-300' : 'text-success-400 dark:text-success-300';
+    $detailTimeLogSeconds = $task->getLoggedTimeSeconds();
+    $actualTimeClasses = $detailEstimatedSeconds <= 0 || $detailTimeLogSeconds > $detailEstimatedSeconds ? 'text-error-300 dark:text-red-300' : 'text-success-400 dark:text-success-300';
 @endphp
 
 <div class="overflow-hidden rounded-[8px] bg-white shadow-2xl dark:bg-darkblack-600">
@@ -294,8 +294,8 @@
                                     <p class="mt-1 text-base font-semibold text-bgray-900 dark:text-white">{{ $task->estimated_time_formatted }}</p>
                                 </div>
                                 <div class="rounded-xl bg-bgray-50 px-4 py-3 dark:bg-darkblack-500">
-                                    <p class="text-xs font-medium text-bgray-700 dark:text-bgray-300">{{ __('label.project.spent') }}</p>
-                                    <p class="mt-1 text-base font-semibold {{ $actualTimeClasses }}">{{ $task->actual_time_formatted }}</p>
+                                    <p class="text-xs font-medium text-bgray-700 dark:text-bgray-300">Time Log</p>
+                                    <p class="mt-1 text-base font-semibold {{ $actualTimeClasses }}">{{ formatSecondsToHoursMinutes($detailTimeLogSeconds) }}</p>
                                 </div>
                             </div>
                         </div>
@@ -331,6 +331,27 @@
                                     <dt class="text-bgray-700 dark:text-bgray-300">Project Timeline</dt>
                                     <dd class="text-right font-medium text-bgray-900 dark:text-white">{{ $task->projectTimeline?->name ?? '--' }}</dd>
                                 </div>
+                                @if ($task->tickets->isNotEmpty())
+                                    <div class="flex items-start justify-between gap-3">
+                                        <dt class="text-bgray-700 dark:text-bgray-300">Ticket</dt>
+                                        <dd class="text-right font-medium">
+                                            @foreach ($task->tickets as $linkedTicket)
+                                                @php
+                                                    $canViewLinkedTicket = auth()->user()?->is_super_admin
+                                                        || auth()->user()?->can('ticket.view_all')
+                                                        || (auth()->user()?->can('ticket.view') && $project && $project->hasActiveMember((int) auth()->id()));
+                                                @endphp
+                                                @if ($canViewLinkedTicket)
+                                                    <a href="{{ route('tickets.show', $linkedTicket->id) }}" class="text-bgray-900 hover:text-success-300 dark:text-white">
+                                                        {{ $linkedTicket->ticket_number }}
+                                                    </a>@if (! $loop->last), @endif
+                                                @else
+                                                    <span class="text-bgray-900 dark:text-white">{{ $linkedTicket->ticket_number }}</span>@if (! $loop->last), @endif
+                                                @endif
+                                            @endforeach
+                                        </dd>
+                                    </div>
+                                @endif
                                 <div class="flex items-start justify-between gap-3">
                                     <dt class="text-bgray-700 dark:text-bgray-300">Created By</dt>
                                     <dd class="text-right font-medium text-bgray-900 dark:text-white">{{ $task->addedBy?->name ?? '--' }}</dd>

@@ -413,6 +413,11 @@ const closeTaskCreateModal = (modal) => {
         return;
     }
 
+    const form = modal.querySelector('[data-task-create-form]');
+    if (form) {
+        form.dataset.storeUrl = form.dataset.defaultStoreUrl || form.dataset.storeUrl || '';
+    }
+
     modal.classList.add('hidden');
     modal.classList.remove('flex');
 };
@@ -876,6 +881,20 @@ const prepareTaskCreateModal = async (root, dependencies, prefill = {}) => {
     clearTaskCreateErrors(form);
     setTaskCreateAdvancedState(root, false);
     setTaskCreateMode(root, getTaskCreateMode(root));
+    if (prefill.storeUrl) {
+        form.dataset.storeUrl = prefill.storeUrl;
+    }
+    if (prefill.name) {
+        setFieldValue(form.querySelector('[name="name"]'), prefill.name);
+    }
+    if (prefill.description) {
+        if (descInput) {
+            descInput.value = prefill.description;
+        }
+        if (editor) {
+            editor.clipboard.dangerouslyPasteHTML(prefill.description);
+        }
+    }
     syncTaskCreateSelectState(form);
     setEmptyProjectState(form, dependencies);
 
@@ -1049,6 +1068,9 @@ const initializeTaskCreateRoot = (root, dependencies) => {
             setTaskCreateMode(root, openButton.dataset.taskCreateRequestType === 'self' ? 'request' : 'create');
             openTaskCreateModal(root.querySelector('[data-task-create-modal]'));
 
+            const ticketDescriptionTemplate = openButton.parentElement?.querySelector('[data-ticket-task-description-template]')
+                || root.querySelector('[data-ticket-task-description-template]');
+
             try {
                 await prepareTaskCreateModal(root, dependencies, {
                     projectId: openButton.dataset.taskCreateProjectId || '',
@@ -1057,6 +1079,11 @@ const initializeTaskCreateRoot = (root, dependencies) => {
                     milestoneId: openButton.dataset.taskCreateMilestoneId || '',
                     sprintId: openButton.dataset.taskCreateSprintId || '',
                     parentTaskId: openButton.dataset.taskCreateParentTaskId || '',
+                    storeUrl: openButton.dataset.taskCreateStoreUrl || '',
+                    name: openButton.dataset.taskCreatePrefillName || '',
+                    description: openButton.hasAttribute('data-ticket-create-task-trigger')
+                        ? (ticketDescriptionTemplate?.innerHTML || '')
+                        : '',
                 });
             } catch (error) {
                 Alert.errorModal(error.message || 'Unable to load project task options.');
@@ -1224,6 +1251,10 @@ const initializeTaskCreateRoot = (root, dependencies) => {
             if (response.status === 422 && result.errors) {
                 applyTaskCreateErrors(root, form, result.errors);
 
+                if (root.dataset.taskCreateSuccessMode === 'refresh-ticket-details' && result.errors.status) {
+                    document.dispatchEvent(new CustomEvent('ticket:refresh-details'));
+                }
+
                 throw new Error(
                     result.message || 'Please correct the highlighted fields.'
                 );
@@ -1233,6 +1264,20 @@ const initializeTaskCreateRoot = (root, dependencies) => {
                 throw new Error(
                     result.message || 'Unable to save the task.'
                 );
+            }
+
+            if (root.dataset.taskCreateSuccessMode === 'refresh-ticket-details') {
+                closeTaskCreateModal(root.querySelector('[data-task-create-modal]'));
+                Alert.success(result.message || 'Task created successfully.');
+                document.dispatchEvent(new CustomEvent('ticket:task-created', { detail: result }));
+                isTaskCreateSubmitting = false;
+
+                if (submitButton) {
+                    submitButton.disabled = false;
+                    submitButton.textContent = 'Save Task';
+                }
+
+                return;
             }
 
             if (root.dataset.taskCreateSuccessMode === 'refresh-project-tasks') {

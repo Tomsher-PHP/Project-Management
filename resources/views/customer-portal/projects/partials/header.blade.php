@@ -1,6 +1,5 @@
 @php
     $projectStatusColor = $project['status']['color'] ?? '#6B7280';
-    $projectStageColor = $project['stage']['color'] ?? '#6B7280';
     $customerTimeline = $project['customer_timeline'] ?? [
         'percentage' => 0,
         'bar_class' => 'bg-gray-300',
@@ -48,17 +47,12 @@
                 <span class="uppercase tracking-[0.12em] text-[10px]/none text-white/80">Status :</span>
                 <span>{{ $project['status']['name'] ?? 'No Status' }}</span>
             </span>
-
-            <span class="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-xs font-semibold text-white" style="border: 1px solid {{ $projectStageColor }}; background-color: {{ $projectStageColor }};">
-                <span class="uppercase tracking-[0.12em] text-[10px]/none text-white/80">Stage :</span>
-                <span>{{ $project['stage']['name'] ?? 'No Stage' }}</span>
-            </span>
         </div>
     </div>
 
     <div class="mt-5 space-y-4 border-t border-bgray-200 pt-4 dark:border-darkblack-400">
         <div class="p-2">
-            <div class="grid gap-3 sm:grid-cols-2">
+            <div class="grid gap-3 sm:grid-cols-3">
                 <div class="min-w-0">
                     <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-bgray-700 dark:text-bgray-300">Start Date</p>
                     <p class="mt-1 text-md font-medium text-bgray-900 dark:text-white">{{ $project['start_date'] ?? '—' }}</p>
@@ -66,6 +60,18 @@
                 <div class="min-w-0">
                     <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-bgray-700 dark:text-bgray-300">Expected Delivery Date</p>
                     <p class="mt-1 text-md font-medium text-bgray-900 dark:text-white">{{ $project['expected_delivery_date'] }}</p>
+                </div>
+                <div class="min-w-0">
+                    <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-bgray-700 dark:text-bgray-300">Category</p>
+                    <div class="mt-1 flex flex-wrap gap-1.5">
+                        @forelse ($project['categories'] ?? [] as $category)
+                            <span class="inline-flex w-fit items-center rounded-full border border-bgray-200 px-2.5 py-0.5 text-xs font-semibold text-bgray-700 dark:border-darkblack-400 dark:text-bgray-300">
+                                {{ $category['name'] }}
+                            </span>
+                        @empty
+                            <span class="text-md font-medium text-bgray-900 dark:text-white">—</span>
+                        @endforelse
+                    </div>
                 </div>
             </div>
         </div>

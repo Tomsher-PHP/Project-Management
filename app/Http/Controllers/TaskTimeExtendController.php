@@ -143,6 +143,9 @@ class TaskTimeExtendController extends Controller
             ], 403);
         }
 
+        $workedSeconds = $task->getLoggedTimeSeconds();
+        $workedTimeFormatted = formatSecondsToHoursMinutes($workedSeconds);
+
         // Find any existing request, regardless of status.
         $existingRequest = TaskExtendTimeRequest::where('task_id', $task->id)
             ->latest('id')
@@ -151,6 +154,8 @@ class TaskTimeExtendController extends Controller
         if ($existingRequest) {
             return response()->json([
                 'status' => true,
+                'worked_time_seconds' => $workedSeconds,
+                'worked_time_formatted' => $workedTimeFormatted,
                 'data' => [
                     'id' => $existingRequest->id,
                     'new_estimated_time_minutes' => (int) (($existingRequest->user_requested_time_seconds ?? $existingRequest->new_estimated_time_seconds) / 60),
@@ -166,6 +171,8 @@ class TaskTimeExtendController extends Controller
 
         return response()->json([
             'status' => true,
+            'worked_time_seconds' => $workedSeconds,
+            'worked_time_formatted' => $workedTimeFormatted,
             'data' => null,
         ]);
     }

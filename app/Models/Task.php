@@ -480,6 +480,26 @@ class Task extends Model
         return $this->formatSeconds($this->actual_time_seconds);
     }
 
+    /**
+     * Calculate total logged seconds from task_time_logs, including any active running timer.
+     */
+    public function getLoggedTimeSeconds(): int
+    {
+        $completedSeconds = (int) TaskTimeLog::query()
+            ->where('task_id', $this->id)
+            ->where('is_running', false)
+            ->sum('duration_seconds');
+
+        $runningSeconds = (int) TaskTimeLog::query()
+            ->where('task_id', $this->id)
+            ->where('is_running', true)
+            ->whereNotNull('started_at')
+            ->get(['started_at'])
+            ->sum(fn (TaskTimeLog $log) => max(0, (int) $log->started_at->diffInSeconds(now())));
+
+        return $completedSeconds + $runningSeconds;
+    }
+
     public static function nextSortOrder(int $projectId, ?int $projectSprintId = null): int
     {
         $query = self::query()
@@ -498,6 +518,7 @@ class Task extends Model
     {
         $lastTaskCode = self::withTrashed()
             ->whereNotNull('code')
+            ->where('code', 'like', 'TSK-%')
             ->orderByDesc('id')
             ->value('code');
 
