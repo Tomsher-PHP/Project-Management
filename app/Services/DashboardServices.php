@@ -10,12 +10,61 @@ use App\Models\Task;
 use App\Models\TaskStatus;
 use App\Models\TaskTimeLog;
 use App\Models\TaskTimeLogChangeRequest;
+use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 
 class DashboardServices
 {
+    /**
+     * Get the latest open tickets and total open ticket count for the dashboard.
+     *
+     * @return array{canViewTickets: bool, openTicketsCount: int, openTickets: \Illuminate\Support\Collection<int, Ticket>}
+     */
+    public function getOpenTickets(User $user, int $limit = 5): array
+    {
+        if (! $user->is_super_admin && ! $user->canAny(['ticket.view', 'ticket.view_all'])) {
+            return [
+                'canViewTickets' => false,
+                'openTicketsCount' => 0,
+                'openTickets' => collect(),
+            ];
+        }
+
+        $baseQuery = Ticket::query()
+            ->accessibleBy($user)
+            ->open();
+
+        $openTicketsCount = (clone $baseQuery)->count();
+
+        $openTickets = (clone $baseQuery)
+            ->with([
+                'customer:id,name',
+                'project:id,name,project_code',
+                'status:id,name,color',
+            ])
+            ->orderByDesc('tickets.created_at')
+            ->orderByDesc('tickets.id')
+            ->limit($limit)
+            ->get([
+                'tickets.id',
+                'tickets.ticket_number',
+                'tickets.subject',
+                'tickets.priority',
+                'tickets.customer_id',
+                'tickets.project_id',
+                'tickets.status_id',
+                'tickets.created_at',
+            ]);
+
+        return [
+            'canViewTickets' => true,
+            'openTicketsCount' => $openTicketsCount,
+            'openTickets' => $openTickets,
+        ];
+    }
+
     /**
      * Get summary counts for dashboard
      *
