@@ -16,18 +16,30 @@
             @endphp
         </div>
 
-        @can('customer.restore')
-            <a href="{{ route('customers.restore.index') }}" class="inline-flex items-center gap-2 rounded-md border border-success-300 px-4 py-1.5 text-sm font-semibold text-success-400 transition duration-200 hover:bg-success-300 hover:text-white">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h8" />
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 12h5" />
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 17h8" />
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 8l5 4-5 4" />
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M20 12h-8" />
-                </svg>
-                <span>Restore Customers</span>
-            </a>
-        @endcan
+        <div class="flex flex-wrap items-center gap-3 sm:ml-auto">
+            @can('customer.export')
+                <button type="button" data-customer-export-open class="inline-flex items-center gap-2 rounded-md border border-success-300 px-4 py-1.5 text-sm font-semibold text-success-400 transition duration-200 hover:bg-success-300 hover:text-white dark:border-success-300 dark:text-success-300 dark:hover:bg-success-300 dark:hover:text-white">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 12l-4-4m4 4l4-4" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 20h16" />
+                    </svg>
+                    <span>Export</span>
+                </button>
+            @endcan
+
+            @can('customer.restore')
+                <a href="{{ route('customers.restore.index') }}" class="inline-flex items-center gap-2 rounded-md border border-success-300 px-4 py-1.5 text-sm font-semibold text-success-400 transition duration-200 hover:bg-success-300 hover:text-white">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h8" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 12h5" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 17h8" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 8l5 4-5 4" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M20 12h-8" />
+                    </svg>
+                    <span>Restore Customers</span>
+                </a>
+            @endcan
+        </div>
     </div>
 
     <!-- write your code here-->
@@ -190,4 +202,14 @@
         ]" />
     </x-filters.drawer>
     <!-- Filter drawer end -->
+
+    @can('customer.export')
+        @include('customers.partials.export-modal', ['exportColumnGroups' => $exportColumnGroups])
+    @endcan
 @endsection
+
+@push('scripts')
+    @can('customer.export')
+        @vite('resources/js/modules/customer/export-modal.js')
+    @endcan
+@endpush
