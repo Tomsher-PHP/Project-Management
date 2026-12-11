@@ -226,4 +226,61 @@ class TaskExtendTimePendingWorkedTimeTest extends TestCase
         $this->assertStringContainsString('00h : 30m', $html);
         $this->assertStringNotContainsString('<p class="text-xs font-medium text-bgray-700 dark:text-bgray-300">Time Log</p>', $html);
     }
+
+    public function test_task_detail_page_overview_shows_both_spent_and_time_log(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-11 12:00:00'));
+
+        try {
+            $user = User::factory()->create();
+            $project = Project::factory()->create();
+            $this->actingAs($user);
+
+            $task = Task::create([
+                'project_id' => $project->id,
+                'name' => 'Overview Both Times Task',
+                'code' => 'T-WT-5',
+                'current_assignee_id' => $user->id,
+                'estimated_time_seconds' => 7200,
+                'actual_time_seconds' => 1800, // 00h 30m
+                'request_status' => 'pending',
+            ]);
+
+            TaskTimeLog::create([
+                'task_id' => $task->id,
+                'user_id' => $user->id,
+                'started_at' => now()->subHours(2),
+                'ended_at' => now()->subMinutes(45),
+                'duration_seconds' => 4500, // 1h 15m
+                'is_running' => false,
+                'is_approved' => false,
+            ]);
+
+            TaskTimeLog::create([
+                'task_id' => $task->id,
+                'user_id' => $user->id,
+                'started_at' => now()->subMinutes(30),
+                'ended_at' => null,
+                'duration_seconds' => 0,
+                'is_running' => true, // +30m -> 1h 45m
+                'is_approved' => false,
+            ]);
+
+            $overviewData = app(\App\Services\TaskServices::class)->getTaskOverviewData($task);
+            view()->share('errors', new \Illuminate\Support\ViewErrorBag());
+
+            $html = view('tasks.partials.tabs.overview', array_merge([
+                'task' => $task,
+            ], $overviewData))->render();
+
+            $this->assertSame('01h 45m', $overviewData['timeComparison']['time_log_formatted']);
+            $this->assertSame('00h 30m', $overviewData['timeComparison']['actual_formatted']);
+            $this->assertStringContainsString(__('label.project.spent'), $html);
+            $this->assertStringContainsString('00h 30m', $html);
+            $this->assertStringContainsString('Time Log', $html);
+            $this->assertStringContainsString('01h 45m', $html);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
 }

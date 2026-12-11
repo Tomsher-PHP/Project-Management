@@ -223,6 +223,11 @@
                     </div>
 
                     <div class="rounded-xl bg-bgray-50 px-4 py-4 dark:bg-darkblack-500">
+                        <p class="text-xs font-medium uppercase tracking-[0.14em] text-bgray-600 dark:text-bgray-300">Time Log</p>
+                        <p class="mt-2 text-base font-semibold text-bgray-900 dark:text-white">{{ $timeComparison['time_log_formatted'] }}</p>
+                    </div>
+
+                    <div class="rounded-xl bg-bgray-50 px-4 py-4 dark:bg-darkblack-500">
                         <p class="text-xs font-medium uppercase tracking-[0.14em] text-bgray-600 dark:text-bgray-300">{{ $timeComparison['remaining_or_over_label'] }}</p>
                         <p class="mt-2 text-base font-semibold text-bgray-900 dark:text-white">{{ $timeComparison['remaining_or_over_formatted'] }}</p>
                     </div>
