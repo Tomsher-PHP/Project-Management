@@ -7,7 +7,6 @@ use App\Http\Requests\TaskTimeExtendRejectRequest;
 use App\Http\Requests\TaskTimeExtendStoreRequest;
 use App\Models\Task;
 use App\Models\TaskExtendTimeRequest;
-use App\Models\TaskTimeLog;
 use App\Services\TaskTimeExtendService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -144,19 +143,7 @@ class TaskTimeExtendController extends Controller
             ], 403);
         }
 
-        $completedWorkedSeconds = (int) TaskTimeLog::query()
-            ->where('task_id', $task->id)
-            ->where('is_running', false)
-            ->sum('duration_seconds');
-
-        $runningWorkedSeconds = (int) TaskTimeLog::query()
-            ->where('task_id', $task->id)
-            ->where('is_running', true)
-            ->whereNotNull('started_at')
-            ->get(['started_at'])
-            ->sum(fn (TaskTimeLog $log) => max(0, (int) $log->started_at->diffInSeconds(now())));
-
-        $workedSeconds = $completedWorkedSeconds + $runningWorkedSeconds;
+        $workedSeconds = $task->getLoggedTimeSeconds();
         $workedTimeFormatted = formatSecondsToHoursMinutes($workedSeconds);
 
         // Find any existing request, regardless of status.

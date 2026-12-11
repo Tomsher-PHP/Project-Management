@@ -31,8 +31,15 @@
             )
             ->values(),
     ];
+    $isPendingTaskRequest = $task->isPendingApproval();
     $detailEstimatedSeconds = (int) ($task->estimated_time_seconds ?? 0);
-    $detailActualSeconds = (int) ($task->actual_time_seconds ?? 0);
+    $detailActualSeconds = $isPendingTaskRequest
+        ? $task->getLoggedTimeSeconds()
+        : (int) ($task->actual_time_seconds ?? 0);
+    $detailTimeLabel = $isPendingTaskRequest ? 'Time Log' : __('label.project.spent');
+    $detailTimeFormatted = $isPendingTaskRequest
+        ? formatSecondsToHoursMinutes($detailActualSeconds)
+        : $task->actual_time_formatted;
     $actualTimeClasses = $detailEstimatedSeconds <= 0 || $detailActualSeconds > $detailEstimatedSeconds ? 'text-error-300 dark:text-red-300' : 'text-success-400 dark:text-success-300';
 @endphp
 
@@ -294,8 +301,8 @@
                                     <p class="mt-1 text-base font-semibold text-bgray-900 dark:text-white">{{ $task->estimated_time_formatted }}</p>
                                 </div>
                                 <div class="rounded-xl bg-bgray-50 px-4 py-3 dark:bg-darkblack-500">
-                                    <p class="text-xs font-medium text-bgray-700 dark:text-bgray-300">{{ __('label.project.spent') }}</p>
-                                    <p class="mt-1 text-base font-semibold {{ $actualTimeClasses }}">{{ $task->actual_time_formatted }}</p>
+                                    <p class="text-xs font-medium text-bgray-700 dark:text-bgray-300">{{ $detailTimeLabel }}</p>
+                                    <p class="mt-1 text-base font-semibold {{ $actualTimeClasses }}">{{ $detailTimeFormatted }}</p>
                                 </div>
                             </div>
                         </div>
