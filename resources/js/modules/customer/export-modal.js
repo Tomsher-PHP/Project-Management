@@ -10,6 +10,7 @@ const initializeCustomerExportModal = () => {
 
     modal.dataset.exportModalInitialized = 'true';
 
+    const dialog = modal.querySelector('[data-customer-export-dialog]');
     const form = modal.querySelector('[data-customer-export-form]');
     const submitButton = form?.querySelector('[data-customer-export-submit]');
     const submitLabel = form?.querySelector('[data-customer-export-submit-label]');
@@ -75,6 +76,12 @@ const initializeCustomerExportModal = () => {
 
     closeButtons.forEach((button) => {
         button.addEventListener('click', closeModal);
+    });
+
+    modal.addEventListener('click', (event) => {
+        if (dialog && !dialog.contains(event.target)) {
+            closeModal();
+        }
     });
 
     document.addEventListener('keydown', (event) => {

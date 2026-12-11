@@ -23,7 +23,7 @@
     <div class="fixed inset-0 bg-gray-500/70 dark:bg-bgray-900/70" data-customer-export-close></div>
 
     <div class="relative flex min-h-full items-center justify-center p-4 sm:p-6">
-        <div class="relative z-10 w-full max-w-3xl overflow-hidden rounded-[8px] bg-white shadow-xl dark:bg-darkblack-600">
+        <div class="relative z-10 w-full max-w-3xl overflow-hidden rounded-[8px] bg-white shadow-xl dark:bg-darkblack-600" data-customer-export-dialog>
             <div class="flex items-center justify-between border-b border-bgray-200 px-5 py-4 dark:border-darkblack-400">
                 <div>
                     <h3 id="customer-export-modal-title" class="text-lg font-bold text-bgray-900 dark:text-white">Export Customers</h3>
