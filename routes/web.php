@@ -523,6 +523,7 @@ Route::middleware([
     Route::get('/notifications/{notification}/read', [NotificationController::class, 'markRead'])->name('notifications.markRead');
 
     // Customer Routes
+    Route::get('/customers/export', [CustomerController::class, 'export'])->name('customers.export')->middleware(['permission.type:customer.view', 'permission.type:customer.export']);
     Route::patch('/customers/toggle-status', [CustomerController::class, 'toggleStatus'])->name('customers.toggleStatus')->middleware('permission.type:customer.edit');
     Route::patch('/customers/{customer}/profile-grade', [CustomerController::class, 'updateProfileGrade'])->name('customers.profile-grade.update')->middleware('permission.type:customer.edit');
     Route::resource('customers', CustomerController::class)->middleware('permission.type:customer.create')->only(['create', 'store']);

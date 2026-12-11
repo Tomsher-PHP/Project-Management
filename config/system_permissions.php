@@ -32,6 +32,7 @@ return [
     ['name' => 'customer.edit',    'label' => 'Customer', 'sort_order' => 3040, 'default_checked' => false],
     ['name' => 'customer.delete',  'label' => 'Customer', 'sort_order' => 3060, 'default_checked' => false],
     ['name' => 'customer.restore', 'label' => 'Customer', 'sort_order' => 3080, 'default_checked' => false],
+    ['name' => 'customer.export',  'label' => 'Customer', 'sort_order' => 3090, 'default_checked' => false],
 
     // PROJECT
     ['name' => 'project.view_all_projects',     'label' => 'Project', 'sort_order' => 4000, 'default_checked' => false],

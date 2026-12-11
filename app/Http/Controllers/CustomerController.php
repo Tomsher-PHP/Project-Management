@@ -12,6 +12,7 @@ use App\Services\CustomerServices;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class CustomerController extends Controller
 {
@@ -23,7 +24,7 @@ class CustomerController extends Controller
         view()->share(['pageTitle' => $this->pageTitle]);
     }
 
-    public function index(Request $request)
+    public function index(Request $request, CustomerServices $service)
     {
         $perPage = $request->input('per_page', config('constants.per_page_count'));
 
@@ -35,8 +36,28 @@ class CustomerController extends Controller
             ->withQueryString();
 
         $industries = Industry::withTrashed()->orderBy('sort_order', 'asc')->get();
+        $exportColumnGroups = $service->getExportColumnGroups();
 
-        return view('customers.index', compact('customers', 'perPage', 'industries'));
+        return view('customers.index', compact('customers', 'perPage', 'industries', 'exportColumnGroups'));
+    }
+
+    public function export(Request $request, CustomerServices $service): BinaryFileResponse
+    {
+        $user = auth()->user();
+
+        if (! $user || ! $user->can('customer.export')) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'columns' => ['nullable', 'array'],
+            'columns.*' => ['string'],
+        ]);
+
+        return $service->exportCustomersToExcel(
+            $request->except(['columns', 'page', 'per_page']),
+            $validated['columns'] ?? []
+        );
     }
 
     public function create()
