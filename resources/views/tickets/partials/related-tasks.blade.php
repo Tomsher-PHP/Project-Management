@@ -13,22 +13,7 @@
         </div>
 
         @if ($canCreateTask)
-            <button
-                type="button"
-                class="inline-flex h-8 items-center gap-1.5 rounded-md bg-success-300 px-3 text-xs font-semibold text-white shadow-sm transition duration-200 hover:bg-success-400"
-                data-ticket-create-task-trigger
-                data-task-create-open
-                data-task-create-store-url="{{ route('tickets.tasks.store', $ticket['id']) }}"
-                data-task-create-project-id="{{ $ticket['project']['id'] ?? '' }}"
-                data-task-create-project-name="{{ $ticket['project']['name'] ?? '' }}"
-                data-task-create-project-code="{{ $ticket['project']['project_code'] ?? '' }}"
-                data-task-create-prefill-name="{{ $ticket['ticket_number'] }} - {{ $ticket['subject'] }}"
-            >
-                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-                </svg>
-                <span>Create Task</span>
-            </button>
+            <x-button.create-button type="button" label="Create Task" data-ticket-create-task-trigger data-task-create-open data-task-create-store-url="{{ route('tickets.tasks.store', $ticket['id']) }}" data-task-create-project-id="{{ $ticket['project']['id'] ?? '' }}" data-task-create-project-name="{{ $ticket['project']['name'] ?? '' }}" data-task-create-project-code="{{ $ticket['project']['project_code'] ?? '' }}" data-task-create-prefill-name="{{ $ticket['ticket_number'] }} - {{ $ticket['subject'] }}" />
             <template data-ticket-task-description-template>{!! $ticket['description'] !!}</template>
         @endif
     </div>
@@ -41,8 +26,9 @@
                 @php
                     $statusColor = $task->status?->color ?: '#6B7280';
                     $priorityKey = $task->priority ?: 'medium';
-                    $priorityConfig = config('project_constants.task_priorities.' . $priorityKey)
-                        ?? config('project_constants.task_priorities.medium', [
+                    $priorityConfig =
+                        config('project_constants.task_priorities.' . $priorityKey) ??
+                        config('project_constants.task_priorities.medium', [
                             'label' => ucfirst((string) $priorityKey),
                             'bg_class' => 'bg-primary',
                             'bg_text' => 'text-white',
@@ -51,10 +37,7 @@
                 @endphp
 
                 <li>
-                    <a
-                        href="{{ route('tasks.edit', $task) }}"
-                        class="block rounded-lg border border-bgray-200 p-3.5 transition duration-150 hover:border-success-300 hover:bg-bgray-50/70 dark:border-darkblack-400 dark:hover:border-success-300/60 dark:hover:bg-darkblack-500/50"
-                    >
+                    <a href="{{ route('tasks.edit', $task) }}" class="block rounded-lg border border-bgray-200 p-3.5 transition duration-150 hover:border-success-300 hover:bg-bgray-50/70 dark:border-darkblack-400 dark:hover:border-success-300/60 dark:hover:bg-darkblack-500/50">
                         <div class="flex items-start justify-between gap-2">
                             <span class="text-xs font-semibold text-bgray-600 dark:text-bgray-300">
                                 {{ $task->code ?: 'TSK-' . str_pad((string) $task->id, 5, '0', STR_PAD_LEFT) }}

@@ -6,12 +6,8 @@
                     <td class="py-4 pl-4 pr-3 whitespace-nowrap">
                         <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">#</span>
                     </td>
-                    <td class="px-4 py-4 min-w-[260px]">
-                        <div class="flex items-center gap-3">
-                            <x-sorting.sortable-column column="subject" label="Ticket" />
-                            <span class="text-bgray-400 dark:text-bgray-500">/</span>
-                            <x-sorting.sortable-column column="ticket_number" label="Number" />
-                        </div>
+                    <td class="px-4 py-4 whitespace-nowrap min-w-[160px]">
+                        <x-sorting.sortable-column column="ticket_number" label="Ticket" />
                     </td>
                     <td class="px-4 py-4 whitespace-nowrap min-w-[160px]">
                         <x-sorting.sortable-column column="customer.name" label="Customer" />
