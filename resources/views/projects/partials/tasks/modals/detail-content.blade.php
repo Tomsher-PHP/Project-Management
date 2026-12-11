@@ -331,6 +331,27 @@
                                     <dt class="text-bgray-700 dark:text-bgray-300">Project Timeline</dt>
                                     <dd class="text-right font-medium text-bgray-900 dark:text-white">{{ $task->projectTimeline?->name ?? '--' }}</dd>
                                 </div>
+                                @if ($task->tickets->isNotEmpty())
+                                    <div class="flex items-start justify-between gap-3">
+                                        <dt class="text-bgray-700 dark:text-bgray-300">Ticket</dt>
+                                        <dd class="text-right font-medium">
+                                            @foreach ($task->tickets as $linkedTicket)
+                                                @php
+                                                    $canViewLinkedTicket = auth()->user()?->is_super_admin
+                                                        || auth()->user()?->can('ticket.view_all')
+                                                        || (auth()->user()?->can('ticket.view') && $project && $project->hasActiveMember((int) auth()->id()));
+                                                @endphp
+                                                @if ($canViewLinkedTicket)
+                                                    <a href="{{ route('tickets.show', $linkedTicket->id) }}" class="text-bgray-900 hover:text-success-300 dark:text-white">
+                                                        {{ $linkedTicket->ticket_number }}
+                                                    </a>@if (! $loop->last), @endif
+                                                @else
+                                                    <span class="text-bgray-900 dark:text-white">{{ $linkedTicket->ticket_number }}</span>@if (! $loop->last), @endif
+                                                @endif
+                                            @endforeach
+                                        </dd>
+                                    </div>
+                                @endif
                                 <div class="flex items-start justify-between gap-3">
                                     <dt class="text-bgray-700 dark:text-bgray-300">Created By</dt>
                                     <dd class="text-right font-medium text-bgray-900 dark:text-white">{{ $task->addedBy?->name ?? '--' }}</dd>
