@@ -1021,6 +1021,7 @@ Route::middleware([
     Route::match(['put', 'patch'], 'tickets/{ticket}', [TicketController::class, 'update'])->whereNumber('ticket')->middleware('permission.type:ticket.edit')->name('tickets.update');
     Route::patch('tickets/{ticket}/status', [TicketController::class, 'updateStatus'])->whereNumber('ticket')->middleware('permission.type:ticket.edit')->name('tickets.status.update');
     Route::post('tickets/{ticket}/reply', [TicketController::class, 'reply'])->whereNumber('ticket')->middleware('permission.type:ticket.reply')->name('tickets.reply');
+    Route::post('tickets/{ticket}/tasks', [TicketController::class, 'storeTask'])->whereNumber('ticket')->middleware(['permission.type:ticket.view|ticket.view_all', 'permission.type:task.create'])->name('tickets.tasks.store');
     Route::patch('tickets/{ticket}/mark-as-read', [TicketController::class, 'markAsRead'])->whereNumber('ticket')->middleware('permission.type:ticket.view|ticket.view_all')->name('tickets.mark_as_read');
     Route::get('tickets/{ticket}/attachments/{attachment}/preview', [TicketController::class, 'previewAttachment'])->whereNumber(['ticket', 'attachment'])->middleware('permission.type:ticket.view|ticket.view_all')->name('tickets.attachments.preview');
 

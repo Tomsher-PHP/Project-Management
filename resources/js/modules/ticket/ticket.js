@@ -584,6 +584,7 @@ function initAdministratorTicketDetailPage() {
     const conversationContainer = root.querySelector('[data-ticket-conversation-container]');
     const replyContainer = root.querySelector('[data-ticket-reply-container]');
     const timelineContainer = root.querySelector('[data-ticket-timeline-container]');
+    const relatedTasksContainer = root.querySelector('[data-ticket-related-tasks-container]');
 
     let replyQuill = null;
     let replySelectedFiles = [];
@@ -812,6 +813,9 @@ function initAdministratorTicketDetailPage() {
             if (timelineContainer && typeof data.timeline_html === 'string') {
                 timelineContainer.innerHTML = data.timeline_html;
             }
+            if (relatedTasksContainer && typeof data.related_tasks_html === 'string') {
+                relatedTasksContainer.innerHTML = data.related_tasks_html;
+            }
 
             if (data.unread) {
                 acknowledgeUnread(data.unread.acknowledge_initial, data.unread.message_ids);
@@ -822,6 +826,12 @@ function initAdministratorTicketDetailPage() {
     };
 
     const modalApi = initTicketFormModal(root, () => refreshDetailSections(showUrl));
+
+    if (root.dataset.ticketTaskEventsBound !== 'true') {
+        root.dataset.ticketTaskEventsBound = 'true';
+        document.addEventListener('ticket:task-created', () => refreshDetailSections(showUrl));
+        document.addEventListener('ticket:refresh-details', () => refreshDetailSections(showUrl));
+    }
 
     let isSubmittingStatus = false;
 

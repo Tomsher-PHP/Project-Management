@@ -498,6 +498,7 @@ class Task extends Model
     {
         $lastTaskCode = self::withTrashed()
             ->whereNotNull('code')
+            ->where('code', 'like', 'TSK-%')
             ->orderByDesc('id')
             ->value('code');
 

@@ -411,7 +411,12 @@ class TaskServices
     }
 
     // Create a simple task with default placement and tags
-    public function createQuickTask(Project $project, array $validated): \Illuminate\Support\Collection
+    public function createQuickTask(
+        Project $project,
+        array $validated,
+        ?callable $codeResolver = null,
+        bool $dispatchNotifications = true
+    ): \Illuminate\Support\Collection
     {
         $requestType = ($validated['request_type'] ?? 'assigned') === 'self' ? 'self' : 'assigned';
 
@@ -431,7 +436,7 @@ class TaskServices
             $assigneeIds = [null];
         }
 
-        $tasks = DB::transaction(function () use ($project, $validated, $requestType, $assigneeIds) {
+        $tasks = DB::transaction(function () use ($project, $validated, $requestType, $assigneeIds, $codeResolver) {
             $defaults = $this->resolveDefaults($project);
             $placement = $this->finalizePlacement(
                 $project,
@@ -450,6 +455,9 @@ class TaskServices
 
             foreach ($assigneeIds as $assigneeId) {
                 $payload = $payloadTemplate;
+                if ($codeResolver !== null) {
+                    $payload['code'] = $codeResolver();
+                }
                 $payload['current_assignee_id'] = $assigneeId;
                 $payload['request_type'] = $requestType;
                 $payload['request_status'] = $requestType === 'self' ? 'pending' : 'approved';
@@ -533,6 +541,15 @@ class TaskServices
             return $createdTasks;
         });
 
+        if ($dispatchNotifications) {
+            $this->dispatchQuickTaskNotifications($tasks, $requestType);
+        }
+
+        return $tasks;
+    }
+
+    public function dispatchQuickTaskNotifications(\Illuminate\Support\Collection $tasks, string $requestType = Task::REQUEST_TYPE_ASSIGNED): void
+    {
         foreach ($tasks as $task) {
             if ($task->isApprovedRequest()) {
                 $this->notificationService->sendTaskAssignmentIfNeeded(
@@ -543,8 +560,6 @@ class TaskServices
                 $this->notificationService->notifyTaskRequestCreated($task);
             }
         }
-
-        return $tasks;
     }
 
     // Update task data and record any status or assignment changes
