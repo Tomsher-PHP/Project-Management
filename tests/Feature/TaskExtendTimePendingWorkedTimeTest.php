@@ -121,7 +121,7 @@ class TaskExtendTimePendingWorkedTimeTest extends TestCase
         $this->assertStringContainsString('data-extend-time-worked-time', $html);
     }
 
-    public function test_task_detail_modal_shows_time_log_when_task_is_pending_request(): void
+    public function test_task_detail_modal_shows_time_log_for_pending_approved_and_rejected_tasks(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-12-11 12:00:00'));
 
@@ -129,156 +129,60 @@ class TaskExtendTimePendingWorkedTimeTest extends TestCase
             $user = User::factory()->create();
             $project = Project::factory()->create();
             $this->actingAs($user);
-
-            $task = Task::create([
-                'project_id' => $project->id,
-                'name' => 'Pending Task Time Log',
-                'code' => 'T-WT-3',
-                'current_assignee_id' => $user->id,
-                'estimated_time_seconds' => 3600,
-                'actual_time_seconds' => 0,
-                'request_status' => 'pending',
-            ]);
-
-            TaskTimeLog::create([
-                'task_id' => $task->id,
-                'user_id' => $user->id,
-                'started_at' => now()->subHours(2),
-                'ended_at' => now()->subMinutes(45),
-                'duration_seconds' => 4500, // 1h 15m
-                'is_running' => false,
-                'is_approved' => false,
-            ]);
-
-            TaskTimeLog::create([
-                'task_id' => $task->id,
-                'user_id' => $user->id,
-                'started_at' => now()->subMinutes(30),
-                'ended_at' => null,
-                'duration_seconds' => 0,
-                'is_running' => true, // +30m -> 1h 45m
-                'is_approved' => false,
-            ]);
-
             view()->share('errors', new \Illuminate\Support\ViewErrorBag());
 
-            $html = view('projects.partials.tasks.modals.detail-content', [
-                'project' => $project,
-                'task' => $task,
-                'canEditTask' => false,
-                'canRequestEstimate' => false,
-                'isLinearFlow' => false,
-                'projectMilestones' => collect(),
-                'projectSprints' => collect(),
-                'parentTaskOptions' => collect(),
-                'assignableUsers' => collect(),
-                'taskStatuses' => collect(),
-                'taskTypeOptions' => collect(),
-                'taskModeOptions' => collect(),
-                'taskPriorityOptions' => [],
-                'tagOptions' => collect(),
-            ])->render();
+            foreach (['pending', 'approved', 'rejected'] as $index => $status) {
+                $task = Task::create([
+                    'project_id' => $project->id,
+                    'name' => "Task {$status}",
+                    'code' => "T-WT-{$index}",
+                    'current_assignee_id' => $user->id,
+                    'estimated_time_seconds' => 7200,
+                    'actual_time_seconds' => 0,
+                    'request_status' => $status,
+                ]);
 
-            $this->assertStringContainsString('Time Log', $html);
-            $this->assertStringContainsString('01h : 45m', $html);
-            $this->assertStringNotContainsString(__('label.project.spent'), $html);
-        } finally {
-            Carbon::setTestNow();
-        }
-    }
+                TaskTimeLog::create([
+                    'task_id' => $task->id,
+                    'user_id' => $user->id,
+                    'started_at' => now()->subHours(2),
+                    'ended_at' => now()->subMinutes(45),
+                    'duration_seconds' => 4500, // 1h 15m
+                    'is_running' => false,
+                    'is_approved' => $status === 'approved',
+                ]);
 
-    public function test_task_detail_modal_shows_spent_time_when_task_is_not_pending_request(): void
-    {
-        $user = User::factory()->create();
-        $project = Project::factory()->create();
-        $this->actingAs($user);
+                TaskTimeLog::create([
+                    'task_id' => $task->id,
+                    'user_id' => $user->id,
+                    'started_at' => now()->subMinutes(30),
+                    'ended_at' => null,
+                    'duration_seconds' => 0,
+                    'is_running' => true, // +30m -> 1h 45m
+                    'is_approved' => $status === 'approved',
+                ]);
 
-        $task = Task::create([
-            'project_id' => $project->id,
-            'name' => 'Approved Task Spent Time',
-            'code' => 'T-WT-4',
-            'current_assignee_id' => $user->id,
-            'estimated_time_seconds' => 7200,
-            'actual_time_seconds' => 1800, // 00h : 30m
-            'request_status' => 'approved',
-        ]);
+                $html = view('projects.partials.tasks.modals.detail-content', [
+                    'project' => $project,
+                    'task' => $task,
+                    'canEditTask' => false,
+                    'canRequestEstimate' => false,
+                    'isLinearFlow' => false,
+                    'projectMilestones' => collect(),
+                    'projectSprints' => collect(),
+                    'parentTaskOptions' => collect(),
+                    'assignableUsers' => collect(),
+                    'taskStatuses' => collect(),
+                    'taskTypeOptions' => collect(),
+                    'taskModeOptions' => collect(),
+                    'taskPriorityOptions' => [],
+                    'tagOptions' => collect(),
+                ])->render();
 
-        view()->share('errors', new \Illuminate\Support\ViewErrorBag());
-
-        $html = view('projects.partials.tasks.modals.detail-content', [
-            'project' => $project,
-            'task' => $task,
-            'canEditTask' => false,
-            'canRequestEstimate' => false,
-            'isLinearFlow' => false,
-            'projectMilestones' => collect(),
-            'projectSprints' => collect(),
-            'parentTaskOptions' => collect(),
-            'assignableUsers' => collect(),
-            'taskStatuses' => collect(),
-            'taskTypeOptions' => collect(),
-            'taskModeOptions' => collect(),
-            'taskPriorityOptions' => [],
-            'tagOptions' => collect(),
-        ])->render();
-
-        $this->assertStringContainsString(__('label.project.spent'), $html);
-        $this->assertStringContainsString('00h : 30m', $html);
-        $this->assertStringNotContainsString('<p class="text-xs font-medium text-bgray-700 dark:text-bgray-300">Time Log</p>', $html);
-    }
-
-    public function test_task_detail_page_overview_shows_both_spent_and_time_log(): void
-    {
-        Carbon::setTestNow(Carbon::parse('2026-12-11 12:00:00'));
-
-        try {
-            $user = User::factory()->create();
-            $project = Project::factory()->create();
-            $this->actingAs($user);
-
-            $task = Task::create([
-                'project_id' => $project->id,
-                'name' => 'Overview Both Times Task',
-                'code' => 'T-WT-5',
-                'current_assignee_id' => $user->id,
-                'estimated_time_seconds' => 7200,
-                'actual_time_seconds' => 1800, // 00h 30m
-                'request_status' => 'pending',
-            ]);
-
-            TaskTimeLog::create([
-                'task_id' => $task->id,
-                'user_id' => $user->id,
-                'started_at' => now()->subHours(2),
-                'ended_at' => now()->subMinutes(45),
-                'duration_seconds' => 4500, // 1h 15m
-                'is_running' => false,
-                'is_approved' => false,
-            ]);
-
-            TaskTimeLog::create([
-                'task_id' => $task->id,
-                'user_id' => $user->id,
-                'started_at' => now()->subMinutes(30),
-                'ended_at' => null,
-                'duration_seconds' => 0,
-                'is_running' => true, // +30m -> 1h 45m
-                'is_approved' => false,
-            ]);
-
-            $overviewData = app(\App\Services\TaskServices::class)->getTaskOverviewData($task);
-            view()->share('errors', new \Illuminate\Support\ViewErrorBag());
-
-            $html = view('tasks.partials.tabs.overview', array_merge([
-                'task' => $task,
-            ], $overviewData))->render();
-
-            $this->assertSame('01h 45m', $overviewData['timeComparison']['time_log_formatted']);
-            $this->assertSame('00h 30m', $overviewData['timeComparison']['actual_formatted']);
-            $this->assertStringContainsString(__('label.project.spent'), $html);
-            $this->assertStringContainsString('00h 30m', $html);
-            $this->assertStringContainsString('Time Log', $html);
-            $this->assertStringContainsString('01h 45m', $html);
+                $this->assertStringContainsString('Time Log', $html);
+                $this->assertStringContainsString('01h : 45m', $html);
+                $this->assertStringNotContainsString(__('label.project.spent'), $html);
+            }
         } finally {
             Carbon::setTestNow();
         }

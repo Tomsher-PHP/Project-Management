@@ -1375,7 +1375,6 @@ class TaskServices
     {
         $estimatedSeconds = max(0, (int) ($task->estimated_time_seconds ?? 0));
         $actualSeconds = max(0, (int) ($task->actual_time_seconds ?? 0));
-        $timeLogSeconds = max(0, $task->getLoggedTimeSeconds());
         $hasEstimate = $estimatedSeconds > 0;
         $progressPercent = $hasEstimate ? (int) round(($actualSeconds / $estimatedSeconds) * 100) : 0;
         $barPercent = max(0, min(100, $progressPercent));
@@ -1385,10 +1384,8 @@ class TaskServices
         return [
             'estimated_seconds' => $estimatedSeconds,
             'actual_seconds' => $actualSeconds,
-            'time_log_seconds' => $timeLogSeconds,
             'estimated_formatted' => $this->formatDuration($estimatedSeconds),
             'actual_formatted' => $this->formatDuration($actualSeconds),
-            'time_log_formatted' => $this->formatDuration($timeLogSeconds),
             'remaining_or_over_formatted' => $hasEstimate ? $this->formatDuration($differenceSeconds) : '--',
             'remaining_or_over_label' => ! $hasEstimate ? 'No estimate' : ($isOverEstimate ? 'Over' : 'Remaining'),
             'progress_percent' => $progressPercent,
