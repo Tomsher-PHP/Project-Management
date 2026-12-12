@@ -16,6 +16,7 @@ use App\Http\Controllers\CommonController;
 use App\Http\Controllers\CompanyExpensesSettingsController;
 use App\Http\Controllers\ConfigurationController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\CustomerImportController;
 use App\Http\Controllers\CustomerRestoreController;
 use App\Http\Controllers\DailyWorkReportPreviewController;
 use App\Http\Controllers\DailyWorkReportSettingsController;
@@ -524,6 +525,10 @@ Route::middleware([
 
     // Customer Routes
     Route::get('/customers/export', [CustomerController::class, 'export'])->name('customers.export')->middleware(['permission.type:customer.view', 'permission.type:customer.export']);
+    Route::prefix('customers/import')->as('customers.import.')->group(function () {
+        Route::get('/', [CustomerImportController::class, 'index'])->name('index');
+        Route::get('{module}/template', [CustomerImportController::class, 'downloadTemplate'])->name('template');
+    });
     Route::patch('/customers/toggle-status', [CustomerController::class, 'toggleStatus'])->name('customers.toggleStatus')->middleware('permission.type:customer.edit');
     Route::patch('/customers/{customer}/profile-grade', [CustomerController::class, 'updateProfileGrade'])->name('customers.profile-grade.update')->middleware('permission.type:customer.edit');
     Route::resource('customers', CustomerController::class)->middleware('permission.type:customer.create')->only(['create', 'store']);

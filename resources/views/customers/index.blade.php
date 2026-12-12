@@ -17,6 +17,10 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-3 sm:ml-auto">
+            @if (app(\App\Services\CustomerImportService::class)->hasAnyAccessibleModule(auth()->user()))
+                <x-button.link-button :href="route('customers.import.index')" icon="import" label="Import" />
+            @endif
+
             @can('customer.export')
                 <x-button.export-button type="button" data-customer-export-open label="Export" aria-label="Export customers" button-class="inline-flex items-center gap-2 rounded-md border border-success-300 px-4 py-1.5 text-sm font-semibold text-success-400 transition duration-200 hover:bg-success-300 hover:text-white dark:border-success-300 dark:text-success-300 dark:hover:bg-success-300 dark:hover:text-white" />
             @endcan
