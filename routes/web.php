@@ -527,7 +527,12 @@ Route::middleware([
     Route::get('/customers/export', [CustomerController::class, 'export'])->name('customers.export')->middleware(['permission.type:customer.view', 'permission.type:customer.export']);
     Route::prefix('customers/import')->as('customers.import.')->group(function () {
         Route::get('/', [CustomerImportController::class, 'index'])->name('index');
+        Route::get('history', [CustomerImportController::class, 'history'])->name('history');
         Route::get('{module}/template', [CustomerImportController::class, 'downloadTemplate'])->name('template');
+        Route::post('{module}/process', [CustomerImportController::class, 'startImport'])->name('process');
+        Route::get('{module}/status/{import}', [CustomerImportController::class, 'importStatus'])->name('status');
+        Route::get('{module}/download-failed/{import}', [CustomerImportController::class, 'downloadFailedRows'])->name('download.failed');
+        Route::get('{module}/download-results/{import}', [CustomerImportController::class, 'downloadAllResults'])->name('download.results');
     });
     Route::patch('/customers/toggle-status', [CustomerController::class, 'toggleStatus'])->name('customers.toggleStatus')->middleware('permission.type:customer.edit');
     Route::patch('/customers/{customer}/profile-grade', [CustomerController::class, 'updateProfileGrade'])->name('customers.profile-grade.update')->middleware('permission.type:customer.edit');

@@ -94,7 +94,7 @@
         <div class="mt-5 rounded-xl border border-bgray-200 bg-bgray-50/50 dark:border-darkblack-400 dark:bg-darkblack-500/40 overflow-hidden">
             <button type="button" id="import-instructions-toggle" onclick="toggleInstructionsAccordion()" aria-expanded="false" aria-controls="import-instructions-content" class="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition hover:bg-bgray-100/70 dark:hover:bg-darkblack-500/70">
                 <div class="flex items-start gap-3">
-                    <div class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-success-50 text-success-500 dark:bg-darkblack-400 dark:text-success-400">
+                    <div class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-bgray-900 dark:bg-darkblack-400 dark:text-bgray-300">
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
@@ -104,7 +104,7 @@
                             <h4 class="text-sm font-bold text-bgray-900 dark:text-white">
                                 Import Instructions &amp; Column Reference
                             </h4>
-                            <span class="inline-flex items-center rounded-md bg-success-50 px-2 py-0.5 text-[11px] font-semibold text-success-600 dark:bg-darkblack-400 dark:text-success-400">
+                            <span class="inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold text-bgray-600 dark:bg-darkblack-400 dark:text-bgray-300">
                                 5 Columns
                             </span>
                         </div>
@@ -129,7 +129,7 @@
                     <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
                         <!-- Step-by-Step Instructions -->
                         <div>
-                            <h5 class="text-xs font-bold uppercase tracking-wider text-bgray-800 dark:text-bgray-200 mb-3">
+                            <h5 class="text-xs font-bold uppercase tracking-wider text-bgray-800 dark:text-bgray-300 mb-3">
                                 Instructions
                             </h5>
                             <ol class="list-decimal list-inside space-y-1.5 text-xs text-bgray-700 dark:text-bgray-300">
@@ -146,7 +146,7 @@
                         </div>
 
                         <!-- Finding the API Key ID -->
-                        <div class="rounded-lg border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-800/60 dark:bg-darkblack-500/70 h-fit">
+                        <div class="rounded-lg border border-bgray-300 dark:border-amber-800/60 dark:bg-darkblack-700 p-4 h-fit">
                             <h5 class="text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
                                 Finding the API Key ID
                             </h5>
@@ -189,7 +189,7 @@
                                                     Conditional
                                                 </span>
                                             @else
-                                                <span class="inline-flex items-center rounded-md bg-bgray-100 px-2 py-0.5 text-[11px] font-medium text-bgray-600 ring-1 ring-inset ring-bgray-300 dark:bg-darkblack-500 dark:text-bgray-400">
+                                                <span class="inline-flex items-center rounded-md bg-bgray-100 px-2 py-0.5 text-[11px] font-medium text-bgray-600 ring-1 ring-inset ring-bgray-300 dark:bg-darkblack-500 dark:text-bgray-300">
                                                     Optional
                                                 </span>
                                             @endif
@@ -209,8 +209,20 @@
             </div>
         </div>
 
-        <!-- Upload Form (Prepared for Upcoming Processing Integration) -->
-        <form id="import-form" action="#" method="POST" enctype="multipart/form-data" onsubmit="return false;" class="mt-6">
+        <!-- Upload Form -->
+        @if (session('success'))
+            <div class="mt-4 rounded-lg border border-success-200 bg-success-50 p-3.5 text-xs font-medium text-success-700 dark:border-success-800 dark:bg-darkblack-500 dark:text-success-400">
+                {{ session('success') }}
+            </div>
+        @endif
+
+        @if (session('warning'))
+            <div class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-xs font-medium text-amber-800 dark:border-amber-800 dark:bg-darkblack-500 dark:text-amber-300">
+                {{ session('warning') }}
+            </div>
+        @endif
+
+        <form id="import-form" action="{{ route('customers.import.process', $module['key']) }}" method="POST" enctype="multipart/form-data" class="mt-6">
             @csrf
 
             <!-- Upload Box (Drag and Drop) -->
@@ -231,7 +243,7 @@
             <div class="mt-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <p class="text-error-300 text-sm">Accepted format: .xlsx (maximum file size: 20 MB)</p>
 
-                <button type="button" id="btn-start-import" class="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-lg bg-success-300 px-6 py-2.5 text-sm font-bold text-white shadow-sm transition duration-200 hover:bg-success-400 focus:outline-none focus:ring-2 focus:ring-success-300 dark:bg-success-400 dark:hover:bg-success-500 disabled:opacity-50 disabled:cursor-not-allowed">
+                <button type="submit" id="btn-start-import" data-require-file="true" disabled class="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-lg bg-success-300 px-6 py-2.5 text-sm font-bold text-white shadow-sm transition duration-200 hover:bg-success-400 focus:outline-none focus:ring-2 focus:ring-success-300 dark:bg-success-400 dark:hover:bg-success-500 disabled:opacity-50 disabled:cursor-not-allowed">
                     <svg id="btn-import-icon" xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                     </svg>
@@ -250,6 +262,204 @@
             @enderror
         </form>
     </div>
+
+    <!-- Active / Recent Queued Import Status & Results Tracker -->
+    @if (!empty($activeImport))
+        @php
+            $isFinished = in_array($activeImport->status, [\App\Services\ProjectImportTrackingManager::STATUS_COMPLETED, \App\Services\ProjectImportTrackingManager::STATUS_COMPLETED_WITH_ERRORS, \App\Services\ProjectImportTrackingManager::STATUS_FAILED, \App\Services\ProjectImportTrackingManager::STATUS_INTERRUPTED], true);
+            $total = (int) ($activeImport->total_rows ?? 0);
+            $processed = (int) ($activeImport->processed_rows ?? 0);
+            $percent = $total > 0 ? min(100, round(($processed / $total) * 100)) : ($isFinished ? 100 : 0);
+            $rowResults = is_array($activeImport->row_results ?? null) ? $activeImport->row_results : [];
+
+            $createdCount = (int) ($activeImport->created_rows ?? collect($rowResults)->where('status', 'created')->count());
+            $updatedCount = (int) ($activeImport->updated_rows ?? collect($rowResults)->where('status', 'updated')->count());
+            $skippedCount = (int) ($activeImport->skipped_rows ?? collect($rowResults)->where('status', 'skipped')->count());
+            $failedCount = (int) ($activeImport->failed_rows ?? 0);
+        @endphp
+
+        <div id="import-status-card" class="rounded-lg border border-bgray-200 bg-white p-6 shadow-sm dark:border-darkblack-400 dark:bg-darkblack-600 sm:p-8" data-import-id="{{ $activeImport->id }}" data-module-key="{{ $module['key'] }}" data-import-mode="customer_mapping" data-initial-status="{{ $activeImport->status }}" data-status-url="{{ route('customers.import.status', ['module' => $module['key'], 'import' => $activeImport->id]) }}">
+
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-bgray-200 pb-4 dark:border-darkblack-400">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <h4 class="text-base font-bold text-bgray-900 dark:text-white">
+                        <span id="import-title-text">{{ $isFinished ? 'Import Results' : 'Import Progress' }}</span>
+                    </h4>
+                    <span class="text-xs text-bgray-400">&bull;</span>
+                    <span class="text-xs font-mono text-bgray-700 dark:text-bgray-300">{{ $activeImport->file_name }}</span>
+                </div>
+
+                <div class="flex items-center gap-2.5">
+                    <span id="import-status-badge">
+                        @if ($activeImport->status === \App\Services\ProjectImportTrackingManager::STATUS_PENDING)
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-700 ring-1 ring-inset ring-amber-600/20 dark:bg-darkblack-500 dark:text-amber-400">
+                                <span class="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                                Pending in Queue
+                            </span>
+                        @elseif ($activeImport->status === \App\Services\ProjectImportTrackingManager::STATUS_PROCESSING)
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-bold text-blue-700 ring-1 ring-inset ring-blue-600/20 dark:bg-darkblack-500 dark:text-blue-400">
+                                <svg class="animate-spin h-3.5 w-3.5 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                                </svg>
+                                Processing Rows...
+                            </span>
+                        @elseif ($activeImport->status === \App\Services\ProjectImportTrackingManager::STATUS_COMPLETED)
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-success-50 px-2.5 py-0.5 text-xs font-bold text-success-600 ring-1 ring-inset ring-success-600/20 dark:bg-darkblack-500 dark:text-success-400">
+                                Completed Successfully
+                            </span>
+                        @elseif ($activeImport->status === \App\Services\ProjectImportTrackingManager::STATUS_COMPLETED_WITH_ERRORS)
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-700 ring-1 ring-inset ring-amber-600/20 dark:bg-darkblack-500 dark:text-amber-400">
+                                Completed with Row Errors
+                            </span>
+                        @elseif ($activeImport->status === \App\Services\ProjectImportTrackingManager::STATUS_INTERRUPTED)
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-bold text-red-600 ring-1 ring-inset ring-red-600/20 dark:bg-darkblack-500 dark:text-red-400">
+                                Processing Interrupted
+                            </span>
+                        @else
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-bold text-red-600 ring-1 ring-inset ring-red-600/20 dark:bg-darkblack-500 dark:text-red-400">
+                                Failed
+                            </span>
+                        @endif
+                    </span>
+
+                    <button type="button" id="btn-refresh-import-status" class="inline-flex items-center gap-1.5 rounded-lg border border-bgray-300 bg-white px-2.5 py-1 text-xs font-semibold text-bgray-700 hover:bg-bgray-50 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-300 transition" title="Refresh status">
+                        Refresh
+                    </button>
+                </div>
+            </div>
+
+            <!-- Progress Bar Section -->
+            <div id="import-progress-container" class="mt-4 {{ $isFinished ? 'hidden' : '' }}">
+                <div class="flex items-center justify-between text-xs font-semibold text-bgray-600 dark:text-bgray-300 mb-1.5">
+                    <span>Import Progress</span>
+                    <span id="import-progress-percent">{{ $percent }}%</span>
+                </div>
+                <div class="w-full bg-bgray-200 rounded-full h-2 dark:bg-darkblack-500 overflow-hidden">
+                    <div id="import-progress-bar" class="bg-success-400 h-2 rounded-full transition-all duration-300" style="width: {{ $percent }}%"></div>
+                </div>
+            </div>
+
+            <!-- Summary Section & Download Actions -->
+            <div id="import-summary-banner" class="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 flex-wrap">
+                <span id="import-summary-text" class="hidden"></span>
+
+                <div class="flex items-center gap-2 flex-wrap">
+                    <div class="flex items-center gap-1.5 rounded-lg border border-bgray-200 bg-bgray-50/70 px-3 py-1.5 dark:border-darkblack-400 dark:bg-darkblack-500">
+                        <span class="text-xs text-bgray-700 dark:text-bgray-300 font-medium">Total:</span>
+                        <span id="metric-total-rows" class="text-xs font-bold text-bgray-900 dark:text-white">{{ $activeImport->total_rows ?? '-' }}</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 rounded-lg border border-bgray-200 bg-bgray-50/70 px-3 py-1.5 dark:border-darkblack-400 dark:bg-darkblack-500">
+                        <span class="text-xs text-bgray-700 dark:text-bgray-300 font-medium">Processed:</span>
+                        <span id="metric-processed-rows" class="text-xs font-bold text-bgray-900 dark:text-white">{{ $activeImport->processed_rows ?? 0 }}</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 rounded-lg border border-success-200 bg-success-50/50 px-3 py-1.5 dark:border-darkblack-400 dark:bg-darkblack-500">
+                        <span class="text-xs text-success-600 dark:text-success-400 font-medium">Created:</span>
+                        <span id="metric-created-rows" class="text-xs font-bold text-success-600 dark:text-success-300">{{ $createdCount }}</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50/50 px-3 py-1.5 dark:border-darkblack-400 dark:bg-darkblack-500">
+                        <span class="text-xs text-blue-600 dark:text-blue-400 font-medium">Updated:</span>
+                        <span id="metric-updated-rows" class="text-xs font-bold text-blue-600 dark:text-blue-300">{{ $updatedCount }}</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 rounded-lg border border-bgray-200 bg-bgray-50/70 px-3 py-1.5 dark:border-darkblack-400 dark:bg-darkblack-500">
+                        <span class="text-xs text-bgray-600 dark:text-bgray-300 font-medium">Skipped:</span>
+                        <span id="metric-skipped-rows" class="text-xs font-bold text-bgray-700 dark:text-bgray-300">{{ $skippedCount }}</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50/50 px-3 py-1.5 dark:border-darkblack-400 dark:bg-darkblack-500">
+                        <span class="text-xs text-red-600 dark:text-red-400 font-medium">Failed:</span>
+                        <span id="metric-failed-rows" class="text-xs font-bold text-red-600 dark:text-red-400">{{ $failedCount }}</span>
+                    </div>
+                </div>
+
+                <!-- Download Actions -->
+                <div class="flex items-center gap-2 flex-wrap" id="import-download-actions">
+                    <a id="btn-download-failed" href="{{ route('customers.import.download.failed', ['module' => $module['key'], 'import' => $activeImport->id]) }}" class="{{ $failedCount > 0 ? 'inline-flex' : 'hidden' }} items-center gap-1.5 rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 dark:border-red-800 dark:bg-darkblack-500 dark:text-red-400 transition">
+                        <span>Download Failed Rows</span>
+                    </a>
+
+                    <a id="btn-download-results" href="{{ route('customers.import.download.results', ['module' => $module['key'], 'import' => $activeImport->id]) }}" class="inline-flex items-center gap-1.5 rounded-lg border border-bgray-300 bg-white px-3 py-1.5 text-xs font-semibold text-bgray-700 hover:bg-bgray-50 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-300 transition">
+                        <span>Download All Results</span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- File-level error message -->
+            <div id="import-error-container" class="{{ !empty($activeImport->error_message) ? '' : 'hidden' }} mt-4 rounded-lg border border-red-200 bg-red-50 p-3.5 dark:border-red-900/50 dark:bg-darkblack-500">
+                <div class="text-xs text-red-700 dark:text-red-300" id="import-error-text">
+                    {{ $activeImport->error_message }}
+                </div>
+            </div>
+
+            <!-- Results Table Section -->
+            <div id="import-results-section" class="mt-6 pt-5 border-t border-bgray-200 dark:border-darkblack-400 {{ !empty($rowResults) ? '' : 'hidden' }}">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
+                    <h5 class="text-sm font-bold text-bgray-900 dark:text-white">
+                        Processed Row Outcomes
+                    </h5>
+
+                    <div class="flex items-center gap-1.5 bg-bgray-100 p-1 rounded-lg dark:bg-darkblack-500 text-xs flex-wrap" id="results-filter-bar">
+                        <button type="button" class="filter-btn active rounded-md px-2.5 py-1 font-semibold text-bgray-900 bg-white shadow-sm dark:bg-darkblack-600 dark:text-white" data-filter="all">
+                            All (<span id="filter-count-all">{{ count($rowResults) }}</span>)
+                        </button>
+                        <button type="button" class="filter-btn rounded-md px-2.5 py-1 font-semibold text-bgray-600 hover:text-bgray-900 dark:text-bgray-300 dark:hover:text-white" data-filter="created">
+                            Created (<span id="filter-count-created">{{ $createdCount }}</span>)
+                        </button>
+                        <button type="button" class="filter-btn rounded-md px-2.5 py-1 font-semibold text-bgray-600 hover:text-bgray-900 dark:text-bgray-300 dark:hover:text-white" data-filter="updated">
+                            Updated (<span id="filter-count-updated">{{ $updatedCount }}</span>)
+                        </button>
+                        <button type="button" class="filter-btn rounded-md px-2.5 py-1 font-semibold text-bgray-600 hover:text-bgray-900 dark:text-bgray-300 dark:hover:text-white" data-filter="skipped">
+                            Skipped (<span id="filter-count-skipped">{{ $skippedCount }}</span>)
+                        </button>
+                        <button type="button" class="filter-btn rounded-md px-2.5 py-1 font-semibold text-bgray-600 hover:text-bgray-900 dark:text-bgray-300 dark:hover:text-white" data-filter="failed">
+                            Failed (<span id="filter-count-failed">{{ $failedCount }}</span>)
+                        </button>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto rounded-lg border border-bgray-200 dark:border-darkblack-400">
+                    <table class="w-full text-left text-xs">
+                        <thead class="border-b border-bgray-200 bg-bgray-50 text-[11px] uppercase tracking-wider text-bgray-700 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-300">
+                            <tr>
+                                <th class="py-2.5 px-4 font-semibold">Row</th>
+                                <th class="py-2.5 px-4 font-semibold">api_key_id</th>
+                                <th class="py-2.5 px-4 font-semibold">pms_customer_code</th>
+                                <th class="py-2.5 px-4 font-semibold">Customer Name</th>
+                                <th class="py-2.5 px-4 font-semibold">external_code</th>
+                                <th class="py-2.5 px-4 font-semibold">external_id</th>
+                                <th class="py-2.5 px-4 font-semibold">Status</th>
+                                <th class="py-2.5 px-4 font-semibold">Message</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-bgray-100 dark:divide-darkblack-400 bg-white dark:bg-darkblack-600" id="import-row-results-body">
+                            @foreach ($rowResults as $outcome)
+                                @php $rowStatus = strtolower($outcome['status'] ?? 'unknown'); @endphp
+                                <tr class="result-row hover:bg-bgray-50/50 dark:hover:bg-darkblack-500/50" data-row-status="{{ $rowStatus }}">
+                                    <td class="py-2.5 px-4 font-mono font-bold text-bgray-800 dark:text-bgray-300">Row {{ $outcome['excel_row'] ?? '-' }}</td>
+                                    <td class="py-2.5 px-4 font-mono text-bgray-900 dark:text-white">{{ $outcome['api_key_id'] ?? '-' }}</td>
+                                    <td class="py-2.5 px-4 font-mono text-bgray-900 dark:text-white">{{ $outcome['pms_customer_code'] ?? '-' }}</td>
+                                    <td class="py-2.5 px-4 text-bgray-900 dark:text-white font-medium">{{ $outcome['customer_name'] ?? '-' }}</td>
+                                    <td class="py-2.5 px-4 font-mono text-bgray-900 dark:text-white">{{ $outcome['external_code'] ?? '-' }}</td>
+                                    <td class="py-2.5 px-4 font-mono text-bgray-900 dark:text-white">{{ $outcome['external_id'] ?? '-' }}</td>
+                                    <td class="py-2.5 px-4">{{ ucfirst($rowStatus) }}</td>
+                                    <td class="py-2.5 px-4">{{ $outcome['message'] ?? '-' }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Pagination Bar -->
+                <div class="mt-4 flex items-center justify-between text-xs text-bgray-600 dark:text-bgray-300">
+                    <span id="pagination-info"></span>
+                    <div class="flex items-center gap-2">
+                        <button type="button" id="pagination-prev" class="rounded border border-bgray-300 px-2.5 py-1 hover:bg-bgray-50 disabled:opacity-50 dark:border-darkblack-400 dark:hover:bg-darkblack-500">Previous</button>
+                        <span id="pagination-current-page" class="font-semibold"></span>
+                        <button type="button" id="pagination-next" class="rounded border border-bgray-300 px-2.5 py-1 hover:bg-bgray-50 disabled:opacity-50 dark:border-darkblack-400 dark:hover:bg-darkblack-500">Next</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
 
     @push('scripts')
         @vite('resources/js/modules/projects/imports/project-imports.js')

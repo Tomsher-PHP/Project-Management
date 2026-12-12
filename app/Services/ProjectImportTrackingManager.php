@@ -80,6 +80,7 @@ class ProjectImportTrackingManager
             'created_rows' => 0,
             'updated_rows' => 0,
             'unchanged_rows' => 0,
+            'skipped_rows' => 0,
             'failed_rows' => 0,
             'error_message' => null,
             'row_results' => [],
@@ -301,7 +302,10 @@ class ProjectImportTrackingManager
      */
     public function resolveModuleSchema(string $moduleKey): array
     {
-        $moduleConfig = config("project_constants.project_import_modules.{$moduleKey}", []);
+        $moduleConfig = config("project_constants.project_import_modules.{$moduleKey}");
+        if (! is_array($moduleConfig)) {
+            $moduleConfig = config("customer_constants.customer_import_modules.{$moduleKey}", []);
+        }
         $validatorClass = $moduleConfig['validator_class'] ?? null;
 
         if (! $validatorClass || ! class_exists($validatorClass)) {
@@ -360,6 +364,10 @@ class ProjectImportTrackingManager
 
         $schema = $this->resolveModuleSchema((string) ($meta['module_key'] ?? 'project_hosting'));
         $expectedHeaders = $schema['expected_headers'];
+
+        if (($meta['module_key'] ?? '') === 'customer_mapping_import') {
+            return $this->generateCustomerMappingFailedRowsFile($fullPath, $failedRows, $expectedHeaders);
+        }
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
@@ -431,6 +439,10 @@ class ProjectImportTrackingManager
         $schema = $this->resolveModuleSchema((string) ($meta['module_key'] ?? 'project_hosting'));
         $expectedHeaders = $schema['expected_headers'];
         $resultColumns = $schema['result_columns'];
+
+        if (($meta['module_key'] ?? '') === 'customer_mapping_import') {
+            return $this->generateCustomerMappingAllResultsFile($fullPath, $rowResults);
+        }
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
@@ -543,5 +555,171 @@ class ProjectImportTrackingManager
             $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i);
             $sheet->getColumnDimension($colLetter)->setAutoSize(true);
         }
+    }
+
+    /**
+     * List non-expired tracked imports filtered by user ownership and optional module keys.
+     *
+     * @param  array<int, string>  $moduleKeys
+     * @return array<int, array<string, mixed>>
+     */
+    public function getTrackingHistory(int $userId, bool $isSuperAdmin = false, array $moduleKeys = []): array
+    {
+        $history = [];
+
+        try {
+            $directories = Storage::disk(self::DISK)->directories(self::BASE_DIR);
+        } catch (Throwable) {
+            return [];
+        }
+
+        foreach ($directories as $dir) {
+            $importId = basename($dir);
+            $meta = $this->getTracking($importId);
+            if (! $meta) {
+                continue;
+            }
+
+            if (! empty($moduleKeys) && ! in_array($meta['module_key'] ?? '', $moduleKeys, true)) {
+                continue;
+            }
+
+            if (! $isSuperAdmin && (int) ($meta['user_id'] ?? 0) !== $userId) {
+                continue;
+            }
+
+            $history[] = [
+                'id' => $meta['id'],
+                'module_key' => $meta['module_key'],
+                'file_name' => $meta['file_name'],
+                'status' => $meta['status'],
+                'total_rows' => $meta['total_rows'] ?? 0,
+                'processed_rows' => $meta['processed_rows'] ?? 0,
+                'created_rows' => $meta['created_rows'] ?? 0,
+                'updated_rows' => $meta['updated_rows'] ?? 0,
+                'skipped_rows' => $meta['skipped_rows'] ?? 0,
+                'failed_rows' => $meta['failed_rows'] ?? 0,
+                'created_at' => $meta['created_at'] ?? null,
+                'completed_at' => $meta['completed_at'] ?? null,
+            ];
+        }
+
+        usort($history, fn ($a, $b) => strcmp((string) ($b['created_at'] ?? ''), (string) ($a['created_at'] ?? '')));
+
+        return $history;
+    }
+
+    /**
+     * Generate Failed Rows workbook for Customer Mapping Import:
+     * Sheet 1 ("Customer Mapping Upload"): 5 re-importable columns.
+     * Sheet 2 ("Failed Row Details"): 5 columns + Row + Error.
+     */
+    protected function generateCustomerMappingFailedRowsFile(string $fullPath, array $failedRows, array $expectedHeaders): string
+    {
+        $spreadsheet = new Spreadsheet();
+
+        // Sheet 1: Re-importable Customer Mapping Upload
+        $uploadSheet = $spreadsheet->getActiveSheet();
+        $uploadSheet->setTitle(CustomerMappingImportValidator::WORKSHEET_NAME);
+
+        $headers = array_values($expectedHeaders ?: CustomerMappingImportValidator::EXPECTED_HEADERS);
+        foreach ($headers as $idx => $header) {
+            $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
+            $uploadSheet->setCellValueExplicit($col . '1', $header, DataType::TYPE_STRING);
+        }
+
+        $rowNum = 2;
+        foreach ($failedRows as $item) {
+            $raw = $item['raw_values'] ?? [];
+            foreach ($headers as $idx => $header) {
+                $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
+                $uploadSheet->setCellValueExplicit($col . $rowNum, (string) ($raw[$header] ?? ''), DataType::TYPE_STRING);
+            }
+            $rowNum++;
+        }
+
+        $lastUploadCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($headers));
+        $this->applyStandardSheetStyles($uploadSheet, $lastUploadCol, max(2, $rowNum - 1));
+
+        // Sheet 2: Failed Row Details (5 original columns + Row + Error)
+        $detailsSheet = $spreadsheet->createSheet();
+        $detailsSheet->setTitle('Failed Row Details');
+
+        $detailHeaders = array_merge($headers, ['Row', 'Error']);
+        foreach ($detailHeaders as $idx => $header) {
+            $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
+            $detailsSheet->setCellValueExplicit($col . '1', $header, DataType::TYPE_STRING);
+        }
+
+        $detailRow = 2;
+        foreach ($failedRows as $item) {
+            $raw = $item['raw_values'] ?? [];
+            foreach ($headers as $idx => $header) {
+                $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
+                $detailsSheet->setCellValueExplicit($col . $detailRow, (string) ($raw[$header] ?? ''), DataType::TYPE_STRING);
+            }
+            $rowCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($headers) + 1);
+            $errCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($headers) + 2);
+            $detailsSheet->setCellValueExplicit($rowCol . $detailRow, (string) ($item['excel_row'] ?? '-'), DataType::TYPE_STRING);
+            $detailsSheet->setCellValueExplicit($errCol . $detailRow, (string) ($item['message'] ?? 'Validation or import error'), DataType::TYPE_STRING);
+            $detailRow++;
+        }
+
+        $lastDetailCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($detailHeaders));
+        $this->applyStandardSheetStyles($detailsSheet, $lastDetailCol, max(2, $detailRow - 1));
+
+        $spreadsheet->setActiveSheetIndex(0);
+
+        $writer = new Xlsx($spreadsheet);
+        $writer->save($fullPath);
+
+        return $fullPath;
+    }
+
+    /**
+     * Generate All Results workbook for Customer Mapping Import.
+     * Columns: Row, api_key_id, pms_customer_code, Customer Name, external_code, external_id, Status, Message.
+     */
+    protected function generateCustomerMappingAllResultsFile(string $fullPath, array $rowResults): string
+    {
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Import Results');
+
+        $headers = [
+            'A' => 'Row',
+            'B' => 'api_key_id',
+            'C' => 'pms_customer_code',
+            'D' => 'Customer Name',
+            'E' => 'external_code',
+            'F' => 'external_id',
+            'G' => 'Status',
+            'H' => 'Message',
+        ];
+
+        foreach ($headers as $col => $label) {
+            $sheet->setCellValueExplicit($col . '1', $label, DataType::TYPE_STRING);
+        }
+
+        $currentRow = 2;
+        foreach ($rowResults as $item) {
+            $raw = $item['raw_values'] ?? [];
+            $sheet->setCellValueExplicit('A' . $currentRow, (string) ($item['excel_row'] ?? '-'), DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('B' . $currentRow, (string) ($raw['api_key_id'] ?? ($item['api_key_id'] ?? '')), DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('C' . $currentRow, (string) ($raw['pms_customer_code'] ?? ($item['pms_customer_code'] ?? '')), DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('D' . $currentRow, (string) ($raw['Customer Name'] ?? ($item['customer_name'] ?? '')), DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('E' . $currentRow, (string) ($raw['external_code'] ?? ($item['external_code'] ?? '')), DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('F' . $currentRow, (string) ($raw['external_id'] ?? ($item['external_id'] ?? '')), DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('G' . $currentRow, ucfirst((string) ($item['status'] ?? 'Unknown')), DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('H' . $currentRow, (string) ($item['message'] ?? ''), DataType::TYPE_STRING);
+            $currentRow++;
+        }
+
+        $this->applyStandardSheetStyles($sheet, 'H', max(2, $currentRow - 1));
+
+        $writer = new Xlsx($spreadsheet);
+        $writer->save($fullPath);
+
+        return $fullPath;
     }
 }

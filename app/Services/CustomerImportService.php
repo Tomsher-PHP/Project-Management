@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Services\Contracts\CustomerImportHandlerInterface;
 
 class CustomerImportService
 {
@@ -215,5 +216,33 @@ class CustomerImportService
     public function hasTemplate(?string $moduleKey, ?User $user = null): bool
     {
         return $this->getTemplateAbsolutePath($moduleKey, $user) !== null;
+    }
+
+    /**
+     * Resolve the module-specific customer import handler instance.
+     *
+     * @throws \InvalidArgumentException
+     */
+    public function resolveImportHandler(string $moduleKey): CustomerImportHandlerInterface
+    {
+        $enabled = $this->getEnabledModules();
+
+        if (! isset($enabled[$moduleKey])) {
+            throw new \InvalidArgumentException("Import module '{$moduleKey}' is not recognized or is disabled.");
+        }
+
+        $handlerClass = $enabled[$moduleKey]['handler_class'] ?? null;
+
+        if (! $handlerClass || ! class_exists($handlerClass)) {
+            throw new \InvalidArgumentException("No valid import handler class found for module '{$moduleKey}'.");
+        }
+
+        $handler = app($handlerClass);
+
+        if (! $handler instanceof CustomerImportHandlerInterface) {
+            throw new \InvalidArgumentException("Handler class '{$handlerClass}' must implement CustomerImportHandlerInterface.");
+        }
+
+        return $handler;
     }
 }
