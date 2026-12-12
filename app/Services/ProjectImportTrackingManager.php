@@ -369,6 +369,10 @@ class ProjectImportTrackingManager
             return $this->generateCustomerMappingFailedRowsFile($fullPath, $failedRows, $expectedHeaders);
         }
 
+        if (($meta['module_key'] ?? '') === 'customers') {
+            return $this->generateCustomersFailedRowsFile($fullPath, $failedRows, $expectedHeaders);
+        }
+
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle($schema['worksheet_name']);
@@ -442,6 +446,10 @@ class ProjectImportTrackingManager
 
         if (($meta['module_key'] ?? '') === 'customer_mapping_import') {
             return $this->generateCustomerMappingAllResultsFile($fullPath, $rowResults);
+        }
+
+        if (($meta['module_key'] ?? '') === 'customers') {
+            return $this->generateCustomersAllResultsFile($fullPath, $rowResults, $expectedHeaders);
         }
 
         $spreadsheet = new Spreadsheet();
@@ -721,5 +729,232 @@ class ProjectImportTrackingManager
         $writer->save($fullPath);
 
         return $fullPath;
+    }
+
+    /**
+     * Generate Failed Rows workbook for Customers Bulk Import:
+     * Sheet 1 ("Customer Upload"): 19 re-importable columns.
+     * Sheet 2 ("Failed Row Details"): 19 columns + Row + Error.
+     */
+    protected function generateCustomersFailedRowsFile(string $fullPath, array $failedRows, array $expectedHeaders): string
+    {
+        $spreadsheet = new Spreadsheet();
+        $headers = array_values($expectedHeaders ?: CustomerBulkImportValidator::EXPECTED_HEADERS);
+
+        // Sheet 1: Re-importable Customer Upload
+        $uploadSheet = $spreadsheet->getActiveSheet();
+        $uploadSheet->setTitle(CustomerBulkImportValidator::WORKSHEET_NAME);
+
+        foreach ($headers as $idx => $header) {
+            $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
+            $uploadSheet->setCellValueExplicit($col . '1', $header, DataType::TYPE_STRING);
+        }
+
+        $rowNum = 2;
+        foreach ($failedRows as $item) {
+            $raw = $item['raw_values'] ?? [];
+            foreach ($headers as $idx => $header) {
+                $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
+                $val = $this->sanitizeTextCellValue((string) ($raw[$header] ?? ''));
+                $uploadSheet->setCellValueExplicit($col . $rowNum, $val, DataType::TYPE_STRING);
+            }
+            $rowNum++;
+        }
+
+        $lastUploadCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($headers));
+        $this->applyStandardSheetStyles($uploadSheet, $lastUploadCol, max(2, $rowNum - 1));
+
+        // Sheet 2: Failed Row Details (19 original columns + Row + Error)
+        $detailsSheet = $spreadsheet->createSheet();
+        $detailsSheet->setTitle('Failed Row Details');
+
+        $detailHeaders = array_merge($headers, ['Row', 'Error']);
+        foreach ($detailHeaders as $idx => $header) {
+            $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
+            $detailsSheet->setCellValueExplicit($col . '1', $header, DataType::TYPE_STRING);
+        }
+
+        $detailRow = 2;
+        foreach ($failedRows as $item) {
+            $raw = $item['raw_values'] ?? [];
+            foreach ($headers as $idx => $header) {
+                $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
+                $val = $this->sanitizeTextCellValue((string) ($raw[$header] ?? ''));
+                $detailsSheet->setCellValueExplicit($col . $detailRow, $val, DataType::TYPE_STRING);
+            }
+            $rowCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($headers) + 1);
+            $errCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($headers) + 2);
+            $detailsSheet->setCellValueExplicit($rowCol . $detailRow, (string) ($item['excel_row'] ?? '-'), DataType::TYPE_STRING);
+            $detailsSheet->setCellValueExplicit($errCol . $detailRow, (string) ($item['message'] ?? 'Validation or import error'), DataType::TYPE_STRING);
+            $detailRow++;
+        }
+
+        $lastDetailCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($detailHeaders));
+        $this->applyStandardSheetStyles($detailsSheet, $lastDetailCol, max(2, $detailRow - 1));
+
+        $spreadsheet->setActiveSheetIndex(0);
+
+        $writer = new Xlsx($spreadsheet);
+        $writer->save($fullPath);
+
+        return $fullPath;
+    }
+
+    /**
+     * Generate All Results workbook for Customers Bulk Import:
+     * Sheet 1 ("Customer Upload"): Successfully created, updated, and skipped rows with final persisted values.
+     * Sheet 2 ("Import Results"): All processed rows with Excel Row, Final Customer Code, Status, Message, and 19 original columns.
+     */
+    protected function generateCustomersAllResultsFile(string $fullPath, array $rowResults, array $expectedHeaders): string
+    {
+        $spreadsheet = new Spreadsheet();
+        $headers = array_values($expectedHeaders ?: CustomerBulkImportValidator::EXPECTED_HEADERS);
+
+        // Batch-load final persisted customers in a single query (no per-row queries)
+        $customerIds = collect($rowResults)
+            ->pluck('customer_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $customersById = ! empty($customerIds)
+            ? \App\Models\Customer::query()
+                ->with([
+                    'industry:id,code,name',
+                    'profileGrade:id,code,name',
+                    'country:id,code,name',
+                    'salesPerson:id,email',
+                    'primaryContact:id,customer_id,name,email,designation,landline,mobile,whatsapp',
+                ])
+                ->whereIn('id', $customerIds)
+                ->get()
+                ->keyBy('id')
+            : collect();
+
+        $emiratesConfig = (array) config('constants.emirates', []);
+
+        // Sheet 1: Customer Upload (successful created, updated, skipped rows with final values)
+        $uploadSheet = $spreadsheet->getActiveSheet();
+        $uploadSheet->setTitle(CustomerBulkImportValidator::WORKSHEET_NAME);
+
+        foreach ($headers as $idx => $header) {
+            $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
+            $uploadSheet->setCellValueExplicit($col . '1', $header, DataType::TYPE_STRING);
+        }
+
+        $uploadRow = 2;
+        foreach ($rowResults as $item) {
+            $status = strtolower((string) ($item['status'] ?? ''));
+            if (! in_array($status, ['created', 'updated', 'skipped'], true)) {
+                continue;
+            }
+
+            $raw = $item['raw_values'] ?? [];
+            $customer = ! empty($item['customer_id']) ? $customersById->get($item['customer_id']) : null;
+
+            if ($customer) {
+                $primary = $customer->primaryContact;
+                $finalMap = [
+                    'customer_code' => (string) $customer->customer_code,
+                    'name' => (string) $customer->name,
+                    'email' => (string) ($customer->email ?? ''),
+                    'industry' => (string) ($customer->industry?->code ?: ($customer->industry?->name ?? '')),
+                    'customer_profile_grade' => (string) ($customer->profileGrade?->code ?: ($customer->profileGrade?->name ?? '')),
+                    'website' => (string) ($customer->website ?? ''),
+                    'registered_country' => (string) ($customer->country?->code ?: ($customer->country?->name ?? '')),
+                    'emirate' => (string) ($emiratesConfig[$customer->emirate] ?? ($customer->emirate ?? '')),
+                    'google_map_link' => (string) ($customer->google_map_link ?? ''),
+                    'company_address' => (string) ($customer->company_address ?? ''),
+                    'sales_person_email' => (string) ($customer->salesPerson?->email ?? ''),
+                    'new_to_company' => $customer->new_to_company ? 'Yes' : 'No',
+                    'is_active' => $customer->is_active ? 'Yes' : 'No',
+                    'primary_contact_name' => (string) ($primary?->name ?? ''),
+                    'primary_contact_email' => (string) ($primary?->email ?? ''),
+                    'primary_contact_designation' => (string) ($primary?->designation ?? ''),
+                    'primary_contact_landline' => (string) ($primary?->landline ?? ''),
+                    'primary_contact_mobile' => (string) ($primary?->mobile ?? ''),
+                    'primary_contact_whatsapp' => (string) ($primary?->whatsapp ?? ''),
+                ];
+            } else {
+                $finalMap = $raw;
+                if (! empty($item['customer_code'])) {
+                    $finalMap['customer_code'] = (string) $item['customer_code'];
+                }
+            }
+
+            foreach ($headers as $idx => $header) {
+                $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
+                $val = $this->sanitizeTextCellValue((string) ($finalMap[$header] ?? ''));
+                $uploadSheet->setCellValueExplicit($col . $uploadRow, $val, DataType::TYPE_STRING);
+            }
+            $uploadRow++;
+        }
+
+        $lastUploadCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($headers));
+        $this->applyStandardSheetStyles($uploadSheet, $lastUploadCol, max(2, $uploadRow - 1));
+
+        // Sheet 2: Import Results (all processed rows)
+        $resultsSheet = $spreadsheet->createSheet();
+        $resultsSheet->setTitle('Import Results');
+
+        $resultHeaders = array_merge(['Row', 'Final Customer Code', 'Status', 'Message'], $headers);
+        foreach ($resultHeaders as $idx => $header) {
+            $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
+            $resultsSheet->setCellValueExplicit($col . '1', $header, DataType::TYPE_STRING);
+        }
+
+        $resRow = 2;
+        foreach ($rowResults as $item) {
+            $raw = $item['raw_values'] ?? [];
+            $status = strtolower((string) ($item['status'] ?? 'unknown'));
+            $finalCode = in_array($status, ['created', 'updated', 'skipped'], true)
+                ? (string) ($item['customer_code'] ?? ($raw['customer_code'] ?? ''))
+                : (string) ($raw['customer_code'] ?? '');
+
+            $resultsSheet->setCellValueExplicit('A' . $resRow, (string) ($item['excel_row'] ?? '-'), DataType::TYPE_STRING);
+            $resultsSheet->setCellValueExplicit('B' . $resRow, $this->sanitizeTextCellValue($finalCode), DataType::TYPE_STRING);
+            $resultsSheet->setCellValueExplicit('C' . $resRow, ucfirst($status), DataType::TYPE_STRING);
+            $resultsSheet->setCellValueExplicit('D' . $resRow, (string) ($item['message'] ?? ''), DataType::TYPE_STRING);
+
+            foreach ($headers as $idx => $header) {
+                $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(4 + $idx + 1);
+                $val = $this->sanitizeTextCellValue((string) ($raw[$header] ?? ''));
+                $resultsSheet->setCellValueExplicit($col . $resRow, $val, DataType::TYPE_STRING);
+            }
+
+            $resRow++;
+        }
+
+        $lastResultCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($resultHeaders));
+        $this->applyStandardSheetStyles($resultsSheet, $lastResultCol, max(2, $resRow - 1));
+
+        $spreadsheet->setActiveSheetIndex(0);
+
+        $writer = new Xlsx($spreadsheet);
+        $writer->save($fullPath);
+
+        return $fullPath;
+    }
+
+    /**
+     * Neutralise potential Excel formula injection in text cells while preserving phone '+' prefixes.
+     */
+    protected function sanitizeTextCellValue(string $value): string
+    {
+        if ($value === '') {
+            return '';
+        }
+
+        $firstChar = $value[0];
+        if (in_array($firstChar, ['=', '@', "\t", "\r"], true)) {
+            return "'" . $value;
+        }
+
+        if (($firstChar === '+' || $firstChar === '-') && ! preg_match('/^[+-][0-9\s().-]+$/', $value)) {
+            return "'" . $value;
+        }
+
+        return $value;
     }
 }

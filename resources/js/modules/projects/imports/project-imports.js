@@ -273,7 +273,7 @@ export function initProjectImports() {
 
         let html = '';
         if (pageRows.length === 0) {
-            const colSpan = importMode === 'customer_mapping' ? 8 : 5;
+            const colSpan = importMode === 'customer_mapping' ? 8 : (importMode === 'customers' ? 7 : 5);
             html = `<tr><td colspan="${colSpan}" class="py-6 text-center text-xs text-bgray-500">No rows matching current filter.</td></tr>`;
         } else {
             pageRows.forEach(item => {
@@ -288,6 +288,16 @@ export function initProjectImports() {
                         <td class="py-2.5 px-4 text-bgray-900 dark:text-white font-medium">${escapeHtml(item.customer_name || '-')}</td>
                         <td class="py-2.5 px-4 font-mono text-bgray-900 dark:text-white">${escapeHtml(item.external_code || '-')}</td>
                         <td class="py-2.5 px-4 font-mono text-bgray-900 dark:text-white">${escapeHtml(item.external_id || '-')}</td>
+                        <td class="py-2.5 px-4">${presentation.badge}</td>
+                        <td class="py-2.5 px-4 ${presentation.textColor}">${escapeHtml(item.message || '-')}</td>
+                    </tr>`;
+                } else if (importMode === 'customers') {
+                    html += `<tr class="result-row hover:bg-bgray-50/50 dark:hover:bg-darkblack-500/50" data-row-status="${escapeHtml(rowStatus)}">
+                        <td class="py-2.5 px-4 font-mono font-bold text-bgray-800 dark:text-bgray-200">Row ${escapeHtml(item.excel_row || '-')}</td>
+                        <td class="py-2.5 px-4 font-mono text-bgray-900 dark:text-white">${escapeHtml(item.customer_code || '-')}</td>
+                        <td class="py-2.5 px-4 text-bgray-900 dark:text-white font-medium">${escapeHtml(item.customer_name || '-')}</td>
+                        <td class="py-2.5 px-4 text-bgray-900 dark:text-white">${escapeHtml(item.email || '-')}</td>
+                        <td class="py-2.5 px-4 text-bgray-900 dark:text-white">${escapeHtml(item.primary_contact_name || '-')}</td>
                         <td class="py-2.5 px-4">${presentation.badge}</td>
                         <td class="py-2.5 px-4 ${presentation.textColor}">${escapeHtml(item.message || '-')}</td>
                     </tr>`;
@@ -442,7 +452,7 @@ export function initProjectImports() {
                 const summaryBanner = document.getElementById('import-summary-banner');
                 const summaryText = document.getElementById('import-summary-text');
                 if (summaryBanner && summaryText) {
-                    if (importMode === 'customer_mapping') {
+                    if (importMode === 'customer_mapping' || importMode === 'customers') {
                         summaryText.textContent = d.status === 'interrupted'
                             ? `Import interrupted: ${processed} rows processed, ${created} created, ${updated} updated, ${skipped} skipped, ${failed} failed.`
                             : `Import completed: ${processed} rows processed, ${created} created, ${updated} updated, ${skipped} skipped, ${failed} failed.`;
@@ -538,6 +548,16 @@ export function initProjectImports() {
                         external_id: cols[5] ? cols[5].textContent.trim() : '',
                         status: tr.getAttribute('data-row-status') || 'unknown',
                         message: cols[7] ? cols[7].textContent.trim() : '',
+                    };
+                } else if (importMode === 'customers') {
+                    return {
+                        excel_row: rowText,
+                        customer_code: cols[1] ? cols[1].textContent.trim() : '',
+                        customer_name: cols[2] ? cols[2].textContent.trim() : '',
+                        email: cols[3] ? cols[3].textContent.trim() : '',
+                        primary_contact_name: cols[4] ? cols[4].textContent.trim() : '',
+                        status: tr.getAttribute('data-row-status') || 'unknown',
+                        message: cols[6] ? cols[6].textContent.trim() : '',
                     };
                 }
                 const secondaryValue = cols[2] ? cols[2].textContent.trim() : '';
