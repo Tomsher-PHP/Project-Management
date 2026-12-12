@@ -132,7 +132,7 @@
                             <h5 class="text-xs font-bold uppercase tracking-wider text-bgray-800 dark:text-bgray-300 mb-3">
                                 Instructions
                             </h5>
-                            <ol class="list-decimal list-inside space-y-1.5 text-xs text-bgray-700 dark:text-bgray-300">
+                            <ol class="list-decimal list-inside space-y-1.5 text-xs text-bgray-700 dark:text-bgray-300" style="list-style-type: decimal; list-style-position: inside;">
                                 <li>Download the Customer Mapping Import Excel template.</li>
                                 <li>Enter the API Key ID and existing PMS Customer Code.</li>
                                 <li>Enter either the External Code or External ID. Both can also be provided.</li>
