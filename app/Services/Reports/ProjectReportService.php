@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 class ProjectReportService
@@ -246,11 +247,56 @@ class ProjectReportService
         $filters = $request->all();
         $query = Project::query()
             ->accessibleBy(auth()->user())
-            ->filter(Arr::except($filters, ['start_date', 'end_date']));
+            ->filter(Arr::except($filters, [
+                'start_date',
+                'end_date',
+                'created_start_date',
+                'created_end_date',
+            ]));
+
+        $this->applyProjectCreatedDateFilter($query, $filters);
 
         $this->applyPrimaryTimelineDateFilter($query, $filters);
 
         return $query;
+    }
+
+    private function applyProjectCreatedDateFilter(Builder $query, array $filters): void
+    {
+        if (empty($filters['created_start_date']) || empty($filters['created_end_date'])) {
+            return;
+        }
+
+        $rawStartDate = trim((string) $filters['created_start_date']);
+        $rawEndDate = trim((string) $filters['created_end_date']);
+
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawStartDate) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawEndDate)) {
+            return;
+        }
+
+        $appTimezone = (string) config('constants.timezone', config('app.timezone', 'UTC'));
+        $dbTimezone = (string) config('app.timezone', 'UTC');
+
+        try {
+            $startDate = Carbon::createFromFormat('!Y-m-d', $rawStartDate, $appTimezone);
+            $endDate = Carbon::createFromFormat('!Y-m-d', $rawEndDate, $appTimezone);
+        } catch (\Throwable) {
+            return;
+        }
+
+        if (! $startDate || ! $endDate || $startDate->format('Y-m-d') !== $rawStartDate || $endDate->format('Y-m-d') !== $rawEndDate) {
+            return;
+        }
+
+        if ($endDate->lt($startDate)) {
+            return;
+        }
+
+        $startBoundary = $startDate->copy()->startOfDay()->setTimezone($dbTimezone);
+        $endBoundary = $endDate->copy()->addDay()->startOfDay()->setTimezone($dbTimezone);
+
+        $query->where('projects.created_at', '>=', $startBoundary)
+            ->where('projects.created_at', '<', $endBoundary);
     }
 
     protected function applyPrimaryTimelineDateFilter(Builder $query, array $filters): void

@@ -8,6 +8,9 @@ use App\Models\ServiceType;
 use App\Services\Reports\ProjectReportService;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
+use Maatwebsite\Excel\Events\AfterSheet;
+use Maatwebsite\Excel\Sheet;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use Tests\TestCase;
 
 class ProjectReportServiceColumnTest extends TestCase
@@ -50,5 +53,30 @@ class ProjectReportServiceColumnTest extends TestCase
 
         $this->assertSame('SEO, PPC', $rows[0]['Service']);
         $this->assertSame('-', $rows[1]['Service']);
+    }
+
+    public function test_export_filter_summary_includes_created_date_range_and_timeline(): void
+    {
+        $export = new ProjectReportExport(
+            new EloquentCollection(),
+            ['project_name' => 'Project Name'],
+            [
+                'created_start_date' => '2026-11-01',
+                'created_end_date' => '2026-11-30',
+                'start_date' => '2026-12-01',
+                'end_date' => '2026-12-31',
+            ],
+            Carbon::parse('2026-12-13 12:00:00', 'UTC')
+        );
+
+        $spreadsheet = new Spreadsheet();
+        $worksheet = $spreadsheet->getActiveSheet();
+        $sheet = new Sheet($worksheet);
+
+        $events = $export->registerEvents();
+        $events[AfterSheet::class](new AfterSheet($sheet, $export));
+
+        $this->assertSame('Created Date Range: 2026-11-01 - 2026-11-30', $worksheet->getCell('A2')->getValue());
+        $this->assertSame('Timeline: 2026-12-01 - 2026-12-31', $worksheet->getCell('A3')->getValue());
     }
 }

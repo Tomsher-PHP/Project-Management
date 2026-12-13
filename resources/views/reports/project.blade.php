@@ -412,6 +412,7 @@
             );
     @endphp
     <x-filters.drawer>
+        <x-filters.date-range label="Created Date Range" startName="created_start_date" endName="created_end_date" />
         {{-- <x-filters.input-search name="name" label="Name" /> --}}
         <x-filters.multi-select name="customer_id" label="Customer" :options="$customers" />
         <x-filters.multi-select id="project-flow-filter" name="project_flow" label="Project Flow" :options="$typesFilter" />
@@ -420,7 +421,7 @@
         <x-filters.multi-select name="project_category_ids" label="Project Category" :options="$categoriesFilter" />
         <x-filters.multi-select name="priority" label="Priority" :options="$prioritiesFilter" />
         <x-filters.multi-select name="status_id" label="Project Status" :options="$statuses" />
-        <x-filters.date-range label="Project Date Range" startName="start_date" endName="end_date" />
+        <x-filters.date-range label="Timeline" startName="start_date" endName="end_date" />
     </x-filters.drawer>
     <!-- Filter drawer end -->
 

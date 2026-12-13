@@ -401,10 +401,16 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
             $summary['Name'] = trim((string) $this->filters['name']);
         }
 
+        $createdDateSummary = $this->buildDateRangeSummary('created_start_date', 'created_end_date');
+
+        if ($createdDateSummary !== null) {
+            $summary['Created Date Range'] = $createdDateSummary;
+        }
+
         $dateSummary = $this->buildDateRangeSummary();
 
         if ($dateSummary !== null) {
-            $summary['Date Range'] = $dateSummary;
+            $summary['Timeline'] = $dateSummary;
         }
 
         $projectFlows = $this->resolveProjectFlowLabels();
@@ -437,10 +443,10 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
         return $summary;
     }
 
-    protected function buildDateRangeSummary(): ?string
+    protected function buildDateRangeSummary(string $startKey = 'start_date', string $endKey = 'end_date'): ?string
     {
-        $startDate = $this->parseDateInput($this->filters['start_date'] ?? null);
-        $endDate = $this->parseDateInput($this->filters['end_date'] ?? null);
+        $startDate = $this->parseDateInput($this->filters[$startKey] ?? null);
+        $endDate = $this->parseDateInput($this->filters[$endKey] ?? null);
 
         if ($startDate && $endDate) {
             if ($startDate->gt($endDate)) {
