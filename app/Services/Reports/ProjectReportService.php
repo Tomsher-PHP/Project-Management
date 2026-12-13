@@ -24,6 +24,7 @@ class ProjectReportService
             ->with([
                 'customer:id,name',
                 'salesPerson:id,name',
+                'serviceTypes:id,name,color,code',
                 'projectStatus:id,name,color',
                 'projectStage:id,name,color',
                 'projectTimelines' => fn($query) => $query
@@ -69,6 +70,7 @@ class ProjectReportService
             'project_name' => 'Project Name',
             'customer' => 'Customer',
             'sales_person' => 'Sales Person',
+            'service' => 'Service',
             'timeline' => 'Timeline',
             'start_date' => 'Start Date',
             'end_date' => 'End Date',

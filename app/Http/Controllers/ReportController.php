@@ -10,6 +10,7 @@ use App\Models\Customer;
 use App\Models\Project;
 use App\Models\ProjectCategory;
 use App\Models\ProjectStatus;
+use App\Models\ServiceType;
 use App\Models\Task;
 use App\Services\Reports\DailyTimeReportService;
 use App\Services\Reports\MilestoneReportService;
@@ -90,6 +91,7 @@ class ReportController extends Controller
         $statuses = ProjectStatus::active()->orderBy('sort_order', 'asc')->get();
         $priorities = config('project_constants.project_priorities');
         $types = config('project_constants.project_flows');
+        $serviceTypes = ServiceType::active()->orderBy('sort_order', 'asc')->get();
         $projectCategories = ProjectCategory::orderBy('name', 'asc')->get();
 
         // Project dropdown filter
@@ -114,6 +116,7 @@ class ReportController extends Controller
             'statuses',
             'priorities',
             'types',
+            'serviceTypes',
             'projectCategories',
             'projectsFilter',
             'columns',

@@ -123,7 +123,7 @@
     <!-- TABLE -->
     <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-darkblack-400 dark:bg-darkblack-600">
         <div class="overflow-x-auto">
-            <table class="project-table w-full {{ $canViewCustomerColumns ? 'min-w-[2780px]' : 'min-w-[2230px]' }}">
+            <table class="project-table w-full {{ $canViewCustomerColumns ? 'min-w-[2945px]' : 'min-w-[2395px]' }}">
                 <!-- TABLE HEADER -->
                 <thead class="bg-bgray-50/80 dark:bg-darkblack-500">
                     <tr class="border-b border-bgray-300 dark:border-darkblack-400">
@@ -141,6 +141,10 @@
 
                         <th scope="col" class="px-2 py-5 text-left text-sm font-semibold text-bgray-600 dark:text-bgray-50 xl:w-[165px] col-sales_person">
                             Sales Person
+                        </th>
+
+                        <th scope="col" class="px-2 py-5 text-left text-sm font-semibold text-bgray-600 dark:text-bgray-50 xl:w-[165px] col-service">
+                            Service
                         </th>
 
                         <th scope="col" class="px-2 py-5 text-left text-sm font-semibold text-bgray-600 dark:text-bgray-50 xl:w-[180px] col-timeline">
@@ -261,6 +265,19 @@
 
                             <td class="px-2 py-2 text-sm text-bgray-700 dark:text-bgray-300 col-sales_person">
                                 {{ $project->salesPerson->name ?? '-' }}
+                            </td>
+
+                            <td class="px-2 py-2 text-sm text-bgray-700 dark:text-bgray-300 col-service">
+                                <div class="flex w-full flex-wrap gap-1.5">
+                                    @forelse ($project->serviceTypes as $serviceType)
+                                        <span class="inline-flex w-fit items-center gap-1.5 rounded-full border border-bgray-200 px-2.5 py-1 text-xs font-semibold text-bgray-700 dark:border-darkblack-400 dark:text-bgray-300" title="{{ $serviceType->code }}">
+                                            <span class="h-2 w-2 rounded-full" style="background-color: {{ $serviceType->color ?: '#9a9996' }}"></span>
+                                            <span>{{ $serviceType->name }}</span>
+                                        </span>
+                                    @empty
+                                        -
+                                    @endforelse
+                                </div>
                             </td>
 
                             <td class="px-2 py-2 text-sm text-bgray-700 dark:text-bgray-300 col-timeline">
@@ -399,6 +416,7 @@
         <x-filters.multi-select name="customer_id" label="Customer" :options="$customers" />
         <x-filters.multi-select id="project-flow-filter" name="project_flow" label="Project Flow" :options="$typesFilter" />
         <x-filters.multi-select id="project-filter" name="id" label="Project" :options="$projectsFilter" />
+        <x-filters.multi-select name="service_type_ids" label="Service Type" :options="$serviceTypes" />
         <x-filters.multi-select name="project_category_ids" label="Project Category" :options="$categoriesFilter" />
         <x-filters.multi-select name="priority" label="Priority" :options="$prioritiesFilter" />
         <x-filters.multi-select name="status_id" label="Project Status" :options="$statuses" />

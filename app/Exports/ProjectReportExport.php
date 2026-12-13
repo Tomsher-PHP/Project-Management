@@ -5,6 +5,7 @@ namespace App\Exports;
 use App\Models\Customer;
 use App\Models\Project;
 use App\Models\ProjectStatus;
+use App\Models\ServiceType;
 use App\Providers\AppServiceProvider;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -106,6 +107,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
             'project_name' => $project->name ?? '-',
             'customer' => $project->customer?->name ?? '-',
             'sales_person' => $project->salesPerson?->name ?? '-',
+            'service' => $project->serviceTypes->pluck('name')->filter()->implode(', ') ?: '-',
             'timeline' => $timeline?->name ?? '-',
             'timeline_status' => $timeline?->report_status_label ?? '-',
             'start_date' => AppServiceProvider::formatAppDate($timeline?->start_date, '-'),
@@ -289,7 +291,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
     {
         $minWidth = $this->convertInchesToColumnWidth(self::MIN_COLUMN_WIDTH_INCHES);
         $maxWidth = $this->convertInchesToColumnWidth(self::MAX_COLUMN_WIDTH_INCHES);
-        $wrapColumns = ['project_name', 'customer', 'sales_person', 'timeline', 'timeline_status', 'status', 'stage'];
+        $wrapColumns = ['project_name', 'customer', 'sales_person', 'service', 'timeline', 'timeline_status', 'status', 'stage'];
 
         foreach (array_keys($this->columns) as $index => $columnKey) {
             $columnLetter = Coordinate::stringFromColumnIndex($index + 1);
@@ -415,6 +417,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
             [
                 'Project' => [Project::class, 'id'],
                 'Customer' => [Customer::class, 'customer_id'],
+                'Service Type' => [ServiceType::class, 'service_type_ids'],
                 'Project Status' => [ProjectStatus::class, 'status_id'],
             ] as $label => [$modelClass, $requestKey]
         ) {
