@@ -3,6 +3,7 @@
 namespace App\Services\Reports;
 
 use App\Exports\DailyTimeReportExport;
+use App\Models\Holiday;
 use App\Models\LeaveRequest;
 use App\Models\TaskTimeLog;
 use App\Models\User;
@@ -115,6 +116,7 @@ class DailyTimeReportService
         }
 
         return User::query()
+            ->active()
             ->whereIn('id', $userIds)
             ->select('id', 'name')
             ->orderBy('name')
@@ -179,6 +181,7 @@ class DailyTimeReportService
         }
 
         $users = User::query()
+            ->active()
             ->whereIn('id', $userIds)
             ->with(['shiftAssignments.weekends', 'primaryAttachment'])
             ->get()
@@ -349,11 +352,14 @@ class DailyTimeReportService
         }
 
         $leavesByUser = $this->getLeavesByUser($userIds, $matrixStartDate, $matrixEndDate);
+        $holidays = $this->getHolidaysForRange($matrixStartDate, $matrixEndDate);
 
-        $rows = collect($aggregates)->map(function (array $row) use ($dateFormat, $timeFormat, $leavesByUser) {
+        $rows = collect($aggregates)->map(function (array $row) use ($dateFormat, $timeFormat, $leavesByUser, $holidays) {
             /** @var Carbon $selectedDate */
             $selectedDate = $row['date'];
             $user = $row['user'];
+            $holiday = $this->resolveHolidayForUserOnDate($holidays, $user, $selectedDate);
+            $holidayLabel = $holiday ? (trim((string) $holiday->name) ?: 'Public Holiday') : null;
             $leave = $this->resolveLeaveForDate($leavesByUser->get($row['user_id']), $selectedDate);
             $leaveLabel = $this->formatLeaveLabel($leave);
             $leaveColor = $leave?->leaveType?->color ?: null;
@@ -364,9 +370,11 @@ class DailyTimeReportService
                 $row['latest_end'],
                 $row['has_running'],
                 $timeFormat,
-                $leaveLabel
+                $leaveLabel,
+                $holidayLabel
             );
             $totalWorkedSeconds = (int) $row['total_worked_seconds'];
+            $hasWorkedTime = $totalWorkedSeconds > 0 || $row['earliest_start'] !== null;
 
             $totalWorkedTimeDisplay = '--';
             if ($totalWorkedSeconds > 0) {
@@ -395,15 +403,18 @@ class DailyTimeReportService
                 'end_time_status' => $shiftDetails['end_time_status'],
                 'shift_working_hour' => $shiftDetails['shift_working_hour'],
                 'shift_working_seconds' => $shiftDetails['shift_working_seconds'],
+                'is_holiday' => $shiftDetails['is_holiday'],
                 'is_on_leave' => $shiftDetails['is_on_leave'],
-                'leave_color' => $leaveColor,
+                'leave_color' => $shiftDetails['is_holiday'] ? null : $leaveColor,
                 'total_worked_time' => $totalWorkedTimeDisplay,
                 'total_worked_seconds' => $totalWorkedSeconds,
-                'worked_time_status' => $shiftDetails['is_non_working_day']
-                    ? 'success'
-                    : ($shiftDetails['shift_working_seconds'] !== null
-                        ? ($totalWorkedSeconds >= $shiftDetails['shift_working_seconds'] ? 'success' : 'danger')
-                        : null),
+                'worked_time_status' => $shiftDetails['is_holiday']
+                    ? ($hasWorkedTime ? 'success' : null)
+                    : ($shiftDetails['is_non_working_day']
+                        ? 'success'
+                        : ($shiftDetails['shift_working_seconds'] !== null
+                            ? ($totalWorkedSeconds >= $shiftDetails['shift_working_seconds'] ? 'success' : 'danger')
+                            : null)),
                 'sort_date' => $selectedDate->toDateString(),
                 'latest_activity_timestamp' => $row['latest_activity_at']?->getTimestamp() ?? 0,
                 'earliest_start' => $row['earliest_start'],
@@ -570,10 +581,11 @@ class DailyTimeReportService
             ->values();
     }
 
-    protected function resolveShiftDetails(User $user, Carbon $selectedDate, ?Carbon $actualStart, ?Carbon $actualEnd, bool $hasRunning, string $timeFormat, ?string $leaveLabel = null): array
+    protected function resolveShiftDetails(User $user, Carbon $selectedDate, ?Carbon $actualStart, ?Carbon $actualEnd, bool $hasRunning, string $timeFormat, ?string $leaveLabel = null, ?string $holidayLabel = null): array
     {
         $assignment = $this->resolveShiftAssignmentForDate($user, $selectedDate);
-        $isOnLeave = $leaveLabel !== null;
+        $isHoliday = $holidayLabel !== null;
+        $isOnLeave = ! $isHoliday && $leaveLabel !== null;
 
         if (! $assignment) {
             return [
@@ -582,10 +594,11 @@ class DailyTimeReportService
                 'shift_color_code' => null,
                 'shift_time_from' => '--',
                 'shift_time_to' => '--',
-                'shift_working_hour' => $isOnLeave ? $leaveLabel : '--',
+                'shift_working_hour' => $isHoliday ? $holidayLabel : ($isOnLeave ? $leaveLabel : '--'),
                 'shift_working_seconds' => null,
-                'start_time_status' => 'success',
-                'end_time_status' => 'success',
+                'start_time_status' => $isHoliday ? ($actualStart ? 'success' : null) : 'success',
+                'end_time_status' => $isHoliday ? ((! $hasRunning && $actualEnd) ? 'success' : null) : 'success',
+                'is_holiday' => $isHoliday,
                 'is_on_leave' => $isOnLeave,
                 'is_non_working_day' => true,
             ];
@@ -604,7 +617,10 @@ class DailyTimeReportService
             $shiftEnd->addDay();
         }
 
-        if ($isOnLeave) {
+        if ($isHoliday) {
+            $shiftWorkingHour = $holidayLabel;
+            $workingSeconds = null;
+        } elseif ($isOnLeave) {
             $shiftWorkingHour = $leaveLabel;
             $workingSeconds = null;
         } elseif ($isWeekend) {
@@ -620,7 +636,7 @@ class DailyTimeReportService
         }
 
         $baseShiftName = $assignment->shift_name ?: '--';
-        $isNonWorkingDay = $isOnLeave || $isWeekend;
+        $isNonWorkingDay = $isHoliday || $isOnLeave || $isWeekend;
 
         return [
             'shift_id' => $assignment->shift_id ? (int) $assignment->shift_id : null,
@@ -630,19 +646,106 @@ class DailyTimeReportService
             'shift_time_to' => $isWeekend ? '--' : $shiftEnd->format($timeFormat),
             'shift_working_hour' => $shiftWorkingHour,
             'shift_working_seconds' => $workingSeconds,
-            'start_time_status' => $isNonWorkingDay
-                ? 'success'
-                : ($actualStart
-                    ? ($actualStart->lessThanOrEqualTo($shiftStart->copy()->addSeconds(60)) ? 'success' : 'danger')
-                    : null),
-            'end_time_status' => $isNonWorkingDay
-                ? 'success'
-                : ((! $hasRunning && $actualEnd)
-                    ? ($actualEnd->greaterThanOrEqualTo($shiftEnd) ? 'success' : 'danger')
-                    : null),
+            'start_time_status' => $isHoliday
+                ? ($actualStart ? 'success' : null)
+                : ($isNonWorkingDay
+                    ? 'success'
+                    : ($actualStart
+                        ? ($actualStart->lessThanOrEqualTo($shiftStart->copy()->addSeconds(60)) ? 'success' : 'danger')
+                        : null)),
+            'end_time_status' => $isHoliday
+                ? ((! $hasRunning && $actualEnd) ? 'success' : null)
+                : ($isNonWorkingDay
+                    ? 'success'
+                    : ((! $hasRunning && $actualEnd)
+                        ? ($actualEnd->greaterThanOrEqualTo($shiftEnd) ? 'success' : 'danger')
+                        : null)),
+            'is_holiday' => $isHoliday,
             'is_on_leave' => $isOnLeave,
             'is_non_working_day' => $isNonWorkingDay,
         ];
+    }
+
+    protected function getHolidaysForRange(Carbon $startDate, Carbon $endDate): Collection
+    {
+        return Holiday::query()
+            ->where('is_active', true)
+            ->whereDate('from_date', '<=', $endDate->toDateString())
+            ->whereDate('to_date', '>=', $startDate->toDateString())
+            ->with([
+                'users:id',
+                'shifts:id',
+            ])
+            ->orderBy('id')
+            ->get();
+    }
+
+    protected function resolveHolidayForUserOnDate(Collection $holidays, User $user, Carbon $selectedDate): ?Holiday
+    {
+        if ($holidays->isEmpty()) {
+            return null;
+        }
+
+        $dateString = $selectedDate->toDateString();
+        $timezone = (string) config('constants.timezone', 'UTC');
+
+        return $holidays->first(function (Holiday $holiday) use ($user, $selectedDate, $dateString, $timezone) {
+            $fromDate = $holiday->from_date?->toDateString();
+            $toDate = $holiday->to_date?->toDateString();
+
+            if ($fromDate === null || $toDate === null || $fromDate > $dateString || $toDate < $dateString) {
+                return false;
+            }
+
+            if ($holiday->applied_to === 'all_users') {
+                return true;
+            }
+
+            if ($holiday->applied_to === 'user') {
+                return $holiday->users->contains('id', $user->id);
+            }
+
+            if ($holiday->applied_to === 'shift') {
+                $holidayShiftIds = $holiday->shifts
+                    ->pluck('id')
+                    ->map(fn($id) => (int) $id)
+                    ->filter(fn(int $id) => $id > 0)
+                    ->all();
+
+                if ($holidayShiftIds === []) {
+                    return false;
+                }
+
+                if (! $user->relationLoaded('shiftAssignments')) {
+                    return $holiday->appliesToUserOnDate($user, $selectedDate);
+                }
+
+                return $user->shiftAssignments->contains(function ($assignment) use ($selectedDate, $timezone, $holidayShiftIds) {
+                    if (! in_array((int) $assignment->shift_id, $holidayShiftIds, true)) {
+                        return false;
+                    }
+
+                    $dateFrom = $assignment->date_from
+                        ? Carbon::parse($assignment->date_from, $timezone)->startOfDay()
+                        : null;
+                    $dateTo = $assignment->date_to
+                        ? Carbon::parse($assignment->date_to, $timezone)->endOfDay()
+                        : null;
+
+                    if ($dateFrom && $selectedDate->lt($dateFrom)) {
+                        return false;
+                    }
+
+                    if ($dateTo && $selectedDate->gt($dateTo)) {
+                        return false;
+                    }
+
+                    return true;
+                });
+            }
+
+            return false;
+        });
     }
 
     protected function getLeavesByUser(array $userIds, Carbon $startDate, Carbon $endDate): Collection
@@ -773,10 +876,16 @@ class DailyTimeReportService
             return [];
         }
 
-        return User::query()
+        $ids = User::query()
+            ->active()
             ->accessibleBy($user)
-            ->pluck('users.id')
-            ->push($user->id)
+            ->pluck('users.id');
+
+        if ($user->is_active) {
+            $ids->push($user->id);
+        }
+
+        return $ids
             ->map(fn($id) => (int) $id)
             ->filter(fn(int $id) => $id > 0)
             ->unique()
