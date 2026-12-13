@@ -123,7 +123,7 @@
     <!-- TABLE -->
     <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-darkblack-400 dark:bg-darkblack-600">
         <div class="overflow-x-auto">
-            <table class="project-table w-full {{ $canViewCustomerColumns ? 'min-w-[2945px]' : 'min-w-[2395px]' }}">
+            <table class="project-table w-full {{ $canViewCustomerColumns ? 'min-w-[3110px]' : 'min-w-[2560px]' }}">
                 <!-- TABLE HEADER -->
                 <thead class="bg-bgray-50/80 dark:bg-darkblack-500">
                     <tr class="border-b border-bgray-300 dark:border-darkblack-400">
@@ -204,6 +204,10 @@
                         <th scope="col" class="px-2 py-5 text-left text-sm font-semibold text-bgray-600 dark:text-bgray-50 xl:w-[165px] col-stage">
                             <x-sorting.sortable-column column="stage_id" label="Status" />
                             Stage
+                        </th>
+
+                        <th scope="col" class="px-2 py-5 text-left text-sm font-semibold text-bgray-600 dark:text-bgray-50 xl:w-[165px] col-created_at">
+                            Created At
                         </th>
                     </tr>
                 </thead>
@@ -368,6 +372,10 @@
                                 <span class="inline-flex items-center rounded-md px-3 py-1 text-xs font-medium text-white" style="border: 1px solid {{ $projectStageColor }}; background-color: {{ $projectStageColor }};">
                                     {{ $project->projectStage->name ?? 'No Stage' }}
                                 </span>
+                            </td>
+
+                            <td class="px-2 py-2 text-sm text-bgray-700 dark:text-bgray-300 whitespace-nowrap col-created_at">
+                                @appDate($project->created_at)
                             </td>
                         </tr>
 

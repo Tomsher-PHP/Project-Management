@@ -126,6 +126,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
             ),
             'status' => $project->projectStatus?->name ?? '-',
             'stage' => $project->projectStage?->name ?? '-',
+            'created_at' => AppServiceProvider::formatAppDate($project->created_at, '-'),
             default => '-',
         };
     }
@@ -280,7 +281,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
             $range = "{$columnLetter}{$headerRow}:{$columnLetter}" . max($lastDataRow, $headerRow);
 
             $sheet->getStyle($range)->getAlignment()->setHorizontal(
-                in_array($columnKey, ['start_date', 'end_date', 'customer_end_date', 'estimated_hours', 'customer_estimated_hours', 'actual_hours', 'progress', 'customer_progress', 'milestone_status'], true)
+                in_array($columnKey, ['start_date', 'end_date', 'customer_end_date', 'created_at', 'estimated_hours', 'customer_estimated_hours', 'actual_hours', 'progress', 'customer_progress', 'milestone_status'], true)
                     ? Alignment::HORIZONTAL_CENTER
                     : Alignment::HORIZONTAL_LEFT
             );

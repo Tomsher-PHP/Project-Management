@@ -99,6 +99,7 @@ class ProjectReportService
             'milestone_status' => 'Milestone Status',
             'status' => 'Status',
             'stage' => 'Stage',
+            'created_at' => 'Created At',
         ]);
     }
 

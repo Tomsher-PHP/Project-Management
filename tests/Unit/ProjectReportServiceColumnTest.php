@@ -5,6 +5,7 @@ namespace Tests\Unit;
 use App\Exports\ProjectReportExport;
 use App\Models\Project;
 use App\Models\ServiceType;
+use App\Providers\AppServiceProvider;
 use App\Services\Reports\ProjectReportService;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
@@ -23,15 +24,17 @@ class ProjectReportServiceColumnTest extends TestCase
         $keys = array_keys($labels);
 
         $this->assertSame('Service', $labels['service']);
+        $this->assertSame('Created At', $labels['created_at']);
         $serviceIndex = array_search('service', $keys, true);
         $timelineIndex = array_search('timeline', $keys, true);
         $this->assertNotFalse($serviceIndex);
         $this->assertNotFalse($timelineIndex);
         $this->assertSame($timelineIndex - 1, $serviceIndex);
 
-        $exportColumns = ['project_name' => 'Project Name', 'service' => 'Service', 'timeline' => 'Timeline Name'];
+        $exportColumns = ['project_name' => 'Project Name', 'service' => 'Service', 'timeline' => 'Timeline Name', 'created_at' => 'Created At'];
 
         $projectWithServices = new Project(['name' => 'Alpha']);
+        $projectWithServices->created_at = Carbon::parse('2026-11-15 10:00:00', 'UTC');
         $projectWithServices->setRelation('serviceTypes', new EloquentCollection([
             new ServiceType(['name' => 'SEO']),
             new ServiceType(['name' => 'PPC']),
@@ -52,7 +55,9 @@ class ProjectReportServiceColumnTest extends TestCase
         $rows = $export->collection();
 
         $this->assertSame('SEO, PPC', $rows[0]['Service']);
+        $this->assertSame(AppServiceProvider::formatAppDate('2026-11-15', '-'), $rows[0]['Created At']);
         $this->assertSame('-', $rows[1]['Service']);
+        $this->assertSame('-', $rows[1]['Created At']);
     }
 
     public function test_export_filter_summary_includes_created_date_range_and_timeline(): void
