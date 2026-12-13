@@ -422,8 +422,6 @@ class ReportController extends Controller
         $users = $reportService->getFilterUsers($request);
         $teams = $reportService->getFilterTeams($request);
         $teamUserDependencies = $reportService->getTeamUserDependencies($request);
-        $requestStatusOptions = $reportService->getRequestStatusOptions();
-        $processingStatusOptions = $reportService->getProcessingStatusOptions();
         $canExport = $reportService->canExport($request);
 
         return view('reports.break-work', compact(
@@ -434,8 +432,6 @@ class ReportController extends Controller
             'users',
             'teams',
             'teamUserDependencies',
-            'requestStatusOptions',
-            'processingStatusOptions',
             'canExport'
         ));
     }

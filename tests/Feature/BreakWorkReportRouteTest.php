@@ -87,8 +87,6 @@ class BreakWorkReportRouteTest extends TestCase
         $response = $this->actingAs($admin)->get(route('reports.break_work', [
             'start_date' => '2026-12-01',
             'end_date' => '2026-12-31',
-            'status' => BreakWorkRequest::STATUS_APPROVED,
-            'processing_status' => BreakWorkRequest::PROCESSING_STATUS_COMPLETED,
         ]));
 
         $response->assertOk();
@@ -100,7 +98,10 @@ class BreakWorkReportRouteTest extends TestCase
         $response->assertSee('Jane Employee');
         $response->assertSee('Worked on urgent deployment');
         $response->assertSee(formatSecondsToHMS(1800));
-        $response->assertDontSee('break-work/export');
+        $response->assertDontSee('col-status', false);
+        $response->assertDontSee('col-processing_status', false);
+        $response->assertDontSee('Request Status');
+        $response->assertDontSee('Processing Status');
     }
 
     public function test_authorized_user_sees_empty_state_when_no_records_match(): void

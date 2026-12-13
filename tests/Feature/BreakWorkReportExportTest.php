@@ -138,6 +138,19 @@ class BreakWorkReportExportTest extends TestCase
             'added_by' => $subordinate->id,
         ]);
 
+        // Non-approved record should never be exported
+        BreakWorkRequest::create([
+            'user_id' => $subordinate->id,
+            'work_date' => '2026-12-10',
+            'started_at' => '2026-12-10 14:00:00',
+            'ended_at' => '2026-12-10 14:15:00',
+            'duration_seconds' => 900,
+            'description' => 'Pending break request',
+            'status' => BreakWorkRequest::STATUS_PENDING,
+            'processing_status' => BreakWorkRequest::PROCESSING_STATUS_PENDING,
+            'added_by' => $subordinate->id,
+        ]);
+
         // Outsider record should not be exported even if user_id is manually passed
         BreakWorkRequest::create([
             'user_id' => $outsider->id,
@@ -154,7 +167,7 @@ class BreakWorkReportExportTest extends TestCase
         $response = $this->actingAs($manager)->get(route('reports.break_work.export', [
             'start_date' => '2026-12-01',
             'end_date' => '2026-12-15',
-            'visible_columns' => 'user,work_date,duration,description,status,invalid_col',
+            'visible_columns' => 'user,work_date,duration,description,status,processing_status,invalid_col',
         ]));
 
         $response->assertOk();
@@ -175,8 +188,7 @@ class BreakWorkReportExportTest extends TestCase
         $this->assertSame('Work Date', $sheet->getCell('B5')->getValue());
         $this->assertSame('Duration', $sheet->getCell('C5')->getValue());
         $this->assertSame('Description', $sheet->getCell('D5')->getValue());
-        $this->assertSame('Request Status', $sheet->getCell('E5')->getValue());
-        $this->assertNull($sheet->getCell('F5')->getValue());
+        $this->assertNull($sheet->getCell('E5')->getValue());
 
         // Data row 6
         $this->assertSame('Subordinate User', $sheet->getCell('A6')->getValue());
@@ -184,9 +196,8 @@ class BreakWorkReportExportTest extends TestCase
         $this->assertSame(formatSecondsToHMS(1800), $sheet->getCell('C6')->getValue());
         $this->assertSame('=CMD("calc") Formula Safe Note', $sheet->getCell('D6')->getValue());
         $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('D6')->getDataType());
-        $this->assertSame('Approved', $sheet->getCell('E6')->getValue());
 
-        // Outsider row must not exist
+        // Pending and outsider rows must not exist
         $this->assertNull($sheet->getCell('A7')->getValue());
     }
 }

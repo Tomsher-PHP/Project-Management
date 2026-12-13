@@ -27,8 +27,6 @@ class BreakWorkReportService
         'end_time' => 'End Time',
         'duration' => 'Duration',
         'description' => 'Description',
-        'status' => 'Request Status',
-        'processing_status' => 'Processing Status',
         'approved_by' => 'Approved By',
         'approved_at' => 'Approved At',
         'requested_at' => 'Requested At',
@@ -37,26 +35,6 @@ class BreakWorkReportService
     public function getColumnLabels(): array
     {
         return self::EXPORTABLE_COLUMNS;
-    }
-
-    public function getRequestStatusOptions(): array
-    {
-        return [
-            BreakWorkRequest::STATUS_PENDING => 'Pending',
-            BreakWorkRequest::STATUS_APPROVED => 'Approved',
-            BreakWorkRequest::STATUS_REJECTED => 'Rejected',
-            BreakWorkRequest::STATUS_CANCELLED => 'Cancelled',
-        ];
-    }
-
-    public function getProcessingStatusOptions(): array
-    {
-        return [
-            BreakWorkRequest::PROCESSING_STATUS_PENDING => 'Pending',
-            BreakWorkRequest::PROCESSING_STATUS_PROCESSING => 'Processing',
-            BreakWorkRequest::PROCESSING_STATUS_COMPLETED => 'Completed',
-            BreakWorkRequest::PROCESSING_STATUS_FAILED => 'Failed',
-        ];
     }
 
     public function resolvePerPage(Request $request): int
@@ -72,18 +50,6 @@ class BreakWorkReportService
     public function baseQuery(Request $request, array $excludedFilters = []): Builder
     {
         $dateRange = $this->resolveWorkDateRange($request);
-        $status = in_array('status', $excludedFilters, true)
-            ? null
-            : $this->resolveValidOption(
-                $request->input('status'),
-                BreakWorkRequest::STATUSES
-            );
-        $processingStatus = in_array('processing_status', $excludedFilters, true)
-            ? null
-            : $this->resolveValidOption(
-                $request->input('processing_status'),
-                BreakWorkRequest::PROCESSING_STATUSES
-            );
         $userIds = in_array('user_id', $excludedFilters, true)
             || in_array('staff_id', $excludedFilters, true)
             || in_array('users', $excludedFilters, true)
@@ -91,12 +57,7 @@ class BreakWorkReportService
             : $this->getScopedUserIds($request);
 
         $query = BreakWorkRequest::query()
-            ->when($status !== null, function (Builder $q) use ($status) {
-                $q->where('status', $status);
-            })
-            ->when($processingStatus !== null, function (Builder $q) use ($processingStatus) {
-                $q->where('processing_status', $processingStatus);
-            })
+            ->where('status', BreakWorkRequest::STATUS_APPROVED)
             ->when($dateRange['type'] === 'between', function (Builder $q) use ($dateRange) {
                 $q->whereBetween('work_date', [
                     $dateRange['start']->toDateString(),
@@ -389,17 +350,6 @@ class BreakWorkReportService
         return $date && $date->format('Y-m-d') === trim($value)
             ? $date
             : null;
-    }
-
-    protected function resolveValidOption(mixed $value, array $allowed): ?string
-    {
-        if (! is_string($value)) {
-            return null;
-        }
-
-        $trimmed = trim($value);
-
-        return in_array($trimmed, $allowed, true) ? $trimmed : null;
     }
 
     protected function getAppTimezone(): string

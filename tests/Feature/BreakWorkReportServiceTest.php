@@ -81,7 +81,7 @@ class BreakWorkReportServiceTest extends TestCase
             'processing_status' => BreakWorkRequest::PROCESSING_STATUS_COMPLETED,
         ]);
 
-        // Wrong status
+        // Wrong status (non-approved should be excluded even without status filter)
         $this->createBreakRequest($userA, '2026-12-10', 600, [
             'status' => BreakWorkRequest::STATUS_PENDING,
             'processing_status' => BreakWorkRequest::PROCESSING_STATUS_PENDING,
@@ -91,8 +91,6 @@ class BreakWorkReportServiceTest extends TestCase
             'start_date' => '2026-12-09',
             'end_date' => '2026-12-11',
             'teams' => [$team->id],
-            'status' => BreakWorkRequest::STATUS_APPROVED,
-            'processing_status' => BreakWorkRequest::PROCESSING_STATUS_COMPLETED,
         ]);
         $request->setUserResolver(fn() => $admin);
 
@@ -142,19 +140,19 @@ class BreakWorkReportServiceTest extends TestCase
             'processing_status' => BreakWorkRequest::PROCESSING_STATUS_PENDING,
         ]);
 
-        // Request with per_page=5 to verify stats still aggregate across all 7 records
+        // Request with per_page=5 to verify stats aggregate across all 4 approved records (3 non-approved excluded)
         $request = Request::create('/reports/break-work-report', 'GET', ['per_page' => 5]);
         $request->setUserResolver(fn() => $admin);
 
         $reports = $this->service->getReports($request);
-        $this->assertCount(5, $reports->items());
-        $this->assertEquals(7, $reports->total());
+        $this->assertCount(4, $reports->items());
+        $this->assertEquals(4, $reports->total());
 
         $stats = $this->service->getSummaryStats($request);
         $this->assertSame(2700, $stats['total_break_work_seconds']);
         $this->assertSame(formatSecondsToHMS(2700), $stats['total_break_work_time']);
         $this->assertSame(2, $stats['active_users']);
-        $this->assertSame(7, $stats['total_requests']);
+        $this->assertSame(4, $stats['total_requests']);
         $this->assertSame(4, $stats['approved_requests']);
     }
 

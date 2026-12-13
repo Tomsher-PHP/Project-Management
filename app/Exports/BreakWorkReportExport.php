@@ -2,7 +2,6 @@
 
 namespace App\Exports;
 
-use App\Models\BreakWorkRequest;
 use App\Models\Team;
 use App\Models\User;
 use App\Providers\AppServiceProvider;
@@ -89,34 +88,10 @@ class BreakWorkReportExport extends StringValueBinder implements FromCollection,
             'end_time' => AppServiceProvider::formatAppTime($report->ended_at),
             'duration' => formatSecondsToHMS((int) $report->duration_seconds),
             'description' => filled($report->description) ? (string) $report->description : '--',
-            'status' => $this->formatRequestStatus($report->status),
-            'processing_status' => $this->formatProcessingStatus($report->processing_status),
             'approved_by' => $report->approvedBy?->name ?? '--',
             'approved_at' => AppServiceProvider::formatAppDateTime($report->approved_at),
             'requested_at' => AppServiceProvider::formatAppDateTime($report->created_at),
             default => '--',
-        };
-    }
-
-    protected function formatRequestStatus(?string $status): string
-    {
-        return match ($status) {
-            BreakWorkRequest::STATUS_PENDING => 'Pending',
-            BreakWorkRequest::STATUS_APPROVED => 'Approved',
-            BreakWorkRequest::STATUS_REJECTED => 'Rejected',
-            BreakWorkRequest::STATUS_CANCELLED => 'Cancelled',
-            default => filled($status) ? ucfirst((string) $status) : '--',
-        };
-    }
-
-    protected function formatProcessingStatus(?string $status): string
-    {
-        return match ($status) {
-            BreakWorkRequest::PROCESSING_STATUS_PENDING => 'Pending',
-            BreakWorkRequest::PROCESSING_STATUS_PROCESSING => 'Processing',
-            BreakWorkRequest::PROCESSING_STATUS_COMPLETED => 'Completed',
-            BreakWorkRequest::PROCESSING_STATUS_FAILED => 'Failed',
-            default => filled($status) ? ucfirst((string) $status) : '--',
         };
     }
 
@@ -269,8 +244,6 @@ class BreakWorkReportExport extends StringValueBinder implements FromCollection,
             'start_time',
             'end_time',
             'duration',
-            'status',
-            'processing_status',
             'approved_at',
             'requested_at',
         ];
@@ -326,16 +299,6 @@ class BreakWorkReportExport extends StringValueBinder implements FromCollection,
         $userNames = $this->resolveFilterNames(User::class, 'user_id');
         if ($userNames !== []) {
             $summary['Users'] = implode(', ', $userNames);
-        }
-
-        $status = $this->filters['status'] ?? null;
-        if (is_string($status) && in_array(trim($status), BreakWorkRequest::STATUSES, true)) {
-            $summary['Request Status'] = $this->formatRequestStatus(trim($status));
-        }
-
-        $processingStatus = $this->filters['processing_status'] ?? null;
-        if (is_string($processingStatus) && in_array(trim($processingStatus), BreakWorkRequest::PROCESSING_STATUSES, true)) {
-            $summary['Processing Status'] = $this->formatProcessingStatus(trim($processingStatus));
         }
 
         return $summary;

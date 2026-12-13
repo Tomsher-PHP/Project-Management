@@ -110,7 +110,7 @@
                 $dateFormat = (string) config('constants.date_format', 'Y-m-d');
             @endphp
 
-            <table class="daily-report-table w-full min-w-[1680px] table-fixed">
+            <table class="daily-report-table w-full min-w-[1400px] table-fixed">
 
                 <!-- HEADER -->
                 <thead class="bg-bgray-50/80 dark:bg-darkblack-500">
@@ -143,14 +143,6 @@
                             Description
                         </th>
 
-                        <th scope="col" class="w-[130px] px-4 py-2 text-left text-sm font-semibold text-bgray-600 dark:text-bgray-50 col-status">
-                            Status
-                        </th>
-
-                        <th scope="col" class="w-[150px] px-4 py-2 text-left text-sm font-semibold text-bgray-600 dark:text-bgray-50 col-processing_status">
-                            Processing Status
-                        </th>
-
                         <th scope="col" class="w-[160px] px-4 py-2 text-left text-sm font-semibold text-bgray-600 dark:text-bgray-50 col-approved_by">
                             Approved By
                         </th>
@@ -174,23 +166,6 @@
                     @forelse ($reports as $report)
                         @php
                             $reportNumber++;
-
-                            $statusLabel = $requestStatusOptions[$report->status] ?? ucfirst((string) $report->status);
-                            $statusBadgeClass = match ($report->status) {
-                                \App\Models\BreakWorkRequest::STATUS_APPROVED => 'bg-success-50 text-success-300',
-                                \App\Models\BreakWorkRequest::STATUS_REJECTED => 'bg-error-50 text-error-300',
-                                \App\Models\BreakWorkRequest::STATUS_CANCELLED => 'bg-bgray-100 text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-300',
-                                default => 'bg-warning-50 text-warning-300',
-                            };
-
-                            $processingStatusLabel = $report->processing_status ? $processingStatusOptions[$report->processing_status] ?? ucfirst((string) $report->processing_status) : '--';
-                            $processingBadgeClass = match ($report->processing_status) {
-                                \App\Models\BreakWorkRequest::PROCESSING_STATUS_COMPLETED => 'bg-success-50 text-success-300',
-                                \App\Models\BreakWorkRequest::PROCESSING_STATUS_PROCESSING => 'bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300',
-                                \App\Models\BreakWorkRequest::PROCESSING_STATUS_FAILED => 'bg-error-50 text-error-300',
-                                \App\Models\BreakWorkRequest::PROCESSING_STATUS_PENDING => 'bg-warning-50 text-warning-300',
-                                default => 'bg-bgray-100 text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-300',
-                            };
                         @endphp
 
                         <!-- DATA ROW -->
@@ -221,22 +196,6 @@
 
                             <td class="break-words whitespace-normal px-4 py-2 align-top text-sm text-bgray-700 dark:text-bgray-300 col-description">
                                 {{ $report->description ?: '--' }}
-                            </td>
-
-                            <td class="px-4 py-2 text-sm col-status">
-                                <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $statusBadgeClass }}">
-                                    {{ $statusLabel }}
-                                </span>
-                            </td>
-
-                            <td class="px-4 py-2 text-sm col-processing_status">
-                                @if ($report->processing_status)
-                                    <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $processingBadgeClass }}">
-                                        {{ $processingStatusLabel }}
-                                    </span>
-                                @else
-                                    <span class="text-bgray-500 dark:text-bgray-400">--</span>
-                                @endif
                             </td>
 
                             <td class="px-4 py-2 text-sm text-bgray-700 dark:text-bgray-300 col-approved_by">
@@ -287,8 +246,6 @@
         <x-filters.multi-select name="teams" label="Teams" :options="$teams" id="break-work-team-filter" />
         <input type="hidden" name="user_filter_applied" id="break-work-user-filter-applied" value="{{ $isUserFilterApplied ? '1' : '0' }}">
         <x-filters.multi-select name="user_id" label="Users" :options="$users" id="break-work-user-filter" />
-        <x-filters.select name="status" label="Request Status" :options="$requestStatusOptions" />
-        <x-filters.select name="processing_status" label="Processing Status" :options="$processingStatusOptions" />
     </x-filters.drawer>
 
     <script id="break-work-filter-dependencies" type="application/json">
