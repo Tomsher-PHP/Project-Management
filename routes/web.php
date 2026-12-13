@@ -829,6 +829,13 @@ Route::middleware([
         Route::get('/time-tracking-report', [ReportController::class, 'timeTracking'])->middleware('permission.type:reports.time_tracking_view')->name('time_tracking');
         Route::get('/time-tracking/export', [ReportController::class, 'timeTrackingExport'])->middleware('permission.type:reports.time_tracking_export')->name('time_tracking.export');
 
+        // BREAK WORK::PERFORMANCE REPORT
+        Route::get('/break-work-report', [ReportController::class, 'breakWork'])->middleware('permission.type:reports.break_work_view')->name('break_work');
+        Route::get('/break-work/export', [ReportController::class, 'breakWorkExport'])->middleware('permission.type:reports.break_work_export')->name('break_work.export');
+
+        // BREAK WORK::PERFORMANCE REPORT
+
+
         // DAILY TIME::PERFORMANCE REPORT
         Route::get('/daily-time-report', [ReportController::class, 'dailyTime'])->middleware('permission.type:reports.daily_time_view')->name('daily_time');
         Route::get('/daily-time/export', [ReportController::class, 'dailyTimeExport'])->middleware('permission.type:reports.daily_time_export')->name('daily_time.export');

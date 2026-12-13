@@ -12,6 +12,7 @@ use App\Models\ProjectCategory;
 use App\Models\ProjectStatus;
 use App\Models\ServiceType;
 use App\Models\Task;
+use App\Services\Reports\BreakWorkReportService;
 use App\Services\Reports\DailyTimeReportService;
 use App\Services\Reports\MilestoneReportService;
 use App\Services\Reports\ProductivityReportService;
@@ -399,6 +400,50 @@ class ReportController extends Controller
     public function timeTrackingExport(Request $request)
     {
         return app(TimeTrackingReportService::class)->export($request);
+    }
+
+    /** ============ Performance::Break Work ============ */
+
+    // BREAK-TO-WORK REPORT
+    public function breakWork(Request $request)
+    {
+        $this->pageTitle = 'Break-to-Work Report';
+
+        view()->share([
+            'pageTitle' => $this->pageTitle,
+        ]);
+
+        $reportService = app(BreakWorkReportService::class);
+
+        $perPage = $reportService->resolvePerPage($request);
+        $reports = $reportService->getReports($request, $perPage);
+        $dailyStats = $reportService->getSummaryStats($request);
+        $columns = $reportService->getColumnLabels();
+        $users = $reportService->getFilterUsers($request);
+        $teams = $reportService->getFilterTeams($request);
+        $teamUserDependencies = $reportService->getTeamUserDependencies($request);
+        $requestStatusOptions = $reportService->getRequestStatusOptions();
+        $processingStatusOptions = $reportService->getProcessingStatusOptions();
+        $canExport = $reportService->canExport($request);
+
+        return view('reports.break-work', compact(
+            'reports',
+            'perPage',
+            'dailyStats',
+            'columns',
+            'users',
+            'teams',
+            'teamUserDependencies',
+            'requestStatusOptions',
+            'processingStatusOptions',
+            'canExport'
+        ));
+    }
+
+    // BREAK-TO-WORK REPORT EXPORT
+    public function breakWorkExport(Request $request)
+    {
+        return app(BreakWorkReportService::class)->export($request);
     }
 
     /** ============ Performance::Daily Time ============ */

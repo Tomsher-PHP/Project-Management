@@ -216,6 +216,10 @@ return [
     ['name' => 'reports.time_tracking_view',   'label' => 'Reports - Time Tracking', 'sort_order' => 30000, 'default_checked' => true],
     ['name' => 'reports.time_tracking_export', 'label' => 'Reports - Time Tracking', 'sort_order' => 30020, 'default_checked' => false],
 
+    // BREAK WORK REPORT
+    ['name' => 'reports.break_work_view',   'label' => 'Reports - Break Work', 'sort_order' => 30030, 'default_checked' => true],
+    ['name' => 'reports.break_work_export', 'label' => 'Reports - Break Work', 'sort_order' => 30040, 'default_checked' => false],
+
     // DAILY TIME REPORT
     ['name' => 'reports.daily_time_view',   'label' => 'Reports - Daily Time', 'sort_order' => 31000, 'default_checked' => true],
     ['name' => 'reports.daily_time_export', 'label' => 'Reports - Daily Time', 'sort_order' => 31020, 'default_checked' => false],
