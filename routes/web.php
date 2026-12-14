@@ -419,6 +419,7 @@ Route::middleware([
             Route::patch('/users/individual-preference', 'updateUserPreference')->middleware('permission.type:report_settings.manage')->name('users.individual-preference');
         });
 
+        // Project Report Settings
         Route::prefix('project-reports')->name('project-reports.')->controller(ProjectReportSettingsController::class)->group(function () {
             Route::get('/', 'index')->middleware('permission.type:report_settings.manage')->name('index');
             Route::post('/', 'store')->middleware('permission.type:report_settings.manage')->name('store');
