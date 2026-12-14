@@ -86,19 +86,6 @@
             </div>
         </div>
 
-        <!-- APPROVED REQUESTS -->
-        <div class="flex min-w-[160px] flex-1 shrink-0 items-center rounded-xl border border-gray-300 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
-            <div class="min-w-0 flex-1">
-                <div class="text-[10px] font-bold uppercase tracking-wider text-bgray-600 dark:text-bgray-100">
-                    Approved Requests
-                </div>
-
-                <div class="mt-2 text-2xl font-black leading-none text-bgray-900 dark:text-bgray-100">
-                    {{ $dailyStats['approved_requests'] }}
-                </div>
-            </div>
-        </div>
-
     </div>
 
     <!-- TABLE -->

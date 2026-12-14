@@ -124,16 +124,11 @@ class BreakWorkReportService
 
         $totalRequests = (int) (clone $baseQuery)->count();
 
-        $approvedRequests = (int) (clone $baseQuery)
-            ->where('status', BreakWorkRequest::STATUS_APPROVED)
-            ->count();
-
         return [
             'total_break_work_seconds' => $totalBreakWorkSeconds,
             'total_break_work_time' => formatSecondsToHMS($totalBreakWorkSeconds),
             'active_users' => $activeUsers,
             'total_requests' => $totalRequests,
-            'approved_requests' => $approvedRequests,
         ];
     }
 
