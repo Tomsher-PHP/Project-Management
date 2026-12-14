@@ -19,15 +19,19 @@
 
     $projectTimeline = $projectTimeline ?? [
         'percentage' => 0,
-        'bar_class' => 'bg-gray-300',
+        'bar_class' => 'bg-gray-300 dark:bg-darkblack-400',
         'text_class' => 'text-bgray-700 dark:text-bgray-300',
+        'display_text' => '0%',
+        'tooltip' => '',
         'start_label' => $displayStartDate?->format($globalDateFormat) ?? '--',
         'end_label' => $displayEndDate?->format($globalDateFormat) ?? '--',
     ];
     $customerTimeline = $customerTimeline ?? [
         'percentage' => 0,
-        'bar_class' => 'bg-gray-300',
+        'bar_class' => 'bg-gray-300 dark:bg-darkblack-400',
         'text_class' => 'text-bgray-700 dark:text-bgray-300',
+        'display_text' => '0%',
+        'tooltip' => '',
         'start_label' => $displayStartDate?->format($globalDateFormat) ?? '--',
         'end_label' => $displayCustomerEndDate?->format($globalDateFormat) ?? '--',
     ];
@@ -274,11 +278,11 @@
 
         <div class="grid gap-4 {{ $canCustomerEndDate ? 'xl:grid-cols-2' : '' }}">
             <div class="p-2">
-                <div>
+                <div title="{{ $projectTimeline['tooltip'] ?? '' }}" tabindex="0" class="focus:outline-none">
                     <div class="mb-2 flex items-center justify-between gap-3">
-                        <p class="text-sm font-semibold text-bgray-900 dark:text-white">Project Timeline</p>
-                        <span class="text-sm font-bold {{ $projectTimeline['text_class'] }}">
-                            {{ $projectTimeline['percentage'] }}%
+                        <p class="shrink-0 text-sm font-semibold text-bgray-900 dark:text-white">Project Timeline</p>
+                        <span class="truncate text-right text-sm font-bold {{ $projectTimeline['text_class'] }}">
+                            {{ $projectTimeline['display_text'] ?? ($projectTimeline['percentage'] . '%') }}
                         </span>
                     </div>
 
@@ -297,11 +301,11 @@
 
             @if ($canCustomerEndDate)
                 <div class="p-2">
-                    <div>
+                    <div title="{{ $customerTimeline['tooltip'] ?? '' }}" tabindex="0" class="focus:outline-none">
                         <div class="mb-2 flex items-center justify-between gap-3">
-                            <p class="text-sm font-semibold text-bgray-900 dark:text-white">Customer Timeline</p>
-                            <span class="text-sm font-bold {{ $customerTimeline['text_class'] }}">
-                                {{ $customerTimeline['percentage'] }}%
+                            <p class="shrink-0 text-sm font-semibold text-bgray-900 dark:text-white">Customer Timeline</p>
+                            <span class="truncate text-right text-sm font-bold {{ $customerTimeline['text_class'] }}">
+                                {{ $customerTimeline['display_text'] ?? ($customerTimeline['percentage'] . '%') }}
                             </span>
                         </div>
 
