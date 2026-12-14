@@ -195,6 +195,8 @@ class ProjectSyncRequest extends FormRequest
             'projects.*.is_active' => ['nullable', 'boolean'],
             'projects.*.external_scope_file_urls' => ['nullable', 'array'],
             'projects.*.external_scope_file_urls.*' => ['required', 'string', 'max:2048'],
+            'projects.*.notify_recipients' => ['nullable', 'array'],
+            'projects.*.notify_recipients.*' => ['required', 'string', 'email', 'max:255'],
         ];
     }
 
@@ -617,6 +619,7 @@ class ProjectSyncRequest extends FormRequest
                 'external_scope_file_urls' => ! empty($project['external_scope_file_urls']) && is_array($project['external_scope_file_urls'])
                     ? array_values(array_map(fn ($u) => ExternalScopeFileService::normalizeUrl((string) $u), $project['external_scope_file_urls']))
                     : [],
+                'notify_recipients' => $this->normalizeEmails($project['notify_recipients'] ?? []),
                 'raw_input' => $project,
             ];
         }
@@ -625,6 +628,32 @@ class ProjectSyncRequest extends FormRequest
             'customer' => $normalizedCustomer,
             'projects' => $normalizedProjects,
         ];
+    }
+
+    /**
+     * Normalize an array of email addresses to unique, lowercase, trimmed strings.
+     *
+     * @param  mixed  $emails
+     * @return array<int, string>
+     */
+    protected function normalizeEmails(mixed $emails): array
+    {
+        if (! is_array($emails)) {
+            return [];
+        }
+
+        $normalized = [];
+        foreach ($emails as $email) {
+            if (! is_string($email)) {
+                continue;
+            }
+            $clean = strtolower(trim($email));
+            if ($clean !== '' && ! in_array($clean, $normalized, true)) {
+                $normalized[] = $clean;
+            }
+        }
+
+        return $normalized;
     }
 }
 

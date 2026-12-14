@@ -158,7 +158,8 @@ class ProjectReportSettingService
         DailyWorkReportSetting|int $setting,
         array $userIds = [],
         array $externalRecipients = [],
-        ?int $authUserId = null
+        ?int $authUserId = null,
+        ?bool $includeSalesPerson = null
     ): Collection {
         $settingModel = $setting instanceof DailyWorkReportSetting
             ? $setting
@@ -167,7 +168,7 @@ class ProjectReportSettingService
         abort_if($settingModel->report_key !== self::REPORT_KEY, 404, 'Configuration not found.');
         $settingId = $settingModel->id;
 
-        return DB::transaction(function () use ($settingId, $userIds, $externalRecipients, $authUserId) {
+        return DB::transaction(function () use ($settingModel, $settingId, $userIds, $externalRecipients, $authUserId, $includeSalesPerson) {
             // Existing recipients for this specific report configuration
             $existingRecipients = DailyWorkReportRecipient::query()
                 ->where('report_key', self::REPORT_KEY)
@@ -264,6 +265,17 @@ class ProjectReportSettingService
                 ->whereNotIn('id', $keptRecipientIds)
                 ->delete();
 
+            if ($includeSalesPerson !== null) {
+                $settings = is_array($settingModel->settings) ? $settingModel->settings : [];
+                $settings['recipients'] = array_merge(
+                    is_array($settings['recipients'] ?? null) ? $settings['recipients'] : [],
+                    ['include_sales_person' => $includeSalesPerson]
+                );
+                $settingModel->settings = $settings;
+                $settingModel->updated_by = $authUserId;
+                $settingModel->save();
+            }
+
             return $this->getRecipients($settingId);
         });
     }
@@ -348,13 +360,15 @@ class ProjectReportSettingService
             ?? $data['project_status_ids']
             ?? ($existingSettings['filters']['project_status_ids'] ?? []);
 
-        $dateFilter = $data['settings']['filters']['date_filter']
-            ?? $data['date_filter']
-            ?? ($existingSettings['filters']['date_filter'] ?? 'status_changed_date');
+        $dateFilter = 'status_changed_date';
 
         $columns = $data['settings']['columns']
             ?? $data['columns']
             ?? ($existingSettings['columns'] ?? []);
+
+        $includeSalesPerson = (bool) ($data['settings']['recipients']['include_sales_person']
+            ?? $data['include_sales_person']
+            ?? ($existingSettings['recipients']['include_sales_person'] ?? false));
 
         return [
             'schedule' => [
@@ -365,6 +379,9 @@ class ProjectReportSettingService
                 'date_filter' => (string) $dateFilter,
             ],
             'columns' => array_values((array) $columns),
+            'recipients' => [
+                'include_sales_person' => $includeSalesPerson,
+            ],
         ];
     }
 }

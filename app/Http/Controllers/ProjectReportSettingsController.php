@@ -242,6 +242,7 @@ class ProjectReportSettingsController extends Controller
             'external_rows_html' => $externalRowsHtml,
             'has_external' => $recipients->whereNull('user_id')->isNotEmpty(),
             'count' => $recipients->count(),
+            'include_sales_person' => (bool) data_get($configuration->settings, 'recipients.include_sales_person', false),
         ]);
     }
 
@@ -250,12 +251,14 @@ class ProjectReportSettingsController extends Controller
         $configuration = $this->settingService->getConfiguration((int) $projectReportSetting);
         $userIds = (array) $request->input('user_ids', []);
         $externalRecipients = (array) $request->input('external_recipients', []);
+        $includeSalesPerson = $request->boolean('include_sales_person');
 
         $recipients = $this->settingService->syncRecipients(
             $configuration,
             $userIds,
             $externalRecipients,
-            $request->user()?->id
+            $request->user()?->id,
+            $includeSalesPerson
         );
 
         if ($request->expectsJson()) {
@@ -263,6 +266,7 @@ class ProjectReportSettingsController extends Controller
                 'success' => true,
                 'message' => 'Recipients updated successfully.',
                 'data' => $recipients,
+                'include_sales_person' => $includeSalesPerson,
             ]);
         }
 

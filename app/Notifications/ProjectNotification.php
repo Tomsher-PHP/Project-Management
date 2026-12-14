@@ -20,12 +20,13 @@ class ProjectNotification extends Notification implements ShouldQueue
     protected array $channels = [];
     protected ?int $projectId;
     protected array $emailDetails;
+    protected array $ccEmails = [];
     public ?int $logId;
 
     /**
      * Create a new notification instance.
      */
-    public function __construct(string $title, string $message, ?string $url = null, array $channels = [], ?int $projectId = null, array $emailDetails = [], ?int $logId = null)
+    public function __construct(string $title, string $message, ?string $url = null, array $channels = [], ?int $projectId = null, array $emailDetails = [], ?int $logId = null, array $ccEmails = [])
     {
         $this->title = $title;
         $this->message = $message;
@@ -34,6 +35,7 @@ class ProjectNotification extends Notification implements ShouldQueue
         $this->projectId = $projectId;
         $this->emailDetails = $emailDetails;
         $this->logId = $logId;
+        $this->ccEmails = $ccEmails;
         $this->afterCommit();
     }
 
@@ -168,7 +170,7 @@ class ProjectNotification extends Notification implements ShouldQueue
     {
         $subjectPrefix = filled(env('APP_NAME', '')) ? env('APP_NAME') . ' - ' : '';
 
-        return (new MailMessage)
+        $mail = (new MailMessage)
             ->subject($subjectPrefix . $this->title)
             ->view('emails.notifications.custom', [
                 'title' => $subjectPrefix . $this->title,
@@ -176,6 +178,12 @@ class ProjectNotification extends Notification implements ShouldQueue
                 'url' => $this->url,
                 'details' => $this->emailDetails,
             ]);
+
+        if (!empty($this->ccEmails)) {
+            $mail->cc($this->ccEmails);
+        }
+
+        return $mail;
     }
 
     public function toBroadcast(object $notifiable): BroadcastMessage

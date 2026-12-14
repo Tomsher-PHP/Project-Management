@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\ProjectCreateNotificationSettingRequest;
 use App\Http\Requests\ProjectNotificationSettingRequest;
 use App\Models\Project;
 use App\Models\ProjectNotificationDefault;
 use App\Models\ProjectNotificationPreference;
 use App\Models\ProjectNotificationSetting;
+use App\Models\ProjectNotificationSettingUser;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -49,6 +51,45 @@ class ProjectNotificationSettingController extends Controller
         // Load project notification defaults for display
         $timelineDefaults = ProjectNotificationDefault::where('setting_key', ProjectNotificationSetting::NOTIFICATION_TYPE_TIMELINE_ENDING_SOON)->get();
 
+        // Load Project Create Notification setting
+        $projectCreateSetting = ProjectNotificationSetting::with(['recipients'])
+            ->where('notification_type', ProjectNotificationSetting::NOTIFICATION_TYPE_PROJECT_CREATED)
+            ->first();
+
+        if (!$projectCreateSetting) {
+            $projectCreateSetting = new ProjectNotificationSetting([
+                'notification_type' => ProjectNotificationSetting::NOTIFICATION_TYPE_PROJECT_CREATED,
+                'is_enabled' => true,
+            ]);
+            $projectCreateToUsers = [];
+            $projectCreateToEmails = '';
+            $projectCreateCcUsers = [];
+            $projectCreateCcEmails = '';
+        } else {
+            $projectCreateToUsers = $projectCreateSetting->recipients
+                ->where('recipient_type', ProjectNotificationSettingUser::RECIPIENT_TYPE_TO)
+                ->whereNotNull('user_id')
+                ->pluck('user_id')
+                ->values()
+                ->toArray();
+            $projectCreateToEmails = implode("\n", $projectCreateSetting->recipients
+                ->where('recipient_type', ProjectNotificationSettingUser::RECIPIENT_TYPE_TO)
+                ->whereNotNull('email')
+                ->pluck('email')
+                ->toArray());
+            $projectCreateCcUsers = $projectCreateSetting->recipients
+                ->where('recipient_type', ProjectNotificationSettingUser::RECIPIENT_TYPE_CC)
+                ->whereNotNull('user_id')
+                ->pluck('user_id')
+                ->values()
+                ->toArray();
+            $projectCreateCcEmails = implode("\n", $projectCreateSetting->recipients
+                ->where('recipient_type', ProjectNotificationSettingUser::RECIPIENT_TYPE_CC)
+                ->whereNotNull('email')
+                ->pluck('email')
+                ->toArray());
+        }
+
         return view('settings.project-notifications.index', [
             'setting' => $setting,
             'users' => $users,
@@ -56,6 +97,11 @@ class ProjectNotificationSettingController extends Controller
             'selectedEmails' => $selectedEmails,
             'selectedDays' => $selectedDays,
             'timelineDefaults' => $timelineDefaults,
+            'projectCreateSetting' => $projectCreateSetting,
+            'projectCreateToUsers' => $projectCreateToUsers,
+            'projectCreateToEmails' => $projectCreateToEmails,
+            'projectCreateCcUsers' => $projectCreateCcUsers,
+            'projectCreateCcEmails' => $projectCreateCcEmails,
             'currentTab' => 'notifications',
             'createPermission' => 'project_settings.create',
             'editPermission' => 'project_settings.edit',
@@ -111,6 +157,46 @@ class ProjectNotificationSettingController extends Controller
 
         return redirect()->route('settings.project-notifications.index')
             ->with('success', 'Notification settings updated successfully.');
+    }
+
+    public function storeProjectCreate(ProjectCreateNotificationSettingRequest $request)
+    {
+        $data = $request->validated();
+
+        DB::transaction(function () use ($data) {
+            $setting = ProjectNotificationSetting::create([
+                'notification_type' => ProjectNotificationSetting::NOTIFICATION_TYPE_PROJECT_CREATED,
+                'is_enabled' => $data['is_enabled'],
+                'created_by' => auth()->id(),
+            ]);
+
+            $this->syncTypedRecipients($setting, $data['to_user_ids'] ?? [], $data['to_emails'] ?? [], ProjectNotificationSettingUser::RECIPIENT_TYPE_TO);
+            $this->syncTypedRecipients($setting, $data['cc_user_ids'] ?? [], $data['cc_emails'] ?? [], ProjectNotificationSettingUser::RECIPIENT_TYPE_CC);
+        });
+
+        return redirect()->route('settings.project-notifications.index')
+            ->with('success', 'Project create notification settings created successfully.');
+    }
+
+    public function updateProjectCreate(ProjectCreateNotificationSettingRequest $request, ProjectNotificationSetting $project_notification)
+    {
+        if ($project_notification->notification_type !== ProjectNotificationSetting::NOTIFICATION_TYPE_PROJECT_CREATED) {
+            abort(404);
+        }
+
+        $data = $request->validated();
+
+        DB::transaction(function () use ($project_notification, $data) {
+            $project_notification->update([
+                'is_enabled' => $data['is_enabled'],
+            ]);
+
+            $this->syncTypedRecipients($project_notification, $data['to_user_ids'] ?? [], $data['to_emails'] ?? [], ProjectNotificationSettingUser::RECIPIENT_TYPE_TO);
+            $this->syncTypedRecipients($project_notification, $data['cc_user_ids'] ?? [], $data['cc_emails'] ?? [], ProjectNotificationSettingUser::RECIPIENT_TYPE_CC);
+        });
+
+        return redirect()->route('settings.project-notifications.index')
+            ->with('success', 'Project create notification settings updated successfully.');
     }
 
     /**
@@ -252,6 +338,68 @@ class ProjectNotificationSettingController extends Controller
                 $setting->recipients()->create([
                     'user_id' => null,
                     'email' => $email,
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Synchronize internal users and external email recipients for a specific recipient type ('to' or 'cc').
+     */
+    protected function syncTypedRecipients(ProjectNotificationSetting $setting, array $userIds, array $emails, string $recipientType): void
+    {
+        $normalizedUserIds = array_values(array_unique(array_map('intval', array_filter($userIds, fn($id) => $id !== null && $id !== ''))));
+
+        $existingUserRows = $setting->recipients()
+            ->where('recipient_type', $recipientType)
+            ->whereNotNull('user_id')
+            ->get();
+
+        foreach ($existingUserRows as $row) {
+            if (!in_array((int) $row->user_id, $normalizedUserIds, true)) {
+                $row->delete();
+            }
+        }
+
+        $storedUserIds = $existingUserRows->pluck('user_id')->map(fn($id) => (int) $id)->toArray();
+
+        foreach ($normalizedUserIds as $userId) {
+            if (!in_array($userId, $storedUserIds, true)) {
+                $setting->recipients()->create([
+                    'user_id' => $userId,
+                    'email' => null,
+                    'recipient_type' => $recipientType,
+                ]);
+            }
+        }
+
+        $normalizedEmails = [];
+        foreach ($emails as $email) {
+            $cleanEmail = strtolower(trim((string) $email));
+            if ($cleanEmail !== '' && !in_array($cleanEmail, $normalizedEmails, true)) {
+                $normalizedEmails[] = $cleanEmail;
+            }
+        }
+
+        $existingEmailRows = $setting->recipients()
+            ->where('recipient_type', $recipientType)
+            ->whereNotNull('email')
+            ->get();
+
+        foreach ($existingEmailRows as $row) {
+            if (!in_array(strtolower(trim($row->email)), $normalizedEmails, true)) {
+                $row->delete();
+            }
+        }
+
+        $storedEmails = $existingEmailRows->pluck('email')->map(fn($e) => strtolower(trim($e)))->toArray();
+
+        foreach ($normalizedEmails as $email) {
+            if (!in_array($email, $storedEmails, true)) {
+                $setting->recipients()->create([
+                    'user_id' => null,
+                    'email' => $email,
+                    'recipient_type' => $recipientType,
                 ]);
             }
         }

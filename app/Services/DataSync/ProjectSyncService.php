@@ -165,6 +165,7 @@ class ProjectSyncService
             // ==========================================
             $processedProjects = [];
             $pendingExternalScopeFiles = [];
+            $pendingCreatedNotifications = [];
 
             foreach ($projectsData as $project) {
                 if (! is_array($project)) {
@@ -362,6 +363,11 @@ class ProjectSyncService
                         ];
                     }
 
+                    $pendingCreatedNotifications[] = [
+                        'project' => $createdProject,
+                        'notify_recipients' => is_array($project['notify_recipients'] ?? null) ? $project['notify_recipients'] : [],
+                    ];
+
                     $processedProjects[] = [
                         'external_code' => $projectExternalCode,
                         'external_id' => $projectExternalId,
@@ -409,6 +415,7 @@ class ProjectSyncService
             return [
                 'response' => $response,
                 'pending_external_scope_files' => $pendingExternalScopeFiles,
+                'pending_created_notifications' => $pendingCreatedNotifications,
             ];
         });
 
@@ -424,6 +431,18 @@ class ProjectSyncService
 
         if (! empty($fileWarnings)) {
             $response['warnings'] = array_merge($response['warnings'] ?? [], $fileWarnings);
+        }
+
+        $notificationService = app(\App\Services\ProjectNotificationService::class);
+        foreach ($syncResult['pending_created_notifications'] as $item) {
+            try {
+                $notificationService->sendProjectCreatedNotification($item['project'], $item['notify_recipients']);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::error('Data Sync Project Created Notification Failed', [
+                    'project_id' => $item['project']->id ?? null,
+                    'error' => $e->getMessage(),
+                ]);
+            }
         }
 
         return $response;

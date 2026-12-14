@@ -10,12 +10,17 @@ class ProjectNotificationSettingUser extends Model
 {
     use HasFactory;
 
+    public const RECIPIENT_TYPE_TO = 'to';
+
+    public const RECIPIENT_TYPE_CC = 'cc';
+
     protected $table = 'project_notification_setting_users';
 
     protected $fillable = [
         'project_notification_setting_id',
         'user_id',
         'email',
+        'recipient_type',
     ];
 
     protected $casts = [
@@ -47,5 +52,21 @@ class ProjectNotificationSettingUser extends Model
     public function scopeOnlyEmails($query)
     {
         return $query->whereNotNull('email');
+    }
+
+    /**
+     * Scope to TO recipients.
+     */
+    public function scopeTo($query)
+    {
+        return $query->where('recipient_type', self::RECIPIENT_TYPE_TO);
+    }
+
+    /**
+     * Scope to CC recipients.
+     */
+    public function scopeCc($query)
+    {
+        return $query->where('recipient_type', self::RECIPIENT_TYPE_CC);
     }
 }
