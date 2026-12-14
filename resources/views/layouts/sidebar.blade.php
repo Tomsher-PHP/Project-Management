@@ -40,6 +40,7 @@
     $canViewTaskReports = $authUser?->can('reports.task_view');
 
     $canViewTimeTrackingReports = $authUser?->can('reports.time_tracking_view');
+    $canViewBreakWorkReports = $authUser?->can('reports.break_work_view');
     $canViewDailyReports = $authUser?->can('reports.daily_time_view');
     $canViewProductivityReports = $authUser?->can('reports.productivity_view');
 
@@ -69,7 +70,7 @@
     $hasManagementLinks = $canViewUsers || $canViewTeams || $canViewCustomers;
     $hasWorkspaceLinks = $canViewProjects || $canViewTasks || $canViewMeetings || $canViewTickets || $canViewTaskRequests || $canViewTaskTimeLogChangeRequests || $canViewBreakRequests || $canViewLeaveRequests || $canViewAppraisal || $canViewBroadcasts || $canViewAttendance || $canViewHolidays || $canViewExpenses || $canViewLeaveChangeRequests || $canViewLeaveCancelRequests;
     $hasConfigurationLinks = $canViewScheduleShift || $canViewSettings || $canViewActivityLog;
-    $canViewReports = $canViewProjectReports || $canViewMilestoneReports || $canViewSprintReports || $canViewTaskReports || $canViewProductivityReports || $canViewTimeTrackingReports || $canViewDailyReports;
+    $canViewReports = $canViewProjectReports || $canViewMilestoneReports || $canViewSprintReports || $canViewTaskReports || $canViewProductivityReports || $canViewTimeTrackingReports || $canViewBreakWorkReports || $canViewDailyReports;
 
     $isDashboardActive = request()->routeIs('dashboard');
     $isWorkspaceActive = request()->routeIs('user.workspace');
@@ -107,9 +108,10 @@
     $isProjectsReportsMenuActive = $isProjectReportActive || $isMilestoneReportActive || $isSprintReportActive || $isTaskReportActive;
 
     $isTimeTrackingReportActive = request()->routeIs('reports.time_tracking', 'reports.time_tracking.export');
+    $isBreakWorkReportActive = request()->routeIs('reports.break_work', 'reports.break_work.export');
     $isDailyReportActive = request()->routeIs('reports.daily_time', 'reports.daily_time.export');
     $isProductivityReportActive = request()->routeIs('reports.productivity', 'reports.productivity.*');
-    $isPerformanceReportsMenuActive = $isProductivityReportActive || $isTimeTrackingReportActive || $isDailyReportActive;
+    $isPerformanceReportsMenuActive = $isProductivityReportActive || $isTimeTrackingReportActive || $isBreakWorkReportActive || $isDailyReportActive;
 
     $isScheduleShiftActive = request()->routeIs('schedule.shift.*');
     $isSettingsActive = request()->routeIs('settings.*');
@@ -651,7 +653,7 @@
                     <ul class="mt-2.5">
 
                         <!-- PERFORMANCE -->
-                        @if ($canViewTimeTrackingReports || $canViewDailyReports || $canViewProductivityReports)
+                        @if ($canViewTimeTrackingReports || $canViewBreakWorkReports || $canViewDailyReports || $canViewProductivityReports)
                             <li class="item py-[8px] {{ $isPerformanceReportsMenuActive ? $sidebarItemActiveClass : $sidebarItemInactiveClass }}">
                                 <a href="javascript:void(0)" aria-expanded="{{ $isPerformanceReportsMenuActive ? 'true' : 'false' }}">
                                     <div class="flex items-center justify-between">
@@ -677,6 +679,15 @@
                                         <li>
                                             <a href="{{ route('reports.time_tracking') }}" class="text-sm inline-block py-1.5 font-medium transition-all {{ $isTimeTrackingReportActive ? $sidebarSubLinkActiveClass : $sidebarSubLinkInactiveClass }}">
                                                 Time Tracking
+                                            </a>
+                                        </li>
+                                    @endif
+
+                                    @if ($canViewBreakWorkReports)
+                                        <!-- Break-to-Work Report -->
+                                        <li>
+                                            <a href="{{ route('reports.break_work') }}" class="text-sm inline-block py-1.5 font-medium transition-all {{ $isBreakWorkReportActive ? $sidebarSubLinkActiveClass : $sidebarSubLinkInactiveClass }}">
+                                                Break work
                                             </a>
                                         </li>
                                     @endif

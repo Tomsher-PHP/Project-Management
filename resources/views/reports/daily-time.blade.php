@@ -189,7 +189,9 @@
                             </td>
 
                             <td class="col-shift_hour px-2 py-2 text-sm text-bgray-700 dark:text-bgray-300">
-                                @if (!empty($row['is_on_leave']))
+                                @if (!empty($row['is_holiday']))
+                                    <span class="inline-flex items-center text-xs font-bold text-orange-500 dark:text-orange-400">{{ $row['shift_working_hour'] }}</span>
+                                @elseif (!empty($row['is_on_leave']))
                                     <span class="inline-flex items-center text-xs font-bold {{ $safeLeaveColor ? '' : 'text-success-400 dark:text-success-300' }}" @if ($safeLeaveColor) style="color: {{ $safeLeaveColor }};" @endif>{{ $row['shift_working_hour'] }}</span>
                                 @elseif ($row['shift_working_hour'] === 'Day Off')
                                     <span class="inline-flex items-center text-xs font-bold text-amber-700 dark:text-amber-400">Day Off</span>

@@ -80,8 +80,7 @@ class ProjectController extends Controller
 
 
         $projects->getCollection()->transform(function ($project) use ($service) {
-            $timelines = $service->getTimelines($project);
-            $project->task_progress = $timelines['task_progress'];
+            $project->task_progress = $service->getTaskProgress($project);
 
             return $project;
         });
