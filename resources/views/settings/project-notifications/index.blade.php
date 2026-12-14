@@ -31,15 +31,15 @@
                                     </button>
                                 </div>
 
-                                <button type="button" id="timeline-notification-collapse-btn" class="inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-white/80 text-bgray-700 shadow-sm transition hover:bg-white dark:bg-darkblack-500 dark:text-bgray-300 dark:hover:bg-darkblack-400" aria-expanded="true" aria-controls="timeline-notification-accordion-body" aria-label="Toggle Timeline Ending Soon Notification section">
-                                    <svg id="timeline-notification-collapse-icon" class="h-5 w-5 rotate-180 transition-transform duration-200" viewBox="0 0 20 20" fill="currentColor">
+                                <button type="button" id="timeline-notification-collapse-btn" class="inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-white/80 text-bgray-700 shadow-sm transition hover:bg-white dark:bg-darkblack-500 dark:text-bgray-300 dark:hover:bg-darkblack-400" aria-expanded="false" aria-controls="timeline-notification-accordion-body" aria-label="Toggle Timeline Ending Soon Notification section">
+                                    <svg id="timeline-notification-collapse-icon" class="h-5 w-5 transition-transform duration-200" viewBox="0 0 20 20" fill="currentColor">
                                         <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
                                     </svg>
                                 </button>
                             </div>
 
                             <!-- Accordion Collapse Body -->
-                            <div id="timeline-notification-accordion-body" class="border-t border-blue-200 bg-white p-5 dark:border-darkblack-400 dark:bg-darkblack-600">
+                            <div id="timeline-notification-accordion-body" class="hidden border-t border-blue-200 bg-white p-5 dark:border-darkblack-400 dark:bg-darkblack-600">
                                 <!-- 3 fields in a single row using grid layout matching server hosting notifications -->
                                 <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
 
@@ -234,15 +234,15 @@
                                     </button>
                                 </div>
 
-                                <button type="button" id="project-create-collapse-btn" class="inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-white/80 text-bgray-700 shadow-sm transition hover:bg-white dark:bg-darkblack-500 dark:text-bgray-300 dark:hover:bg-darkblack-400" aria-expanded="true" aria-controls="project-create-accordion-body" aria-label="Toggle Project Create Notification section">
-                                    <svg id="project-create-collapse-icon" class="h-5 w-5 rotate-180 transition-transform duration-200" viewBox="0 0 20 20" fill="currentColor">
+                                <button type="button" id="project-create-collapse-btn" class="inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-white/80 text-bgray-700 shadow-sm transition hover:bg-white dark:bg-darkblack-500 dark:text-bgray-300 dark:hover:bg-darkblack-400" aria-expanded="false" aria-controls="project-create-accordion-body" aria-label="Toggle Project Create Notification section">
+                                    <svg id="project-create-collapse-icon" class="h-5 w-5 transition-transform duration-200" viewBox="0 0 20 20" fill="currentColor">
                                         <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
                                     </svg>
                                 </button>
                             </div>
 
                             <!-- Accordion Collapse Body -->
-                            <div id="project-create-accordion-body" class="border-t border-blue-200 bg-white p-5 dark:border-darkblack-400 dark:bg-darkblack-600">
+                            <div id="project-create-accordion-body" class="hidden border-t border-blue-200 bg-white p-5 dark:border-darkblack-400 dark:bg-darkblack-600">
                                 <!-- TO Recipients -->
                                 <div>
                                     <h4 class="mb-3 text-sm font-semibold text-bgray-900 dark:text-white">TO Recipients</h4>
