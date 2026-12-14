@@ -35,6 +35,20 @@ class ProjectReportAutomationService
      */
     public function prepareReportData(DailyWorkReportSetting|int $setting, ?Carbon $referenceDate = null, ?User $user = null, ?bool $allowCustomerColumns = null): array
     {
+        return $this->prepareReportDataWithProjects($setting, $referenceDate, $user, $allowCustomerColumns)['report_data'];
+    }
+
+    /**
+     * Prepare structured report data along with the underlying matched Project models.
+     *
+     * @return array{report_data: array, projects: Collection}
+     */
+    protected function prepareReportDataWithProjects(
+        DailyWorkReportSetting|int $setting,
+        ?Carbon $referenceDate = null,
+        ?User $user = null,
+        ?bool $allowCustomerColumns = null
+    ): array {
         $settingModel = $setting instanceof DailyWorkReportSetting
             ? $setting
             : DailyWorkReportSetting::query()
@@ -178,37 +192,40 @@ class ProjectReportAutomationService
         }
 
         return [
-            'metadata' => [
-                'setting_id' => $settingModel->id,
-                'setting_key' => $settingModel->setting_key,
-                'report_name' => $settingModel->report_name,
-                'frequency' => $settingModel->frequency,
-                'timezone' => $timezone,
-                'reporting_period' => $reportingPeriod,
-                'reporting_period_label' => $periodLabel,
-                'date_filter' => $dateFilter,
-                'date_filter_label' => $dateFilterLabel,
-                'selected_status_ids' => array_values(array_map('intval', (array) $statusIds)),
-                'selected_statuses' => $selectedStatusNames,
-                'selected_statuses_text' => $selectedStatusesText,
-                'period_start' => $periodStart?->toDateTimeString(),
-                'period_end' => $periodEnd?->toDateTimeString(),
-                'generated_at' => $now->toDateTimeString(),
-                'generated_at_display' => $now->format('d M Y, h:i A (T)'),
-                'total_projects' => count($projectRows),
-                'total_rows' => count($flatRows),
-                'is_empty' => empty($projectRows),
-                'has_customer_columns' => $canViewCustomer,
-            ],
-            'columns' => $resolvedColumns,
-            'headers' => array_values($resolvedColumns),
-            'column_keys' => $columnKeys,
-            'projects' => $projectRows,
-            'flat_rows' => $flatRows,
-            'stats' => [
-                'total_projects' => count($projectRows),
-                'total_timelines' => $totalTimelinesCount,
-                'projects_with_multiple_timelines' => $multipleTimelinesCount,
+            'projects' => $projects,
+            'report_data' => [
+                'metadata' => [
+                    'setting_id' => $settingModel->id,
+                    'setting_key' => $settingModel->setting_key,
+                    'report_name' => $settingModel->report_name,
+                    'frequency' => $settingModel->frequency,
+                    'timezone' => $timezone,
+                    'reporting_period' => $reportingPeriod,
+                    'reporting_period_label' => $periodLabel,
+                    'date_filter' => $dateFilter,
+                    'date_filter_label' => $dateFilterLabel,
+                    'selected_status_ids' => array_values(array_map('intval', (array) $statusIds)),
+                    'selected_statuses' => $selectedStatusNames,
+                    'selected_statuses_text' => $selectedStatusesText,
+                    'period_start' => $periodStart?->toDateTimeString(),
+                    'period_end' => $periodEnd?->toDateTimeString(),
+                    'generated_at' => $now->toDateTimeString(),
+                    'generated_at_display' => $now->format('d M Y, h:i A (T)'),
+                    'total_projects' => count($projectRows),
+                    'total_rows' => count($flatRows),
+                    'is_empty' => empty($projectRows),
+                    'has_customer_columns' => $canViewCustomer,
+                ],
+                'columns' => $resolvedColumns,
+                'headers' => array_values($resolvedColumns),
+                'column_keys' => $columnKeys,
+                'projects' => $projectRows,
+                'flat_rows' => $flatRows,
+                'stats' => [
+                    'total_projects' => count($projectRows),
+                    'total_timelines' => $totalTimelinesCount,
+                    'projects_with_multiple_timelines' => $multipleTimelinesCount,
+                ],
             ],
         ];
     }
@@ -240,8 +257,9 @@ class ProjectReportAutomationService
 
         // 3. Eager Loading & Milestones count
         $query->with([
-            'customer:id,name',
-            'salesPerson:id,name',
+            'customer:id,name,sales_person_id',
+            'customer.salesPerson:id,name,email,is_active',
+            'salesPerson:id,name,email,is_active',
             'projectStatus:id,name,color',
             'projectStage:id,name,color',
             'projectTimelines' => fn($tQuery) => $tQuery
@@ -739,6 +757,99 @@ class ProjectReportAutomationService
     }
 
     /**
+     * Determine whether Project Sales Person delivery is enabled for this configuration.
+     */
+    public function shouldIncludeSalesPerson(DailyWorkReportSetting $setting): bool
+    {
+        return (bool) data_get($setting->settings, 'recipients.include_sales_person', false);
+    }
+
+    /**
+     * Resolve the eligible sales person User for a project (project salesPerson -> customer salesPerson).
+     */
+    public function resolveProjectSalesPerson(Project $project): ?User
+    {
+        $salesPerson = $project->salesPerson ?? $project->customer?->salesPerson;
+
+        if (! $salesPerson || ! $salesPerson->is_active) {
+            return null;
+        }
+
+        $email = mb_strtolower(trim((string) $salesPerson->email));
+        if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return null;
+        }
+
+        return $salesPerson;
+    }
+
+    /**
+     * Group matching project IDs by unique sales person email.
+     */
+    public function resolveSalesPersonRecipients(Collection $projects): Collection
+    {
+        $grouped = [];
+
+        foreach ($projects as $project) {
+            $salesPerson = $this->resolveProjectSalesPerson($project);
+            if (! $salesPerson) {
+                continue;
+            }
+
+            $email = mb_strtolower(trim((string) $salesPerson->email));
+
+            if (! isset($grouped[$email])) {
+                $grouped[$email] = [
+                    'email' => $email,
+                    'name' => trim((string) ($salesPerson->name ?? '')) ?: null,
+                    'user_id' => $salesPerson->id,
+                    'project_ids' => [],
+                ];
+            }
+
+            if (! in_array($project->id, $grouped[$email]['project_ids'], true)) {
+                $grouped[$email]['project_ids'][] = $project->id;
+            }
+        }
+
+        return collect(array_values($grouped));
+    }
+
+    /**
+     * Create per-sales-person delivery records for a parent report log.
+     */
+    public function createSalesPersonDeliveriesForLog(DailyWorkReportLog $log, Collection $salesPersonRecipients): Collection
+    {
+        $created = collect();
+
+        foreach ($salesPersonRecipients as $entry) {
+            $email = $entry['email'];
+
+            $delivery = DailyWorkReportDelivery::firstOrCreate(
+                [
+                    'daily_work_report_log_id' => $log->id,
+                    'recipient_email' => $email,
+                ],
+                [
+                    'recipient_name' => $entry['name'] ?? 'Sales Person',
+                    'recipient_type' => 'sales_person',
+                    'recipient_sources' => [
+                        'to' => [$email],
+                        'cc' => [],
+                        'sales_person_id' => $entry['user_id'],
+                        'project_ids' => $entry['project_ids'],
+                    ],
+                    'status' => 'pending',
+                ]
+            );
+
+            $created->push($delivery);
+        }
+
+        return $created;
+    }
+
+    /**
      * Create delivery records for a parent report log based on resolved recipients (returns single delivery in collection).
      */
     public function createDeliveriesForLog(DailyWorkReportLog $log, Collection|array $recipients): Collection
@@ -873,9 +984,10 @@ class ProjectReportAutomationService
                 return $existing;
             }
 
-            // 1. Condition 1: Check Eligible Recipients
+            // 1. Condition 1: Check Eligible Recipients (unless dynamic sales person delivery is enabled)
+            $includeSalesPerson = $this->shouldIncludeSalesPerson($settingModel);
             $recipients = $this->resolveRecipients($settingModel, $reportDate);
-            if ($recipients->isEmpty()) {
+            if ($recipients->isEmpty() && ! $includeSalesPerson) {
                 return DailyWorkReportLog::create([
                     'report_setting_id' => $settingModel->id,
                     'user_id' => null,
@@ -900,7 +1012,9 @@ class ProjectReportAutomationService
             }
 
             // 2. Prepare Report Data
-            $reportData = $this->prepareReportData($settingModel, $referenceDate);
+            $prepared = $this->prepareReportDataWithProjects($settingModel, $referenceDate);
+            $reportData = $prepared['report_data'];
+            $matchedProjects = $prepared['projects'];
 
             // 3. Condition 2: Check Matching Projects
             $totalProjects = (int) data_get($reportData, 'metadata.total_projects', count($reportData['projects'] ?? []));
@@ -933,6 +1047,28 @@ class ProjectReportAutomationService
                 ]);
             }
 
+            $salesPersonRecipients = $includeSalesPerson
+                ? $this->resolveSalesPersonRecipients($matchedProjects)
+                : collect();
+
+            if ($recipients->isEmpty() && $salesPersonRecipients->isEmpty()) {
+                return DailyWorkReportLog::create([
+                    'report_setting_id' => $settingModel->id,
+                    'user_id' => null,
+                    'report_date' => $reportDate,
+                    'period_start' => $reportData['metadata']['period_start'] ?? $now->copy()->startOfDay(),
+                    'period_end' => $reportData['metadata']['period_end'] ?? $now->copy()->endOfDay(),
+                    'report_type' => $frequency,
+                    'report_key' => 'project_report',
+                    'status' => 'skipped',
+                    'report_data' => null,
+                    'recipients_snapshot' => $recipientsSnapshot,
+                    'generated_at' => $generatedAt,
+                    'completed_at' => $generatedAt->copy(),
+                    'last_error' => 'Skipped: No eligible recipients configured.',
+                ]);
+            }
+
             try {
                 $log = DailyWorkReportLog::create([
                     'report_setting_id' => $settingModel->id,
@@ -949,8 +1085,14 @@ class ProjectReportAutomationService
                     'completed_at' => null,
                 ]);
 
-                // Create exactly one delivery record for this report occurrence
-                $this->createDeliveryForLog($log, $partitioned);
+                if ($recipients->isNotEmpty()) {
+                    $this->createDeliveryForLog($log, $partitioned);
+                }
+
+                if ($salesPersonRecipients->isNotEmpty()) {
+                    $this->createSalesPersonDeliveriesForLog($log, $salesPersonRecipients);
+                }
+
                 $this->dispatchDeliveries($log);
 
                 return $log;

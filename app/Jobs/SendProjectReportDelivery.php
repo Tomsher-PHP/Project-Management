@@ -49,16 +49,24 @@ class SendProjectReportDelivery implements ShouldQueue
                 throw new RuntimeException('Report data snapshot not found in report log.');
             }
 
-            // Resolve TO and CC recipients from log snapshot or delivery sources
-            $toRecipients = data_get($reportLog->recipients_snapshot, 'to', []);
-            $ccRecipients = data_get($reportLog->recipients_snapshot, 'cc', []);
+            $isSalesPersonDelivery = $delivery->recipient_type === 'sales_person';
 
-            if (empty($toRecipients)) {
+            // Resolve TO and CC recipients
+            if ($isSalesPersonDelivery) {
                 $sourcesTo = data_get($delivery->recipient_sources, 'to', []);
                 $toRecipients = ! empty($sourcesTo) ? $sourcesTo : [$delivery->recipient_email];
-            }
-            if (empty($ccRecipients)) {
-                $ccRecipients = data_get($delivery->recipient_sources, 'cc', []);
+                $ccRecipients = [];
+            } else {
+                $toRecipients = data_get($reportLog->recipients_snapshot, 'to', []);
+                $ccRecipients = data_get($reportLog->recipients_snapshot, 'cc', []);
+
+                if (empty($toRecipients)) {
+                    $sourcesTo = data_get($delivery->recipient_sources, 'to', []);
+                    $toRecipients = ! empty($sourcesTo) ? $sourcesTo : [$delivery->recipient_email];
+                }
+                if (empty($ccRecipients)) {
+                    $ccRecipients = data_get($delivery->recipient_sources, 'cc', []);
+                }
             }
 
             $toEmails = collect($toRecipients)
@@ -94,7 +102,17 @@ class SendProjectReportDelivery implements ShouldQueue
                 $mail->cc($ccEmails);
             }
 
-            $mail->send(new ProjectReportMail($reportLog));
+            $mailable = $isSalesPersonDelivery
+                ? new ProjectReportMail(
+                    $this->filterReportDataByProjectIds(
+                        (array) $reportLog->report_data,
+                        (array) data_get($delivery->recipient_sources, 'project_ids', [])
+                    ),
+                    $reportLog
+                )
+                : new ProjectReportMail($reportLog);
+
+            $mail->send($mailable);
 
             $delivery->update([
                 'status' => 'sent',
@@ -186,6 +204,33 @@ class SendProjectReportDelivery implements ShouldQueue
                 'completed_at' => $completedAt,
             ]);
         });
+    }
+
+    /**
+     * Filter report_data snapshot to include only the specified project IDs.
+     */
+    private function filterReportDataByProjectIds(array $reportData, array $projectIds): array
+    {
+        $allowedIds = array_values(array_map('intval', $projectIds));
+
+        $projects = array_values(array_filter(
+            (array) ($reportData['projects'] ?? []),
+            fn ($row) => in_array((int) ($row['id'] ?? 0), $allowedIds, true)
+        ));
+
+        $flatRows = array_values(array_filter(
+            (array) ($reportData['flat_rows'] ?? []),
+            fn ($row) => in_array((int) ($row['project_id'] ?? 0), $allowedIds, true)
+        ));
+
+        $reportData['projects'] = $projects;
+        $reportData['flat_rows'] = $flatRows;
+        $reportData['metadata']['total_projects'] = count($projects);
+        $reportData['metadata']['total_rows'] = count($flatRows);
+        $reportData['metadata']['is_empty'] = empty($projects);
+        $reportData['stats']['total_projects'] = count($projects);
+
+        return $reportData;
     }
 
     /**

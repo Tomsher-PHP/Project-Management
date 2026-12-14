@@ -99,6 +99,8 @@ function initProjectReportRecipients() {
 
                 const count = res.count ?? res.recipients?.length ?? 0;
                 countBadge.text(`${count} ${count === 1 ? 'recipient' : 'recipients'}`);
+
+                $('#recipient-include-sales-person').prop('checked', !!res.include_sales_person);
             },
             error: function (xhr) {
                 Alert.error(xhr.responseJSON?.message || 'Failed to load recipients for this configuration.', 'Error');
