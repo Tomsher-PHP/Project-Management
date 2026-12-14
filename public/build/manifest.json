@@ -105,11 +105,11 @@
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-rWJS-ciF.css",
+    "file": "assets/app-BrLISdrd.css",
     "src": "resources/css/app.css"
   },
   "resources/css/customer-portal/app.css": {
-    "file": "assets/app-tE-dOAGA.css",
+    "file": "assets/app-OqzmJevW.css",
     "src": "resources/css/customer-portal/app.css",
     "isEntry": true,
     "name": "app",
@@ -428,7 +428,7 @@
     "isEntry": true
   },
   "resources/js/modules/projects/imports/project-imports.js": {
-    "file": "assets/project-imports-DBHzFLiD.js",
+    "file": "assets/project-imports-Bo6skqdj.js",
     "name": "project-imports",
     "src": "resources/js/modules/projects/imports/project-imports.js",
     "isEntry": true
@@ -585,7 +585,7 @@
     ]
   },
   "resources/js/modules/task-detail.js": {
-    "file": "assets/task-detail-BMEWiMks.js",
+    "file": "assets/task-detail-C1imPYJs.js",
     "name": "task-detail",
     "src": "resources/js/modules/task-detail.js",
     "isEntry": true,

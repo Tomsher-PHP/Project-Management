@@ -274,7 +274,11 @@
                             </td>
 
                             <td class="px-4 py-2 text-sm text-bgray-700 dark:text-bgray-300 col-end_time">
-                                @appTime($report->ended_at)
+                                @if ($report->is_running)
+                                    <span class="font-semibold text-success-300">Running</span>
+                                @else
+                                    @appTime($report->ended_at)
+                                @endif
                             </td>
 
                             <td class="px-4 py-2 text-sm font-medium text-bgray-900 dark:text-bgray-300 col-duration">

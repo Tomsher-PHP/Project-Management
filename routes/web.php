@@ -16,6 +16,7 @@ use App\Http\Controllers\CommonController;
 use App\Http\Controllers\CompanyExpensesSettingsController;
 use App\Http\Controllers\ConfigurationController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\CustomerImportController;
 use App\Http\Controllers\CustomerRestoreController;
 use App\Http\Controllers\DailyWorkReportPreviewController;
 use App\Http\Controllers\DailyWorkReportSettingsController;
@@ -418,6 +419,7 @@ Route::middleware([
             Route::patch('/users/individual-preference', 'updateUserPreference')->middleware('permission.type:report_settings.manage')->name('users.individual-preference');
         });
 
+        // Project Report Settings
         Route::prefix('project-reports')->name('project-reports.')->controller(ProjectReportSettingsController::class)->group(function () {
             Route::get('/', 'index')->middleware('permission.type:report_settings.manage')->name('index');
             Route::post('/', 'store')->middleware('permission.type:report_settings.manage')->name('store');
@@ -524,6 +526,15 @@ Route::middleware([
 
     // Customer Routes
     Route::get('/customers/export', [CustomerController::class, 'export'])->name('customers.export')->middleware(['permission.type:customer.view', 'permission.type:customer.export']);
+    Route::prefix('customers/import')->as('customers.import.')->group(function () {
+        Route::get('/', [CustomerImportController::class, 'index'])->name('index');
+        Route::get('history', [CustomerImportController::class, 'history'])->name('history');
+        Route::get('{module}/template', [CustomerImportController::class, 'downloadTemplate'])->name('template');
+        Route::post('{module}/process', [CustomerImportController::class, 'startImport'])->name('process');
+        Route::get('{module}/status/{import}', [CustomerImportController::class, 'importStatus'])->name('status');
+        Route::get('{module}/download-failed/{import}', [CustomerImportController::class, 'downloadFailedRows'])->name('download.failed');
+        Route::get('{module}/download-results/{import}', [CustomerImportController::class, 'downloadAllResults'])->name('download.results');
+    });
     Route::patch('/customers/toggle-status', [CustomerController::class, 'toggleStatus'])->name('customers.toggleStatus')->middleware('permission.type:customer.edit');
     Route::patch('/customers/{customer}/profile-grade', [CustomerController::class, 'updateProfileGrade'])->name('customers.profile-grade.update')->middleware('permission.type:customer.edit');
     Route::resource('customers', CustomerController::class)->middleware('permission.type:customer.create')->only(['create', 'store']);
@@ -818,6 +829,10 @@ Route::middleware([
         // TIME TRACKING::PERFORMANCE REPORT
         Route::get('/time-tracking-report', [ReportController::class, 'timeTracking'])->middleware('permission.type:reports.time_tracking_view')->name('time_tracking');
         Route::get('/time-tracking/export', [ReportController::class, 'timeTrackingExport'])->middleware('permission.type:reports.time_tracking_export')->name('time_tracking.export');
+
+        // BREAK WORK::PERFORMANCE REPORT
+        Route::get('/break-work-report', [ReportController::class, 'breakWork'])->middleware('permission.type:reports.break_work_view')->name('break_work');
+        Route::get('/break-work/export', [ReportController::class, 'breakWorkExport'])->middleware('permission.type:reports.break_work_export')->name('break_work.export');
 
         // DAILY TIME::PERFORMANCE REPORT
         Route::get('/daily-time-report', [ReportController::class, 'dailyTime'])->middleware('permission.type:reports.daily_time_view')->name('daily_time');

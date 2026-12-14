@@ -10,7 +10,9 @@ use App\Models\Customer;
 use App\Models\Project;
 use App\Models\ProjectCategory;
 use App\Models\ProjectStatus;
+use App\Models\ServiceType;
 use App\Models\Task;
+use App\Services\Reports\BreakWorkReportService;
 use App\Services\Reports\DailyTimeReportService;
 use App\Services\Reports\MilestoneReportService;
 use App\Services\Reports\ProductivityReportService;
@@ -90,6 +92,7 @@ class ReportController extends Controller
         $statuses = ProjectStatus::active()->orderBy('sort_order', 'asc')->get();
         $priorities = config('project_constants.project_priorities');
         $types = config('project_constants.project_flows');
+        $serviceTypes = ServiceType::active()->orderBy('sort_order', 'asc')->get();
         $projectCategories = ProjectCategory::orderBy('name', 'asc')->get();
 
         // Project dropdown filter
@@ -114,6 +117,7 @@ class ReportController extends Controller
             'statuses',
             'priorities',
             'types',
+            'serviceTypes',
             'projectCategories',
             'projectsFilter',
             'columns',
@@ -396,6 +400,46 @@ class ReportController extends Controller
     public function timeTrackingExport(Request $request)
     {
         return app(TimeTrackingReportService::class)->export($request);
+    }
+
+    /** ============ Performance::Break Work ============ */
+
+    // BREAK-TO-WORK REPORT
+    public function breakWork(Request $request)
+    {
+        $this->pageTitle = 'Break-to-Work Report';
+
+        view()->share([
+            'pageTitle' => $this->pageTitle,
+        ]);
+
+        $reportService = app(BreakWorkReportService::class);
+
+        $perPage = $reportService->resolvePerPage($request);
+        $reports = $reportService->getReports($request, $perPage);
+        $dailyStats = $reportService->getSummaryStats($request);
+        $columns = $reportService->getColumnLabels();
+        $users = $reportService->getFilterUsers($request);
+        $teams = $reportService->getFilterTeams($request);
+        $teamUserDependencies = $reportService->getTeamUserDependencies($request);
+        $canExport = $reportService->canExport($request);
+
+        return view('reports.break-work', compact(
+            'reports',
+            'perPage',
+            'dailyStats',
+            'columns',
+            'users',
+            'teams',
+            'teamUserDependencies',
+            'canExport'
+        ));
+    }
+
+    // BREAK-TO-WORK REPORT EXPORT
+    public function breakWorkExport(Request $request)
+    {
+        return app(BreakWorkReportService::class)->export($request);
     }
 
     /** ============ Performance::Daily Time ============ */

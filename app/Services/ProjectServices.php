@@ -562,7 +562,7 @@ class ProjectServices
         });
     }
 
-    public function getTimelines(Project $project): array
+    public function getTaskProgress(Project $project): array
     {
         $displayTimeline = $project->display_timeline;
 
@@ -586,19 +586,135 @@ class ProjectServices
             ? (int) round(($completedEstimatedSeconds / $totalEstimatedSeconds) * 100)
             : 0;
 
+        return [
+            'percentage' => min(max($taskCompletionPercentage, 0), 100),
+            'completed_hours' => round($completedEstimatedSeconds / 3600, 2),
+            'total_hours' => round($totalEstimatedSeconds / 3600, 2),
+        ];
+    }
+
+    public function getTimelines(Project $project): array
+    {
+        $project->loadMissing('projectStatus');
+        $displayTimeline = $project->display_timeline;
+
         $startDate = $displayTimeline?->start_date ?? $project->start_date;
         $endDate = $displayTimeline?->end_date ?? $project->end_date;
         $customerEndDate = $displayTimeline?->customer_end_date;
 
+        $isCompleted = $this->isCompletedProjectStatus($project->projectStatus);
+        $completionDetails = $isCompleted ? $this->getActualCompletionDetails($project) : null;
+        $actualCompletionTimestamp = $completionDetails['date'] ?? null;
+        $completionStatusName = $completionDetails['status_name'] ?? null;
+        $actualCompletionDate = $actualCompletionTimestamp?->copy()->startOfDay();
+        $today = now($this->getTimelineTimezone())->startOfDay();
+
+        $comparisonDate = $isCompleted ? $actualCompletionDate : $today;
+        $internalDeadlineExceeded = false;
+
+        if (! $isCompleted && $startDate && $endDate) {
+            $start = $startDate->copy()->startOfDay();
+            $internalDeadline = $endDate->copy()->startOfDay();
+
+            if ($internalDeadline->greaterThanOrEqualTo($start) && $today->greaterThan($internalDeadline)) {
+                $internalDeadlineExceeded = true;
+            }
+        }
+
         return [
-            'projectTimeline' => $this->buildTimeline($startDate, $endDate),
-            'customerTimeline' => $this->buildTimeline($startDate, $customerEndDate),
-            'task_progress' => [
-                'percentage' => min(max($taskCompletionPercentage, 0), 100),
-                'completed_hours' => round($completedEstimatedSeconds / 3600, 2),
-                'total_hours' => round($totalEstimatedSeconds / 3600, 2),
-            ],
+            'projectTimeline' => $this->buildTimeline(
+                'project',
+                $startDate,
+                $endDate,
+                $isCompleted,
+                $comparisonDate,
+                $actualCompletionDate,
+                false,
+                $completionStatusName
+            ),
+            'customerTimeline' => $this->buildTimeline(
+                'customer',
+                $startDate,
+                $customerEndDate,
+                $isCompleted,
+                $comparisonDate,
+                $actualCompletionDate,
+                $internalDeadlineExceeded,
+                $completionStatusName
+            ),
+            'task_progress' => $this->getTaskProgress($project),
         ];
+    }
+
+    public function isCompletedProjectStatus(?ProjectStatus $status): bool
+    {
+        return $status?->isCompleted() ?? false;
+    }
+
+    public function getActualCompletionDate(Project $project): ?Carbon
+    {
+        return $this->getActualCompletionDetails($project)['date'] ?? null;
+    }
+
+    /**
+     * @return array{date: ?Carbon, status_name: ?string}|null
+     */
+    private function getActualCompletionDetails(Project $project): ?array
+    {
+        $project->loadMissing('projectStatus');
+
+        if (! $this->isCompletedProjectStatus($project->projectStatus)) {
+            return null;
+        }
+
+        $histories = $project->statusHistories()
+            ->reorder()
+            ->orderByDesc('added_at')
+            ->orderByDesc('id')
+            ->with([
+                'status:id,name,type,is_completed',
+                'fromStatus:id,type,is_completed',
+            ])
+            ->get(['id', 'project_id', 'from_status_id', 'status_id', 'added_at']);
+
+        if ($histories->isEmpty()) {
+            return null;
+        }
+
+        $latestHistory = $histories->first();
+        if ((int) $latestHistory->status_id !== (int) $project->status_id) {
+            return null;
+        }
+
+        foreach ($histories as $history) {
+            if (! $this->isCompletedProjectStatus($history->status)) {
+                return null;
+            }
+
+            if ($history->from_status_id === null) {
+                $date = $this->convertStoredTimestampToConfigTimezone($history->added_at);
+
+                return $date ? [
+                    'date' => $date,
+                    'status_name' => $history->status?->name,
+                ] : null;
+            }
+
+            if ($history->fromStatus === null) {
+                return null;
+            }
+
+            if (! $this->isCompletedProjectStatus($history->fromStatus)) {
+                $date = $this->convertStoredTimestampToConfigTimezone($history->added_at);
+
+                return $date ? [
+                    'date' => $date,
+                    'status_name' => $history->status?->name,
+                ] : null;
+            }
+        }
+
+        return null;
     }
 
     public function uploadFile(Project $project, array $data, $category = null)
@@ -1209,65 +1325,233 @@ class ProjectServices
             });
     }
 
-    private function buildTimeline(?Carbon $startDate, ?Carbon $targetDate): array
+    private function getTimelineTimezone(): string
     {
-        $dateFormat = config('constants.date_format');
-        $today = now(config('constants.timezone'))->startOfDay();
+        return (string) config('constants.timezone', config('app.timezone', 'UTC'));
+    }
 
-        if (! $startDate || ! $targetDate) {
+    private function buildTimeline(
+        string $type,
+        ?Carbon $startDate,
+        ?Carbon $deadlineDate,
+        bool $isCompleted,
+        ?Carbon $comparisonDate,
+        ?Carbon $actualCompletionDate,
+        bool $internalDeadlineExceeded = false,
+        ?string $completionStatusName = null
+    ): array {
+        $dateFormat = (string) config('constants.date_format', 'Y-m-d');
+        $start = $startDate?->copy()->startOfDay();
+        $deadline = $deadlineDate?->copy()->startOfDay();
+        $startLabel = $start?->format($dateFormat) ?? '--';
+        $endLabel = $deadline?->format($dateFormat) ?? '--';
+        $deadlineFieldLabel = $type === 'customer' ? 'Customer End Date' : 'End Date';
+
+        $makeTimelineResult = function (
+            int $percentage,
+            string $color,
+            string $label,
+            string $displayText,
+            string $tooltip,
+            bool $isAvailable,
+            int $remainingDays = 0,
+            int $overdueDays = 0,
+            int $earlyDays = 0,
+            int $lateDays = 0
+        ) use ($start, $deadline, $actualCompletionDate, $comparisonDate, $isCompleted, $startLabel, $endLabel, $dateFormat, $completionStatusName): array {
+            [$barClass, $textClass] = match ($color) {
+                'blue' => ['bg-blue-500', 'text-blue-600 dark:text-blue-400'],
+                'orange' => ['bg-orange-400', 'text-orange-500 dark:text-orange-400'],
+                'red' => ['bg-red-500', 'text-red-500 dark:text-red-400'],
+                'green' => ['bg-success-300', 'text-success-400 dark:text-success-300'],
+                default => ['bg-gray-300 dark:bg-darkblack-400', 'text-bgray-700 dark:text-bgray-300'],
+            };
+
             return [
-                'percentage' => 0,
-                'bar_class' => 'bg-gray-300',
-                'text_class' => 'text-bgray-700 dark:text-bgray-300',
-                'start_label' => $startDate?->format($dateFormat) ?? '--',
-                'end_label' => $targetDate?->format($dateFormat) ?? '--',
+                'percentage' => $percentage,
+                'color' => $color,
+                'bar_class' => $barClass,
+                'text_class' => $textClass,
+                'label' => $label,
+                'display_text' => $displayText,
+                'tooltip' => $tooltip,
+                'start_label' => $startLabel,
+                'end_label' => $endLabel,
+                'start_date' => $start?->toDateString(),
+                'deadline_date' => $deadline?->toDateString(),
+                'completion_date' => $actualCompletionDate?->toDateString(),
+                'completion_label' => $actualCompletionDate?->format($dateFormat),
+                'completion_status_name' => $completionStatusName,
+                'comparison_date' => $comparisonDate?->toDateString(),
+                'remaining_days' => $remainingDays,
+                'overdue_days' => $overdueDays,
+                'early_days' => $earlyDays,
+                'late_days' => $lateDays,
+                'is_completed' => $isCompleted,
+                'is_available' => $isAvailable,
             ];
+        };
+
+        if (! $start) {
+            return $makeTimelineResult(
+                0,
+                'grey',
+                'No start date',
+                'No start date',
+                "Start Date: --\n{$deadlineFieldLabel}: {$endLabel}\nStatus: No start date",
+                false
+            );
         }
 
-        $start = $startDate->copy()->startOfDay();
-        $target = $targetDate->copy()->startOfDay();
-
-        if ($target->lessThanOrEqualTo($start)) {
-            return [
-                'percentage' => 100,
-                'bar_class' => 'bg-red-500',
-                'text_class' => 'text-red-500',
-                'start_label' => $start->format($dateFormat),
-                'end_label' => $target->format($dateFormat),
-            ];
+        if (! $deadline) {
+            return $makeTimelineResult(
+                0,
+                'grey',
+                'No deadline',
+                'No deadline',
+                "Start Date: {$startLabel}\n{$deadlineFieldLabel}: --\nStatus: No deadline",
+                false
+            );
         }
 
-        $totalDays = max($start->diffInDays($target), 1);
-
-        if ($today->lessThan($start)) {
-            $percentage = 0;
-        } elseif ($today->greaterThanOrEqualTo($target)) {
-            $percentage = 100;
-        } else {
-            $percentage = (int) round(($start->diffInDays($today) / $totalDays) * 100);
+        if ($deadline->lessThan($start)) {
+            return $makeTimelineResult(
+                0,
+                'grey',
+                'Invalid dates',
+                'Invalid dates',
+                "Start Date: {$startLabel}\n{$deadlineFieldLabel}: {$endLabel}\nStatus: Invalid dates",
+                false
+            );
         }
 
-        if ($percentage <= 25) {
-            $barClass = 'bg-success-300';
-            $textClass = 'text-success-400';
-        } elseif ($percentage <= 50) {
-            $barClass = 'bg-yellow-400';
-            $textClass = 'text-yellow-500';
-        } elseif ($percentage <= 75) {
-            $barClass = 'bg-orange-400';
-            $textClass = 'text-orange-500';
-        } else {
-            $barClass = 'bg-red-500';
-            $textClass = 'text-red-500';
+        if ($isCompleted && ! $comparisonDate) {
+            return $makeTimelineResult(
+                0,
+                'grey',
+                'Date unavailable',
+                'Date unavailable',
+                "Project Status: Completed\nCompletion Date: Unavailable\nStatus: Actual completion date could not be determined from status history.",
+                false
+            );
         }
 
-        return [
-            'percentage' => $percentage,
-            'bar_class' => $barClass,
-            'text_class' => $textClass,
-            'start_label' => $start->format($dateFormat),
-            'end_label' => $target->format($dateFormat),
-        ];
+        if ($isCompleted && $comparisonDate->lessThan($start)) {
+            $completionLabel = $comparisonDate->format($dateFormat);
+
+            return $makeTimelineResult(
+                0,
+                'grey',
+                'Invalid dates',
+                'Invalid dates',
+                "Start Date: {$startLabel}\n{$deadlineFieldLabel}: {$endLabel}\nCompleted On: {$completionLabel}\nStatus: Invalid dates",
+                false
+            );
+        }
+
+        if ($isCompleted) {
+            $completionLabel = $comparisonDate->format($dateFormat);
+
+            if ($comparisonDate->lessThan($deadline)) {
+                $earlyDays = (int) $comparisonDate->diffInDays($deadline);
+                $label = $earlyDays . ' ' . ($earlyDays === 1 ? 'day' : 'days') . ' early';
+
+                return $makeTimelineResult(
+                    100,
+                    'green',
+                    $label,
+                    "100% · {$label}",
+                    "Start Date: {$startLabel}\n{$deadlineFieldLabel}: {$endLabel}\nCompleted On: {$completionLabel}\nStatus: Completed {$label}",
+                    true,
+                    earlyDays: $earlyDays
+                );
+            }
+
+            if ($comparisonDate->equalTo($deadline)) {
+                return $makeTimelineResult(
+                    100,
+                    'green',
+                    'On time',
+                    '100% · On time',
+                    "Start Date: {$startLabel}\n{$deadlineFieldLabel}: {$endLabel}\nCompleted On: {$completionLabel}\nStatus: Completed on time",
+                    true
+                );
+            }
+
+            $lateDays = (int) $deadline->diffInDays($comparisonDate);
+            $label = $lateDays . ' ' . ($lateDays === 1 ? 'day' : 'days') . ' late';
+
+            return $makeTimelineResult(
+                100,
+                'red',
+                $label,
+                "100% · {$label}",
+                "Start Date: {$startLabel}\n{$deadlineFieldLabel}: {$endLabel}\nCompleted On: {$completionLabel}\nStatus: Completed {$label}",
+                true,
+                lateDays: $lateDays
+            );
+        }
+
+        // Non-completed project
+        if ($comparisonDate->lessThan($start)) {
+            return $makeTimelineResult(
+                0,
+                'grey',
+                'Not started',
+                '0% · Not started',
+                "Start Date: {$startLabel}\n{$deadlineFieldLabel}: {$endLabel}\nElapsed Timeline: 0%\nStatus: Not started",
+                true
+            );
+        }
+
+        if ($comparisonDate->greaterThan($deadline)) {
+            $overdueDays = (int) $deadline->diffInDays($comparisonDate);
+            $label = $overdueDays . ' ' . ($overdueDays === 1 ? 'day' : 'days') . ' overdue';
+
+            return $makeTimelineResult(
+                100,
+                'red',
+                $label,
+                "100% · {$label}",
+                "Start Date: {$startLabel}\n{$deadlineFieldLabel}: {$endLabel}\nElapsed Timeline: 100%\nStatus: {$label}",
+                true,
+                overdueDays: $overdueDays
+            );
+        }
+
+        $withinDeadlineColor = ($type === 'customer' && $internalDeadlineExceeded) ? 'orange' : 'blue';
+
+        if ($comparisonDate->equalTo($deadline)) {
+            return $makeTimelineResult(
+                100,
+                $withinDeadlineColor,
+                'Due today',
+                '100% · Due today',
+                "Start Date: {$startLabel}\n{$deadlineFieldLabel}: {$endLabel}\nElapsed Timeline: 100%\nStatus: Due today",
+                true
+            );
+        }
+
+        $totalDays = max((int) $start->diffInDays($deadline), 1);
+        $elapsedDays = (int) $start->diffInDays($comparisonDate);
+        $percentage = (int) round(($elapsedDays / $totalDays) * 100);
+        if ($percentage >= 100) {
+            $percentage = 99;
+        }
+        $percentage = max($percentage, 0);
+
+        $remainingDays = (int) $comparisonDate->diffInDays($deadline);
+        $label = $remainingDays . ' ' . ($remainingDays === 1 ? 'day' : 'days') . ' left';
+
+        return $makeTimelineResult(
+            $percentage,
+            $withinDeadlineColor,
+            $label,
+            "{$percentage}% · {$label}",
+            "Start Date: {$startLabel}\n{$deadlineFieldLabel}: {$endLabel}\nElapsed Timeline: {$percentage}%\nStatus: {$label}",
+            true,
+            remainingDays: $remainingDays
+        );
     }
 
     private function resolveHistoryAddedAt(?string $date): ?Carbon

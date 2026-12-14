@@ -5,6 +5,7 @@ namespace App\Services\DataSync;
 use App\Models\Customer;
 use App\Models\DataSyncEntityMapping;
 use App\Models\Project;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use InvalidArgumentException;
@@ -101,6 +102,23 @@ class ExternalEntityMappingService
         ?string $externalId
     ): ?DataSyncEntityMapping {
         return $this->findMapping($apiClientId, DataSyncEntityMapping::ENTITY_TYPE_PROJECT, $externalCode, $externalId);
+    }
+
+    /**
+     * Find all existing mappings for a local entity under an API client.
+     *
+     * @return Collection<int, DataSyncEntityMapping>
+     */
+    public function findMappingsByLocalId(
+        int $apiClientId,
+        string $entityType,
+        int $localId
+    ): Collection {
+        return DataSyncEntityMapping::query()
+            ->where('api_client_id', $apiClientId)
+            ->where('entity_type', $entityType)
+            ->where('local_id', $localId)
+            ->get();
     }
 
     /**
