@@ -99,6 +99,8 @@ function initProjectReportRecipients() {
 
                 const count = res.count ?? res.recipients?.length ?? 0;
                 countBadge.text(`${count} ${count === 1 ? 'recipient' : 'recipients'}`);
+
+                $('#recipient-include-sales-person').prop('checked', !!res.include_sales_person);
             },
             error: function (xhr) {
                 Alert.error(xhr.responseJSON?.message || 'Failed to load recipients for this configuration.', 'Error');
@@ -438,8 +440,7 @@ function initProjectReportModal() {
                         setSelectValue('#modal-reporting-period', data.reporting_period);
                     }
 
-                    const dateFilter = data.settings?.filters?.date_filter || 'status_changed_date';
-                    setSelectValue('#modal-date-filter', dateFilter);
+                    setSelectValue('#modal-date-filter', 'status_changed_date');
 
                     // Project Statuses
                     const statusIds = (data.settings?.filters?.project_status_ids || []).map(String);

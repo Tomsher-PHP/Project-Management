@@ -548,7 +548,7 @@ class DashboardServices
     }
 
     /**
-     * Get aggregated projects count grouped by start_date year
+     * Get aggregated projects count grouped by created_at year
      *
      * @param User $user
      * @param array $statusIds
@@ -561,7 +561,7 @@ class DashboardServices
     public function getProjectsCountChartData(User $user, array $statusIds = [], ?int $month = null, ?string $projectFlow = null, array $categoryIds = [], ?int $customerId = null): array
     {
         $query = Project::accessibleBy($user)
-            ->whereNotNull('projects.start_date');
+            ->whereNotNull('projects.created_at');
 
         if (!empty($projectFlow) && in_array(strtolower($projectFlow), ['agile', 'linear'], true)) {
             $query->where('projects.project_flow', strtolower($projectFlow));
@@ -585,7 +585,7 @@ class DashboardServices
         }
 
         if ($month !== null && $month >= 1 && $month <= 12) {
-            $query->whereMonth('projects.start_date', $month);
+            $query->whereMonth('projects.created_at', $month);
         }
 
         if (!empty($statusIds)) {
@@ -593,9 +593,9 @@ class DashboardServices
         }
 
         $results = $query
-            ->selectRaw('YEAR(projects.start_date) as year, COUNT(projects.id) as count')
-            ->groupByRaw('YEAR(projects.start_date)')
-            ->orderByRaw('YEAR(projects.start_date) ASC')
+            ->selectRaw('YEAR(projects.created_at) as year, COUNT(projects.id) as count')
+            ->groupByRaw('YEAR(projects.created_at)')
+            ->orderByRaw('YEAR(projects.created_at) ASC')
             ->get();
 
         $labels = [];
