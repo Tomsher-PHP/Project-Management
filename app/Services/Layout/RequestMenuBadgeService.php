@@ -95,42 +95,8 @@ class RequestMenuBadgeService
 
     private function leaveRequestCount(User $user): int
     {
-        $userId = (int) $user->id;
-
         return LeaveRequest::query()
-            ->where(function (Builder $query) use ($user, $userId) {
-
-                // Pending leave requests
-                $query->where(function (Builder $pendingQuery) use ($user, $userId) {
-                    $pendingQuery->where('status', LeaveRequest::STATUS_PENDING);
-
-                    if (! $user->is_super_admin) {
-                        $pendingQuery->where(function (Builder $query) use ($userId) {
-                            $query->where('user_id', $userId)
-                                ->orWhereJsonContains('assigned_to', $userId)
-                                ->orWhereJsonContains('assigned_to', (string) $userId);
-                        });
-                    }
-                });
-
-                // Approved or rejected requests awaiting acknowledgement
-                $query->orWhere(function (Builder $acknowledgementQuery) use ($userId) {
-                    $acknowledgementQuery
-                        ->whereIn('status', ['approved', 'rejected'])
-                        ->where('user_id', '!=', $userId)
-                        ->where(function (Builder $query) use ($userId) {
-                            $query->whereJsonContains('assigned_to', $userId)
-                                ->orWhereJsonContains('assigned_to', (string) $userId);
-                        })
-                        ->where(function (Builder $query) use ($userId) {
-                            $query->whereNull('notified_by')
-                                ->orWhere(function (Builder $query) use ($userId) {
-                                    $query->whereJsonDoesntContain('notified_by', $userId)
-                                        ->whereJsonDoesntContain('notified_by', (string) $userId);
-                                });
-                        });
-                });
-            })
+            ->pendingForUser($user)
             ->count();
     }
 

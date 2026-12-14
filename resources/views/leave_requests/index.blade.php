@@ -290,7 +290,7 @@
                                         // STATUS
                                         $status = strtolower($leaveRequest->status ?? '');
 
-                                        // Users who have already acknowledged the decision.
+                                        // Users who have already acknowledged the current decision.
                                         $notifiedBy = $leaveRequest->notified_by ?? [];
 
                                         if (is_string($notifiedBy)) {
@@ -301,16 +301,53 @@
                                             $notifiedBy = [];
                                         }
 
-                                        $notifiedBy = array_map('intval', $notifiedBy);
+                                        $notifiedBy = array_values(array_unique(array_map(
+                                            'intval',
+                                            array_filter($notifiedBy, 'is_numeric')
+                                        )));
 
-                                        // Show acknowledgement only to assigned users who have not acknowledged the decision.
-                                        $canNotify =
-                                            $isPendingPage
-                                            && $isAssignedToMe
-                                            && !$isOwnRequest
-                                            && !in_array($authUserId, $notifiedBy, true)
-                                            && in_array($status, ['approved', 'rejected'], true);
+                                        // Approved, rejected and cancelled leaves require acknowledgement.
+                                        $requiresAcknowledgement = in_array(
+                                            $status,
+                                            ['approved', 'rejected', 'cancelled'],
+                                            true
+                                        );
 
+                                        // The decision maker does not need to acknowledge their own action.
+                                        $decisionById = (int) match ($leaveRequest->status) {
+                                            'approved' => $leaveRequest->approved_by,
+                                            'rejected' => $leaveRequest->rejected_by,
+                                            'cancelled' => $leaveRequest->cancelled_by,
+                                            default => 0,
+                                        };
+
+                                        $leaveApplicantId = (int) $leaveRequest->user_id;
+
+                                        // Only assigned users other than the applicant and decision maker
+                                        // are required to acknowledge the current decision.
+                                        $requiredAcknowledgementUserIds = $requiresAcknowledgement
+                                            ? array_values(array_unique(array_filter(
+                                                $assignedUserIds,
+                                                fn ($id) => $id > 0
+                                                    && $id !== $leaveApplicantId
+                                                    && $id !== $decisionById
+                                            )))
+                                            : [];
+
+                                        $pendingAcknowledgementUserIds = array_values(array_diff(
+                                            $requiredAcknowledgementUserIds,
+                                            $notifiedBy
+                                        ));
+
+                                        $pendingAcknowledgementCount = count($pendingAcknowledgementUserIds);
+                                        $isAcknowledgementPending = $pendingAcknowledgementCount > 0;
+
+                                        // Overall pending status is visible to the applicant and assigned users.
+                                        $showAcknowledgementPending = $isAcknowledgementPending
+                                            && ($isOwnRequest || $isAssignedToMe);
+
+                                        // Only users with an outstanding acknowledgement can perform the action.
+                                        $canNotify = in_array($authUserId, $pendingAcknowledgementUserIds, true);
 
                                         $statusClasses = match ($status) {
                                             'approved' => 'text-green-700',
@@ -347,6 +384,23 @@
 
                                         // DISPLAY STATUS
                                         $displayStatus = $status ? ucfirst($status) : '-';
+
+                                        // STATUS ACTION DETAILS
+                                        $statusActionBy = match ($status) {
+                                            'approved' => $leaveRequest->approvedBy?->name,
+                                            'rejected' => $leaveRequest->rejectedBy?->name,
+                                            'cancelled' => $leaveRequest->cancelledBy?->name,
+                                            default => null,
+                                        };
+
+                                        $statusActionAt = match ($status) {
+                                            'approved' => $leaveRequest->approved_at,
+                                            'rejected' => $leaveRequest->rejected_at,
+                                            'cancelled' => $leaveRequest->cancelled_at,
+                                            default => null,
+                                        };
+
+                                        $showStatusDetails = $requiresAcknowledgement;
                                     @endphp
 
                                     <tr class="border-b border-bgray-300 dark:border-darkblack-400 {{ config('assets.classes.table_row_hover') }}">
@@ -377,10 +431,20 @@
 
                                         <!-- Added By -->
                                         <td class="px-6 py-5 xl:px-0">
-                                            <div class="flex w-full items-center">
-                                                <span class="block rounded-md px-4 py-1.5 text-sm font-semibold leading-[22px] text-bgray-700 dark:text-bgray-50">
+                                            <div class="flex min-w-[160px] flex-col items-start gap-1 px-4">
+
+                                                <!-- Added By Name -->
+                                                <span class="text-sm font-semibold leading-[22px] text-bgray-700 dark:text-bgray-50">
                                                     {{ $leaveRequest->addedBy?->name ?? '--' }}
                                                 </span>
+
+                                                <!-- Submitted Date & Time -->
+                                                @if ($leaveRequest->submitted_at)
+                                                    <span class="whitespace-nowrap text-xs leading-5 text-bgray-500 dark:text-bgray-300">
+                                                        @appDateTime($leaveRequest->submitted_at)
+                                                    </span>
+                                                @endif
+
                                             </div>
                                         </td>
 
@@ -440,33 +504,64 @@
 
                                         <!-- Status -->
                                         <td class="px-6 py-5 xl:px-0">
-                                            <div class="flex w-full flex-col items-start gap-1 px-4">
+                                            <div class="flex min-w-[180px] flex-col items-start gap-1 px-4">
 
                                                 <!-- Leave Status -->
-                                                <span class="inline-flex rounded-md py-1.5 text-sm font-semibold leading-[22px] {{ $statusClasses }}">
+                                                <span class="inline-flex text-sm font-semibold leading-[22px] {{ $statusClasses }}">
                                                     {{ $displayStatus }}
                                                 </span>
 
-                                                <!-- Pending Acknowledgement -->
-                                                @if ($canNotify)
-                                                    {{-- <span
-                                                        class="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-yellow-50 px-2 py-1 text-xs font-medium text-yellow-700 dark:bg-yellow-900/10 dark:text-yellow-400"
-                                                        title="You have not yet acknowledged this leave decision."
-                                                    >
-                                                        <svg xmlns="http://www.w3.org/2000/svg"
-                                                            class="h-3.5 w-3.5 shrink-0"
-                                                            viewBox="0 0 24 24"
-                                                            fill="none"
-                                                            stroke="currentColor"
-                                                            stroke-width="2"
-                                                            stroke-linecap="round"
-                                                            stroke-linejoin="round">
-                                                            <circle cx="12" cy="12" r="10" />
-                                                            <path d="M12 6v6l4 2" />
-                                                        </svg>
+                                                <!-- Status Action Details -->
+                                                @if ($showStatusDetails)
+                                                    <div class="flex flex-col gap-0.5 text-xs leading-5 text-bgray-500 dark:text-bgray-300">
 
-                                                        Acknowledgement Pending
-                                                    </span> --}}
+                                                        <!-- Action By -->
+                                                        <span>
+                                                            By:
+                                                            <span class="font-medium text-bgray-700 dark:text-bgray-200">
+                                                                {{ $statusActionBy ?? '--' }}
+                                                            </span>
+                                                        </span>
+
+                                                        <!-- Action Date -->
+                                                        <span class="whitespace-nowrap">
+                                                            @if ($statusActionAt)
+                                                                @appDateTime($statusActionAt)
+                                                            @else
+                                                                --
+                                                            @endif
+                                                        </span>
+
+                                                    </div>
+                                                @endif
+
+                                                <!-- Acknowledgement Pending -->
+                                                @if ($showAcknowledgementPending)
+                                                    <div class="mt-1 flex flex-col items-start gap-1">
+                                                        <span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-yellow-200 bg-yellow-50 px-2 py-1 text-[11px] font-medium text-yellow-700 dark:border-yellow-800 dark:bg-yellow-200/20 dark:text-yellow-400">
+                                                            <svg
+                                                                xmlns="http://www.w3.org/2000/svg"
+                                                                class="h-3.5 w-3.5 shrink-0"
+                                                                viewBox="0 0 24 24"
+                                                                fill="none"
+                                                                stroke="currentColor"
+                                                                stroke-width="2"
+                                                                stroke-linecap="round"
+                                                                stroke-linejoin="round"
+                                                            >
+                                                                <circle cx="12" cy="12" r="10" />
+                                                                <path d="M12 6v6l4 2" />
+                                                            </svg>
+
+                                                            Acknowledgement Pending ({{ $pendingAcknowledgementCount }})
+                                                        </span>
+
+                                                        @if ($canNotify)
+                                                            <span class="text-[11px] font-medium text-yellow-700 dark:text-yellow-400">
+                                                                Awaiting your acknowledgement
+                                                            </span>
+                                                        @endif
+                                                    </div>
                                                 @endif
 
                                             </div>
@@ -476,6 +571,7 @@
                                         <!-- Actions -->
                                         <td class="px-4 py-3 text-right">
                                             <div class="relative inline-flex" data-leave-row-dropdown>
+
                                                 <!-- Three-dot trigger -->
                                                 <button
                                                     type="button"
@@ -506,170 +602,250 @@
                                                     data-leave-row-menu
                                                     class="hidden z-[9999] min-w-[210px] overflow-hidden rounded-xl border border-bgray-200 bg-white py-1 shadow-lg dark:border-darkblack-400 dark:bg-darkblack-500"
                                                 >
-                                                    @if ($isPendingPage)
 
-                                                        {{-- Pending Requests: Approve / Reject --}}
-                                                        @if ($status === 'pending' && $canApproveReject)
-                                                            @can('leave_request.edit')
+                                                    {{-- ============================================= --}}
+                                                    {{-- 1. VIEW - AVAILABLE ON BOTH PAGES --}}
+                                                    {{-- ============================================= --}}
+
+                                                    @can('leave_request.view')
+                                                        <a
+                                                            href="{{ route('leave-requests.show', $leaveRequest) }}"
+                                                            class="flex w-full items-center gap-2 px-4 py-2 text-left text-sm font-medium text-bgray-700 transition hover:bg-bgray-100 dark:text-bgray-300 dark:hover:bg-darkblack-400"
+                                                        >
+                                                            <svg xmlns="http://www.w3.org/2000/svg"
+                                                                class="h-4 w-4"
+                                                                viewBox="0 0 20 20"
+                                                                fill="currentColor">
+                                                                <path d="M10 12.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z" />
+                                                                <path fill-rule="evenodd"
+                                                                    d="M.664 10.59a1.651 1.651 0 010-1.186A10.004 10.004 0 0110 3c4.257 0 7.893 2.66 9.336 6.41.147.381.146.804 0 1.186A10.004 10.004 0 0110 17c-4.257 0-7.893-2.66-9.336-6.41zM14 10a4 4 0 11-8 0 4 4 0 018 0z"
+                                                                    clip-rule="evenodd" />
+                                                            </svg>
+
+                                                            <span>View</span>
+                                                        </a>
+                                                    @endcan
+
+
+                                                    {{-- ============================================= --}}
+                                                    {{-- 2. EDIT PENDING LEAVE --}}
+                                                    {{-- ============================================= --}}
+
+                                                    @if (!$isPendingPage && $status === 'pending' && ($isOwnRequest || $isAssignedToMe))
+                                                        @can('leave_request.edit')
+                                                            <a
+                                                                href="{{ route('leave-requests.edit', $leaveRequest) }}"
+                                                                class="flex w-full items-center gap-2 px-4 py-2 text-left text-sm font-medium text-bgray-700 transition hover:bg-bgray-100 dark:text-bgray-300 dark:hover:bg-darkblack-400"
+                                                            >
+                                                                <svg xmlns="http://www.w3.org/2000/svg"
+                                                                    class="h-4 w-4"
+                                                                    viewBox="0 0 20 20"
+                                                                    fill="currentColor">
+                                                                    <path d="M17.414 2.586a2 2 0 00-2.828 0L7 10.172V13h2.828l7.586-7.586a2 2 0 000-2.828z" />
+                                                                    <path fill-rule="evenodd"
+                                                                        d="M2 5a2 2 0 012-2h6a1 1 0 110 2H4v11h11v-6a1 1 0 112 0v6a2 2 0 01-2 2H4a2 2 0 01-2-2V5z"
+                                                                        clip-rule="evenodd" />
+                                                                </svg>
+
+                                                                <span>Edit</span>
+                                                            </a>
+                                                        @endcan
+                                                    @endif
+
+
+                                                    {{-- ============================================= --}}
+                                                    {{-- 3 & 4. APPROVE / REJECT - BOTH PAGES --}}
+                                                    {{-- ============================================= --}}
+
+                                                    @if ($status === 'pending' && $canApproveReject)
+                                                        @can('leave_request.edit')
+
+                                                            {{-- Approve Leave --}}
+                                                            <a
+                                                                href="{{ route('leave-requests.edit', [
+                                                                    'leaveRequest' => $leaveRequest->id,
+                                                                    'approved_mode' => 1,
+                                                                    'action' => 'approve',
+                                                                ]) }}"
+                                                                class="flex w-full items-center gap-2 px-4 py-2 text-left text-sm font-medium text-success-500 transition hover:bg-bgray-100 dark:hover:bg-darkblack-400"
+                                                            >
+                                                                <svg xmlns="http://www.w3.org/2000/svg"
+                                                                    class="h-4 w-4"
+                                                                    viewBox="0 0 20 20"
+                                                                    fill="currentColor">
+                                                                    <path fill-rule="evenodd"
+                                                                        d="M16.707 5.293a1 1 0 010 1.414l-7.5 7.5a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8.5 12.086l6.793-6.793a1 1 0 011.414 0z"
+                                                                        clip-rule="evenodd" />
+                                                                </svg>
+
+                                                                <span>Approve</span>
+                                                            </a>
+
+                                                            {{-- Reject Leave --}}
+                                                            <a
+                                                                href="{{ route('leave-requests.edit', [
+                                                                    'leaveRequest' => $leaveRequest->id,
+                                                                    'approved_mode' => 1,
+                                                                    'action' => 'reject',
+                                                                ]) }}"
+                                                                class="flex w-full items-center gap-2 px-4 py-2 text-left text-sm font-medium text-error-300 transition hover:bg-red-50 dark:hover:bg-darkblack-400"
+                                                            >
+                                                                <svg xmlns="http://www.w3.org/2000/svg"
+                                                                    class="h-4 w-4"
+                                                                    viewBox="0 0 20 20"
+                                                                    fill="currentColor">
+                                                                    <path fill-rule="evenodd"
+                                                                        d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
+                                                                        clip-rule="evenodd" />
+                                                                </svg>
+
+                                                                <span>Reject</span>
+                                                            </a>
+
+                                                        @endcan
+                                                    @endif
+
+
+                                                    {{-- ============================================= --}}
+                                                    {{-- 5. CANCEL PENDING LEAVE --}}
+                                                    {{-- ============================================= --}}
+                                                    @if ($status === 'pending' && ($isOwnRequest || $isAssignedToMe))
+                                                        @can('leave_request.cancel')
+                                                            <button
+                                                                type="button"
+                                                                onclick="openCancelModalFromButton(this)"
+                                                                data-cancel-id="{{ $leaveRequest->id }}"
+                                                                data-cancel-employee="{{ $leaveRequest->user?->name ?? 'Employee' }}"
+                                                                data-cancel-leave-type="{{ $leaveRequest->leaveType?->name ?? 'Leave' }}"
+                                                                data-cancel-day-type="{{ $dayType }}"
+                                                                data-cancel-half-day="{{ $halfDayType }}"
+                                                                data-cancel-from-date="{{ $leaveRequest->requested_from_date }}"
+                                                                data-cancel-to-date="{{ $leaveRequest->requested_to_date }}"
+                                                                data-cancel-duration="{{ $leaveRequest->duration ?? '-' }}"
+                                                                data-cancel-status="{{ $leaveRequest->status ?? '-' }}"
+                                                                class="flex w-full items-center gap-2 px-4 py-2 text-left text-sm font-medium text-error-300 transition hover:bg-red-50 dark:hover:bg-darkblack-400"
+                                                            >
+                                                                <svg xmlns="http://www.w3.org/2000/svg"
+                                                                    class="h-4 w-4"
+                                                                    viewBox="0 0 20 20"
+                                                                    fill="currentColor">
+                                                                    <path fill-rule="evenodd"
+                                                                        d="M10 18a8 8 0 100-16 8 8 0 000 16zM7 7a1 1 0 011.414 0L10 8.586 11.586 7a1 1 0 111.414 1.414L11.414 10l1.586 1.586a1 1 0 01-1.414 1.414L10 11.414l-1.586 1.586A1 1 0 017 11.586L8.586 10 7 8.414a1 1 0 010-1.414z"
+                                                                        clip-rule="evenodd" />
+                                                                </svg>
+
+                                                                <span>Cancel</span>
+                                                            </button>
+                                                        @endcan
+                                                    @endif
+
+
+                                                    {{-- ============================================= --}}
+                                                    {{-- 6. ACKNOWLEDGE DECISION --}}
+                                                    {{-- ============================================= --}}
+
+                                                    @if ($canNotify)
+                                                        <form
+                                                            method="POST"
+                                                            action="{{ route('leave-requests.notify', $leaveRequest) }}"
+                                                        >
+                                                            @csrf
+
+                                                            <button
+                                                                type="submit"
+                                                                class="flex w-full items-center gap-2 px-4 py-2 text-left text-sm font-medium text-bgray-700 transition hover:bg-bgray-100 dark:text-bgray-300 dark:hover:bg-darkblack-400"
+                                                            >
+                                                                <svg xmlns="http://www.w3.org/2000/svg"
+                                                                    class="h-4 w-4"
+                                                                    viewBox="0 0 20 20"
+                                                                    fill="currentColor">
+                                                                    <path fill-rule="evenodd"
+                                                                        d="M16.707 5.293a1 1 0 010 1.414l-7.5 7.5a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8.5 12.086l6.793-6.793a1 1 0 011.414 0z"
+                                                                        clip-rule="evenodd" />
+                                                                </svg>
+
+                                                                <span>Acknowledge Decision</span>
+                                                            </button>
+                                                        </form>
+                                                    @endif
+
+
+                                                    {{-- ============================================= --}}
+                                                    {{-- 7. REQUEST LEAVE CHANGE --}}
+                                                    {{-- ============================================= --}}
+
+                                                    @if (!$isPendingPage && $status === 'approved' && $isOwnRequest)
+                                                        @can('leave_change_request.create')
+
+                                                            @php
+                                                                $hasPendingLeaveChange = $leaveRequest->changeRequests()
+                                                                    ->where('status', 'pending')
+                                                                    ->exists();
+                                                            @endphp
+
+                                                            @unless ($hasPendingLeaveChange)
                                                                 <a
-                                                                    href="{{ route('leave-requests.edit', [
-                                                                        'leaveRequest' => $leaveRequest->id,
-                                                                        'approved_mode' => 1,
-                                                                        'action' => 'approve',
-                                                                    ]) }}"
-                                                                    class="flex w-full items-center gap-2 px-4 py-2 text-left text-sm font-medium text-success-500 transition hover:bg-bgray-100 dark:hover:bg-darkblack-400"
-                                                                >
-                                                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                                                                        <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-7.5 7.5a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8.5 12.086l6.793-6.793a1 1 0 011.414 0z" clip-rule="evenodd" />
-                                                                    </svg>
-                                                                    <span>Approve</span>
-                                                                </a>
-
-                                                                <a
-                                                                    href="{{ route('leave-requests.edit', [
-                                                                        'leaveRequest' => $leaveRequest->id,
-                                                                        'approved_mode' => 1,
-                                                                        'action' => 'reject',
-                                                                    ]) }}"
-                                                                    class="flex w-full items-center gap-2 px-4 py-2 text-left text-sm font-medium text-error-300 transition hover:bg-red-50 dark:hover:bg-darkblack-400"
-                                                                >
-                                                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                                                                        <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
-                                                                    </svg>
-                                                                    <span>Reject</span>
-                                                                </a>
-                                                            @endcan
-
-                                                        {{-- Acknowledge Decision --}}
-                                                        @elseif (in_array($status, ['approved', 'rejected'], true) && $canNotify)
-                                                            <form method="POST" action="{{ route('leave-requests.notify', $leaveRequest) }}">
-                                                                @csrf
-                                                                <button
-                                                                    type="submit"
+                                                                    href="{{ route('leave-change-requests.create', $leaveRequest) }}"
                                                                     class="flex w-full items-center gap-2 px-4 py-2 text-left text-sm font-medium text-bgray-700 transition hover:bg-bgray-100 dark:text-bgray-300 dark:hover:bg-darkblack-400"
                                                                 >
-                                                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                                                                        <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 01-1.414 0L8.5 12.086l-3.793-3.793a1 1 0 00-1.414 1.414l4.5 4.5a1 1 0 001.414 0l7.5-7.5a1 1 0 000-1.414z" clip-rule="evenodd" />
+                                                                    <svg xmlns="http://www.w3.org/2000/svg"
+                                                                        class="h-4 w-4"
+                                                                        viewBox="0 0 20 20"
+                                                                        fill="currentColor">
+                                                                        <path d="M4 4a2 2 0 012-2h5a1 1 0 110 2H6v12h9v-5a1 1 0 112 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" />
+                                                                        <path d="M14 2a1 1 0 011 1v2h2a1 1 0 110 2h-2v2a1 1 0 11-2 0V7h-2a1 1 0 110-2h2V3a1 1 0 011-1z" />
                                                                     </svg>
-                                                                    <span>Acknowledge Decision</span>
-                                                                </button>
-                                                            </form>
-                                                        @endif
 
-                                                    @else
-
-                                                        {{-- All Leaves: View --}}
-                                                        @if ($canManageLeave)
-                                                            @can('leave_request.view')
-                                                                <a
-                                                                    href="{{ route('leave-requests.show', $leaveRequest) }}"
-                                                                    class="flex w-full items-center gap-2 px-4 py-2 text-left text-sm font-medium text-bgray-700 transition hover:bg-bgray-100 dark:text-bgray-300 dark:hover:bg-darkblack-400"
-                                                                >
-                                                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                                                                        <path d="M10 12.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z" />
-                                                                        <path fill-rule="evenodd" d="M.664 10.59a1.651 1.651 0 010-1.186A10.004 10.004 0 0110 3c4.257 0 7.893 2.66 9.336 6.41.147.381.146.804 0 1.186A10.004 10.004 0 0110 17c-4.257 0-7.893-2.66-9.336-6.41zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clip-rule="evenodd" />
-                                                                    </svg>
-                                                                    <span>View</span>
+                                                                    <span>Request Leave Change</span>
                                                                 </a>
-                                                            @endcan
-                                                        @endif
+                                                            @endunless
 
-                                                        {{-- Edit --}}
-                                                        @if ($status === 'pending' && ($isOwnRequest || $isAssignedToMe))
-                                                            @can('leave_request.edit')
-                                                                <a
-                                                                    href="{{ route('leave-requests.edit', $leaveRequest) }}"
-                                                                    class="flex w-full items-center gap-2 px-4 py-2 text-left text-sm font-medium text-bgray-700 transition hover:bg-bgray-100 dark:text-bgray-300 dark:hover:bg-darkblack-400"
-                                                                >
-                                                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                                                                        <path d="M17.414 2.586a2 2 0 00-2.828 0L7 10.172V13h2.828l7.586-7.586a2 2 0 000-2.828z" />
-                                                                        <path fill-rule="evenodd" d="M2 5a2 2 0 012-2h6a1 1 0 110 2H4v11h11v-6a1 1 0 112 0v6a2 2 0 01-2 2H4a2 2 0 01-2-2V5z" clip-rule="evenodd" />
-                                                                    </svg>
-                                                                    <span>Edit</span>
-                                                                </a>
-                                                            @endcan
-                                                        @endif
+                                                        @endcan
+                                                    @endif
 
-                                                        {{-- Cancel Pending Leave --}}
-                                                        @if ($status === 'pending' && ($isOwnRequest || $isAssignedToMe))
-                                                            @can('leave_request.cancel')
+
+                                                    {{-- ============================================= --}}
+                                                    {{-- 8. REQUEST LEAVE CANCELLATION --}}
+                                                    {{-- ============================================= --}}
+
+                                                    @if (!$isPendingPage && $status === 'approved' && $isOwnRequest)
+                                                        @can('leave_cancellation_request.create')
+
+                                                            @php
+                                                                $hasPendingCancellation = $leaveRequest->cancellationRequests()
+                                                                    ->where('status', 'pending')
+                                                                    ->exists();
+                                                            @endphp
+
+                                                            @unless ($hasPendingCancellation)
                                                                 <button
                                                                     type="button"
-                                                                    onclick="openCancelModalFromButton(this)"
+                                                                    onclick="openLeaveCancellationRequestModal(this)"
                                                                     data-cancel-id="{{ $leaveRequest->id }}"
                                                                     data-cancel-employee="{{ $leaveRequest->user?->name ?? 'Employee' }}"
                                                                     data-cancel-leave-type="{{ $leaveRequest->leaveType?->name ?? 'Leave' }}"
-                                                                    data-cancel-day-type="{{ $dayType }}"
-                                                                    data-cancel-from-date="{{ $leaveRequest->requested_from_date }}"
-                                                                    data-cancel-to-date="{{ $leaveRequest->requested_to_date }}"
+                                                                    data-cancel-from-date="{{ $leaveRequest->approved_from_date ?? $leaveRequest->requested_from_date }}"
+                                                                    data-cancel-to-date="{{ $leaveRequest->approved_to_date ?? $leaveRequest->requested_to_date }}"
                                                                     data-cancel-duration="{{ $leaveRequest->duration ?? '-' }}"
                                                                     data-cancel-status="{{ $leaveRequest->status ?? '-' }}"
-                                                                    class="flex w-full items-center gap-2 px-4 py-2 text-left text-sm font-medium text-error-300 transition hover:bg-red-50 dark:hover:bg-darkblack-400"
+                                                                    class="flex w-full items-center gap-2 px-4 py-2 text-left text-sm font-medium text-bgray-700 transition hover:bg-bgray-100 dark:text-bgray-300 dark:hover:bg-darkblack-400"
                                                                 >
-                                                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                                                                        <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM7 7a1 1 0 011.414 0L10 8.586 11.586 7a1 1 0 111.414 1.414L11.414 10l1.586 1.586a1 1 0 01-1.414 1.414L10 11.414l-1.586 1.586A1 1 0 017 11.586L8.586 10 7 8.414A1 1 0 017 7z" clip-rule="evenodd" />
+                                                                    <svg xmlns="http://www.w3.org/2000/svg"
+                                                                        class="h-4 w-4"
+                                                                        viewBox="0 0 20 20"
+                                                                        fill="currentColor">
+                                                                        <path fill-rule="evenodd"
+                                                                            d="M10 2a8 8 0 100 16 8 8 0 000-16zm1 4a1 1 0 10-2 0v4a1 1 0 001 1h3a1 1 0 100-2h-2V6z"
+                                                                            clip-rule="evenodd" />
                                                                     </svg>
-                                                                    <span>Cancel Leave</span>
+
+                                                                    <span>Request Leave Cancellation</span>
                                                                 </button>
-                                                            @endcan
-                                                        @endif
+                                                            @endunless
 
-                                                        {{-- Request Leave Change --}}
-                                                        @if ($status === 'approved' && $isOwnRequest)
-                                                            @can('leave_change_request.create')
-                                                                @php
-                                                                    $hasPendingLeaveChange = $leaveRequest->changeRequests()
-                                                                        ->where('status', 'pending')
-                                                                        ->exists();
-                                                                @endphp
-
-                                                                @unless ($hasPendingLeaveChange)
-                                                                    <a
-                                                                        href="{{ route('leave-change-requests.create', $leaveRequest) }}"
-                                                                        class="flex w-full items-center gap-2 px-4 py-2 text-left text-sm font-medium text-bgray-700 transition hover:bg-bgray-100 dark:text-bgray-300 dark:hover:bg-darkblack-400"
-                                                                    >
-                                                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                                                                            <path d="M4 4a2 2 0 012-2h5a1 1 0 110 2H6v12h9v-5a1 1 0 112 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" />
-                                                                            <path d="M14 2a1 1 0 011 1v2h2a1 1 0 110 2h-2v2a1 1 0 11-2 0V7h-2a1 1 0 110-2h2V3a1 1 0 011-1z" />
-                                                                        </svg>
-                                                                        <span>Request Leave Change</span>
-                                                                    </a>
-                                                                @endunless
-                                                            @endcan
-                                                        @endif
-
-                                                        {{-- Request Leave Cancellation --}}
-                                                        @if ($status === 'approved' && $isOwnRequest)
-                                                            @can('leave_cancellation_request.create')
-                                                                @php
-                                                                    $hasPendingCancellation = $leaveRequest->cancellationRequests()
-                                                                        ->where('status', 'pending')
-                                                                        ->exists();
-                                                                @endphp
-
-                                                                @unless ($hasPendingCancellation)
-                                                                    <button
-                                                                        type="button"
-                                                                        onclick="openLeaveCancellationRequestModal(this)"
-                                                                        data-cancel-id="{{ $leaveRequest->id }}"
-                                                                        data-cancel-employee="{{ $leaveRequest->user?->name ?? 'Employee' }}"
-                                                                        data-cancel-leave-type="{{ $leaveRequest->leaveType?->name ?? 'Leave' }}"
-                                                                        data-cancel-from-date="{{ $leaveRequest->approved_from_date ?? $leaveRequest->requested_from_date }}"
-                                                                        data-cancel-to-date="{{ $leaveRequest->approved_to_date ?? $leaveRequest->requested_to_date }}"
-                                                                        data-cancel-duration="{{ $leaveRequest->duration ?? '-' }}"
-                                                                        data-cancel-status="{{ $leaveRequest->status ?? '-' }}"
-                                                                        class="flex w-full items-center gap-2 px-4 py-2 text-left text-sm font-medium text-bgray-700 transition hover:bg-bgray-100 dark:text-bgray-300 dark:hover:bg-darkblack-400"
-                                                                    >
-                                                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                                                                            <path fill-rule="evenodd" d="M10 2a8 8 0 100 16 8 8 0 000-16zm1 4a1 1 0 10-2 0v4a1 1 0 001 1h3a1 1 0 100-2h-2V6z" clip-rule="evenodd" />
-                                                                        </svg>
-                                                                        <span>Request Leave Cancellation</span>
-                                                                    </button>
-                                                                @endunless
-                                                            @endcan
-                                                        @endif
-
+                                                        @endcan
                                                     @endif
+
                                                 </div>
                                             </div>
                                         </td>

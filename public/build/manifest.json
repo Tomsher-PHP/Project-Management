@@ -105,11 +105,11 @@
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-BrLISdrd.css",
+    "file": "assets/app-CiauL8cF.css",
     "src": "resources/css/app.css"
   },
   "resources/css/customer-portal/app.css": {
-    "file": "assets/app-OqzmJevW.css",
+    "file": "assets/app-CfxtxVrz.css",
     "src": "resources/css/customer-portal/app.css",
     "isEntry": true,
     "name": "app",
@@ -821,6 +821,12 @@
     "file": "assets/projects-count-chart-DmdS0gYL.js",
     "name": "projects-count-chart",
     "src": "resources/js/projects-count-chart.js",
+    "isEntry": true
+  },
+  "resources/js/reports/break-work.js": {
+    "file": "assets/break-work-Djg-BOz-.js",
+    "name": "break-work",
+    "src": "resources/js/reports/break-work.js",
     "isEntry": true
   },
   "resources/js/settings/data-sync/api-explorer-tab.js": {
