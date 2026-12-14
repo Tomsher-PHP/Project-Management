@@ -69,7 +69,7 @@ class ProjectServices
             $attempt++;
 
             try {
-                return DB::transaction(function () use ($data, $actor) {
+                $project = DB::transaction(function () use ($data, $actor) {
                     $actor = $actor ?? auth()->user();
                     $actorId = $actor?->id;
 
@@ -200,6 +200,16 @@ class ProjectServices
 
                     return $project;
                 });
+
+                try {
+                    app(ProjectNotificationService::class)->sendProjectCreatedNotification($project);
+                } catch (\Throwable $e) {
+                    Log::error('Failed to send project created notification: ' . $e->getMessage(), [
+                        'project_id' => $project->id ?? null,
+                    ]);
+                }
+
+                return $project;
             } catch (UniqueConstraintViolationException $e) {
                 if ($attempt >= $maxAttempts) {
                     throw $e;
