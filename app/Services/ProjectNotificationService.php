@@ -604,9 +604,12 @@ class ProjectNotificationService
     }
 
     /**
-     * Send a single email notification when a new project is created, using TO and CC recipients from settings.
+     * Send a single email notification when a new project is created, using TO and CC recipients from settings
+     * plus any additional TO emails supplied in the payload.
+     *
+     * @param  array<int, string>  $extraToEmails
      */
-    public function sendProjectCreatedNotification(Project $project): void
+    public function sendProjectCreatedNotification(Project $project, array $extraToEmails = []): void
     {
         if ($project->is_system) {
             return;
@@ -619,6 +622,14 @@ class ProjectNotificationService
         }
 
         $toEmails = $this->getTypedRecipientEmails($setting, ProjectNotificationSettingUser::RECIPIENT_TYPE_TO);
+
+        foreach ($extraToEmails as $rawEmail) {
+            $normalized = strtolower(trim((string) $rawEmail));
+            if ($normalized !== '' && filter_var($normalized, FILTER_VALIDATE_EMAIL) && !in_array($normalized, $toEmails, true)) {
+                $toEmails[] = $normalized;
+            }
+        }
+
         $ccEmails = $this->getTypedRecipientEmails($setting, ProjectNotificationSettingUser::RECIPIENT_TYPE_CC);
 
         // Ensure an address present in TO is not duplicated in CC
