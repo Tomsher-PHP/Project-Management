@@ -10,7 +10,7 @@
             <div class="w-full rounded-lg bg-white px-[24px] py-[20px] dark:bg-darkblack-600">
                 @include('settings.project-tabs', ['currentTab' => $currentTab])
 
-                <div class="mt-4">
+                <div class="mt-4 space-y-6">
                     <form action="{{ $setting->exists ? route('settings.project-notifications.update', $setting->id) : route('settings.project-notifications.store') }}" method="POST">
                         @csrf
                         @if ($setting->exists)
@@ -213,6 +213,152 @@
                             </div>
                         </div>
                     </form>
+
+                    <!-- Project Create Notification Form -->
+                    <form action="{{ $projectCreateSetting->exists ? route('settings.project-notifications.project-create.update', $projectCreateSetting->id) : route('settings.project-notifications.project-create.store') }}" method="POST">
+                        @csrf
+                        @if ($projectCreateSetting->exists)
+                            @method('PUT')
+                        @endif
+
+                        <div class="overflow-hidden rounded-lg border border-blue-200 dark:border-darkblack-400">
+                            <!-- Accordion Header -->
+                            <div id="project-create-accordion-header" class="flex cursor-pointer items-center justify-between gap-4 bg-blue-50 px-5 py-4 transition-colors hover:bg-blue-100/70 dark:bg-blue-950/40 dark:hover:bg-blue-950/60">
+                                <div class="flex items-center gap-3">
+                                    <h3 class="text-lg font-bold text-bgray-900 dark:text-white">Project Create Notification</h3>
+
+                                    <input type="hidden" name="is_enabled" id="project_create_is_enabled_hidden" value="{{ $projectCreateSetting->is_enabled ? '1' : '0' }}">
+
+                                    <button type="button" id="project_create_is_enabled_toggle" class="switch-btn relative inline-flex h-5 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors {{ $projectCreateSetting->is_enabled ? 'active' : '' }}" role="switch" aria-checked="{{ $projectCreateSetting->is_enabled ? 'true' : 'false' }}" onclick="toggleDefaultSwitch(this, 'project_create_is_enabled_hidden')">
+                                        <span aria-hidden="true" class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out"></span>
+                                    </button>
+                                </div>
+
+                                <button type="button" id="project-create-collapse-btn" class="inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-white/80 text-bgray-700 shadow-sm transition hover:bg-white dark:bg-darkblack-500 dark:text-bgray-300 dark:hover:bg-darkblack-400" aria-expanded="true" aria-controls="project-create-accordion-body" aria-label="Toggle Project Create Notification section">
+                                    <svg id="project-create-collapse-icon" class="h-5 w-5 rotate-180 transition-transform duration-200" viewBox="0 0 20 20" fill="currentColor">
+                                        <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                                    </svg>
+                                </button>
+                            </div>
+
+                            <!-- Accordion Collapse Body -->
+                            <div id="project-create-accordion-body" class="border-t border-blue-200 bg-white p-5 dark:border-darkblack-400 dark:bg-darkblack-600">
+                                <!-- TO Recipients -->
+                                <div>
+                                    <h4 class="mb-3 text-sm font-semibold text-bgray-900 dark:text-white">TO Recipients</h4>
+                                    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                                        <!-- TO Internal Users -->
+                                        <div>
+                                            <label for="to_user_ids" class="mb-2 block text-sm font-medium text-bgray-700 dark:text-bgray-50">
+                                                Internal Users (TO)
+                                            </label>
+
+                                            <select name="to_user_ids[]" id="to_user_ids" multiple class="tom-select-multiple w-full border-gray-300 dark:border-darkblack-400" data-placeholder="Select TO recipients...">
+                                                @php
+                                                    $currentToUsers = old('to_user_ids', $projectCreateToUsers);
+                                                @endphp
+                                                @foreach ($users as $user)
+                                                    <option value="{{ $user->id }}" {{ in_array($user->id, $currentToUsers) ? 'selected' : '' }} @if (!empty($user->email)) data-subtype="{{ $user->email }}" @endif>
+                                                        {{ $user->name }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
+
+                                            @error('to_user_ids')
+                                                <span class="mt-1 block text-sm text-error-300">{{ $message }}</span>
+                                            @enderror
+                                            @error('to_user_ids.*')
+                                                <span class="mt-1 block text-sm text-error-300">{{ $message }}</span>
+                                            @enderror
+                                        </div>
+
+                                        <!-- TO Additional Email Recipients -->
+                                        <div>
+                                            <label for="to_emails" class="mb-2 block text-sm font-medium text-bgray-700 dark:text-bgray-50">
+                                                Additional Email Recipients (TO)
+                                            </label>
+
+                                            <textarea name="to_emails" id="to_emails" rows="4" placeholder="Enter one email address per line&#10;admin@example.com&#10;pm@example.com" class="w-full rounded-lg border border-gray-300 p-3 text-sm focus:border-success-300 focus:ring-0 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white">{{ old('to_emails', $projectCreateToEmails) }}</textarea>
+
+                                            <span class="mt-1 block text-xs text-bgray-700 dark:text-bgray-400">
+                                                Enter one email address per line.
+                                            </span>
+
+                                            @error('to_emails')
+                                                <span class="mt-1 block text-sm text-error-300">{{ $message }}</span>
+                                            @enderror
+                                            @foreach ($errors->get('to_emails.*') as $errorList)
+                                                @foreach ($errorList as $errorMessage)
+                                                    <span class="mt-1 block text-sm text-error-300">{{ $errorMessage }}</span>
+                                                @endforeach
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- CC Recipients -->
+                                <div class="mt-6 border-t border-gray-200 pt-6 dark:border-darkblack-400">
+                                    <h4 class="mb-3 text-sm font-semibold text-bgray-900 dark:text-white">CC Recipients</h4>
+                                    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                                        <!-- CC Internal Users -->
+                                        <div>
+                                            <label for="cc_user_ids" class="mb-2 block text-sm font-medium text-bgray-700 dark:text-bgray-50">
+                                                Internal Users (CC)
+                                            </label>
+
+                                            <select name="cc_user_ids[]" id="cc_user_ids" multiple class="tom-select-multiple w-full border-gray-300 dark:border-darkblack-400" data-placeholder="Select CC recipients...">
+                                                @php
+                                                    $currentCcUsers = old('cc_user_ids', $projectCreateCcUsers);
+                                                @endphp
+                                                @foreach ($users as $user)
+                                                    <option value="{{ $user->id }}" {{ in_array($user->id, $currentCcUsers) ? 'selected' : '' }} @if (!empty($user->email)) data-subtype="{{ $user->email }}" @endif>
+                                                        {{ $user->name }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
+
+                                            @error('cc_user_ids')
+                                                <span class="mt-1 block text-sm text-error-300">{{ $message }}</span>
+                                            @enderror
+                                            @error('cc_user_ids.*')
+                                                <span class="mt-1 block text-sm text-error-300">{{ $message }}</span>
+                                            @enderror
+                                        </div>
+
+                                        <!-- CC Additional Email Recipients -->
+                                        <div>
+                                            <label for="cc_emails" class="mb-2 block text-sm font-medium text-bgray-700 dark:text-bgray-50">
+                                                Additional Email Recipients (CC)
+                                            </label>
+
+                                            <textarea name="cc_emails" id="cc_emails" rows="4" placeholder="Enter one email address per line&#10;cc@example.com&#10;audit@example.com" class="w-full rounded-lg border border-gray-300 p-3 text-sm focus:border-success-300 focus:ring-0 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white">{{ old('cc_emails', $projectCreateCcEmails) }}</textarea>
+
+                                            <span class="mt-1 block text-xs text-bgray-700 dark:text-bgray-400">
+                                                Enter one email address per line.
+                                            </span>
+
+                                            @error('cc_emails')
+                                                <span class="mt-1 block text-sm text-error-300">{{ $message }}</span>
+                                            @enderror
+                                            @foreach ($errors->get('cc_emails.*') as $errorList)
+                                                @foreach ($errorList as $errorMessage)
+                                                    <span class="mt-1 block text-sm text-error-300">{{ $errorMessage }}</span>
+                                                @endforeach
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                </div>
+
+                                @if (($projectCreateSetting->exists && auth()->user()->can($editPermission)) || (!$projectCreateSetting->exists && auth()->user()->can($createPermission)))
+                                    <div class="mt-6 flex justify-end">
+                                        <button type="submit" class="rounded-lg bg-success-300 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-success-400">
+                                            Save Settings
+                                        </button>
+                                    </div>
+                                @endif
+                            </div>
+                        </div>
+                    </form>
                 </div>
             </div>
         </section>
@@ -238,27 +384,47 @@
             }, 10);
         }
 
-        document.addEventListener('DOMContentLoaded', function() {
-            const accordionHeader = document.getElementById('timeline-notification-accordion-header');
-            const accordionBody = document.getElementById('timeline-notification-accordion-body');
-            const collapseBtn = document.getElementById('timeline-notification-collapse-btn');
-            const collapseIcon = document.getElementById('timeline-notification-collapse-icon');
+        function initAccordion(headerId, bodyId, btnId, iconId, toggleId) {
+            const accordionHeader = document.getElementById(headerId);
+            const accordionBody = document.getElementById(bodyId);
+            const collapseBtn = document.getElementById(btnId);
+            const collapseIcon = document.getElementById(iconId);
 
-            if (accordionHeader && accordionBody && collapseBtn && collapseIcon) {
-                const toggleAccordion = () => {
-                    const isHidden = accordionBody.classList.toggle('hidden');
-                    const isExpanded = !isHidden;
-                    collapseBtn.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
-                    collapseIcon.classList.toggle('rotate-180', isExpanded);
-                };
-
-                accordionHeader.addEventListener('click', function(e) {
-                    if (e.target.closest('#is_enabled_toggle')) {
-                        return;
-                    }
-                    toggleAccordion();
-                });
+            if (!accordionHeader || !accordionBody || !collapseBtn || !collapseIcon) {
+                return;
             }
+
+            const toggleAccordion = () => {
+                const isHidden = accordionBody.classList.toggle('hidden');
+                const isExpanded = !isHidden;
+                collapseBtn.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+                collapseIcon.classList.toggle('rotate-180', isExpanded);
+            };
+
+            accordionHeader.addEventListener('click', function(e) {
+                if (toggleId && e.target.closest('#' + toggleId)) {
+                    return;
+                }
+                toggleAccordion();
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            initAccordion(
+                'timeline-notification-accordion-header',
+                'timeline-notification-accordion-body',
+                'timeline-notification-collapse-btn',
+                'timeline-notification-collapse-icon',
+                'is_enabled_toggle'
+            );
+
+            initAccordion(
+                'project-create-accordion-header',
+                'project-create-accordion-body',
+                'project-create-collapse-btn',
+                'project-create-collapse-icon',
+                'project_create_is_enabled_toggle'
+            );
 
             const container = document.getElementById('interval-container');
             const addBtn = document.getElementById('add-interval-btn');
