@@ -223,7 +223,7 @@
 
                         <div class="overflow-hidden rounded-lg border border-blue-200 dark:border-darkblack-400">
                             <!-- Accordion Header -->
-                            <div id="project-create-accordion-header" class="flex cursor-pointer items-center justify-between gap-4 bg-blue-50 px-5 py-4 transition-colors hover:bg-blue-100/70 dark:bg-blue-950/40 dark:hover:bg-blue-950/60">
+                            <div id="project-create-accordion-header" class="flex cursor-pointer items-center justify-between gap-4 px-5 py-4 transition-colors">
                                 <div class="flex items-center gap-3">
                                     <h3 class="text-lg font-bold text-bgray-900 dark:text-white">Project Create Notification</h3>
 
