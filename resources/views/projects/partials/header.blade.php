@@ -291,8 +291,13 @@
                             <div class="h-full rounded-full transition-all duration-300 {{ $projectTimeline['bar_class'] }}" style="width: {{ $projectTimeline['percentage'] }}%;"></div>
                         </div>
 
-                        <div class="mt-2 flex items-center justify-between text-[11px] font-medium text-bgray-700 dark:text-bgray-300">
+                        <div class="mt-2 flex items-center justify-between gap-2 text-[11px] font-medium text-bgray-700 dark:text-bgray-300">
                             <span>{{ $projectTimeline['start_label'] }}</span>
+                            @if (!empty($projectTimeline['is_completed']) && !empty($projectTimeline['completion_label']))
+                                <span class="text-sm sm:text-base font-bold text-success-400 dark:text-success-300">
+                                    {{ $projectTimeline['completion_status_name'] ?? ($project->projectStatus->name ?? 'Completed') }} · {{ $projectTimeline['completion_label'] }}
+                                </span>
+                            @endif
                             <span>{{ $projectTimeline['end_label'] }}</span>
                         </div>
                     </div>
@@ -314,8 +319,13 @@
                                 <div class="h-full rounded-full transition-all duration-300 {{ $customerTimeline['bar_class'] }}" style="width: {{ $customerTimeline['percentage'] }}%;"></div>
                             </div>
 
-                            <div class="mt-2 flex items-center justify-between text-[11px] font-medium text-bgray-700 dark:text-bgray-300">
+                            <div class="mt-2 flex items-center justify-between gap-2 text-[11px] font-medium text-bgray-700 dark:text-bgray-300">
                                 <span>{{ $customerTimeline['start_label'] }}</span>
+                                @if (!empty($customerTimeline['is_completed']) && !empty($customerTimeline['completion_label']))
+                                    <span class="text-sm sm:text-base font-bold text-success-400 dark:text-success-300">
+                                        {{ $customerTimeline['completion_status_name'] ?? ($project->projectStatus->name ?? 'Completed') }} · {{ $customerTimeline['completion_label'] }}
+                                    </span>
+                                @endif
                                 <span>{{ $customerTimeline['end_label'] }}</span>
                             </div>
                         </div>

@@ -603,7 +603,9 @@ class ProjectServices
         $customerEndDate = $displayTimeline?->customer_end_date;
 
         $isCompleted = $this->isCompletedProjectStatus($project->projectStatus);
-        $actualCompletionTimestamp = $isCompleted ? $this->getActualCompletionDate($project) : null;
+        $completionDetails = $isCompleted ? $this->getActualCompletionDetails($project) : null;
+        $actualCompletionTimestamp = $completionDetails['date'] ?? null;
+        $completionStatusName = $completionDetails['status_name'] ?? null;
         $actualCompletionDate = $actualCompletionTimestamp?->copy()->startOfDay();
         $today = now($this->getTimelineTimezone())->startOfDay();
 
@@ -627,7 +629,8 @@ class ProjectServices
                 $isCompleted,
                 $comparisonDate,
                 $actualCompletionDate,
-                false
+                false,
+                $completionStatusName
             ),
             'customerTimeline' => $this->buildTimeline(
                 'customer',
@@ -636,7 +639,8 @@ class ProjectServices
                 $isCompleted,
                 $comparisonDate,
                 $actualCompletionDate,
-                $internalDeadlineExceeded
+                $internalDeadlineExceeded,
+                $completionStatusName
             ),
             'task_progress' => $this->getTaskProgress($project),
         ];
@@ -649,6 +653,14 @@ class ProjectServices
 
     public function getActualCompletionDate(Project $project): ?Carbon
     {
+        return $this->getActualCompletionDetails($project)['date'] ?? null;
+    }
+
+    /**
+     * @return array{date: ?Carbon, status_name: ?string}|null
+     */
+    private function getActualCompletionDetails(Project $project): ?array
+    {
         $project->loadMissing('projectStatus');
 
         if (! $this->isCompletedProjectStatus($project->projectStatus)) {
@@ -660,7 +672,7 @@ class ProjectServices
             ->orderByDesc('added_at')
             ->orderByDesc('id')
             ->with([
-                'status:id,type,is_completed',
+                'status:id,name,type,is_completed',
                 'fromStatus:id,type,is_completed',
             ])
             ->get(['id', 'project_id', 'from_status_id', 'status_id', 'added_at']);
@@ -680,7 +692,12 @@ class ProjectServices
             }
 
             if ($history->from_status_id === null) {
-                return $this->convertStoredTimestampToConfigTimezone($history->added_at);
+                $date = $this->convertStoredTimestampToConfigTimezone($history->added_at);
+
+                return $date ? [
+                    'date' => $date,
+                    'status_name' => $history->status?->name,
+                ] : null;
             }
 
             if ($history->fromStatus === null) {
@@ -688,7 +705,12 @@ class ProjectServices
             }
 
             if (! $this->isCompletedProjectStatus($history->fromStatus)) {
-                return $this->convertStoredTimestampToConfigTimezone($history->added_at);
+                $date = $this->convertStoredTimestampToConfigTimezone($history->added_at);
+
+                return $date ? [
+                    'date' => $date,
+                    'status_name' => $history->status?->name,
+                ] : null;
             }
         }
 
@@ -1315,7 +1337,8 @@ class ProjectServices
         bool $isCompleted,
         ?Carbon $comparisonDate,
         ?Carbon $actualCompletionDate,
-        bool $internalDeadlineExceeded = false
+        bool $internalDeadlineExceeded = false,
+        ?string $completionStatusName = null
     ): array {
         $dateFormat = (string) config('constants.date_format', 'Y-m-d');
         $start = $startDate?->copy()->startOfDay();
@@ -1335,7 +1358,7 @@ class ProjectServices
             int $overdueDays = 0,
             int $earlyDays = 0,
             int $lateDays = 0
-        ) use ($start, $deadline, $actualCompletionDate, $comparisonDate, $isCompleted, $startLabel, $endLabel): array {
+        ) use ($start, $deadline, $actualCompletionDate, $comparisonDate, $isCompleted, $startLabel, $endLabel, $dateFormat, $completionStatusName): array {
             [$barClass, $textClass] = match ($color) {
                 'blue' => ['bg-blue-500', 'text-blue-600 dark:text-blue-400'],
                 'orange' => ['bg-orange-400', 'text-orange-500 dark:text-orange-400'],
@@ -1357,6 +1380,8 @@ class ProjectServices
                 'start_date' => $start?->toDateString(),
                 'deadline_date' => $deadline?->toDateString(),
                 'completion_date' => $actualCompletionDate?->toDateString(),
+                'completion_label' => $actualCompletionDate?->format($dateFormat),
+                'completion_status_name' => $completionStatusName,
                 'comparison_date' => $comparisonDate?->toDateString(),
                 'remaining_days' => $remainingDays,
                 'overdue_days' => $overdueDays,

@@ -138,6 +138,9 @@ class ProjectTimelineProgressTest extends TestCase
         $project->refresh();
 
         $this->assertSame('2026-11-28', $this->projectServices->getActualCompletionDate($project)?->toDateString());
+        $multiCompletedTimelines = $this->projectServices->getTimelines($project);
+        $this->assertSame('Completed', $multiCompletedTimelines['projectTimeline']['completion_status_name']);
+        $this->assertSame('28/11/2026', $multiCompletedTimelines['projectTimeline']['completion_label']);
 
         // Repeated same completed status or another completed-category status retains original completion date
         $this->addStatusHistory($project, $this->completedStatus, $this->completedStatus, '2026-11-29 06:00:00');
@@ -146,6 +149,9 @@ class ProjectTimelineProgressTest extends TestCase
         $project->refresh();
 
         $this->assertSame('2026-11-28', $this->projectServices->getActualCompletionDate($project)?->toDateString());
+        $multiCompletedTimelines = $this->projectServices->getTimelines($project);
+        $this->assertSame('Completed', $multiCompletedTimelines['projectTimeline']['completion_status_name']);
+        $this->assertSame('28/11/2026', $multiCompletedTimelines['projectTimeline']['completion_label']);
 
         // Reopened project ignores previous completion date
         $this->addStatusHistory($project, $this->completedAltStatus, $this->devStatus, '2026-12-03 06:00:00');
@@ -300,6 +306,7 @@ class ProjectTimelineProgressTest extends TestCase
         $completeHeader = $completeResponse->json('project_header');
         $this->assertStringContainsString('100% · 9 days late', $completeHeader);
         $this->assertStringContainsString('100% · 5 days early', $completeHeader);
+        $this->assertStringContainsString('Completed · 10/12/2026', $completeHeader);
 
         // Reopen project via AJAX status update on 2026-12-12 -> resumes current-date calculation
         Carbon::setTestNow(Carbon::create(2026, 12, 12, 10, 0, 0, 'Asia/Dubai'));
@@ -315,5 +322,6 @@ class ProjectTimelineProgressTest extends TestCase
         $reopenHeader = $reopenResponse->json('project_header');
         $this->assertStringContainsString('100% · 11 days overdue', $reopenHeader);
         $this->assertStringContainsString('96% · 3 days left', $reopenHeader);
+        $this->assertStringNotContainsString('Completed · 10/12/2026', $reopenHeader);
     }
 }
