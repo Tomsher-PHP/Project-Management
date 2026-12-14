@@ -65,7 +65,7 @@ class ProjectReportSettingRequest extends FormRequest
                     $statusIds = $firstStatusId ? [$firstStatusId] : [1];
                 }
                 $settings['filters']['project_status_ids'] = $statusIds;
-                $settings['filters']['date_filter'] = $currentSetting?->settings['filters']['date_filter'] ?? 'status_changed_date';
+                $settings['filters']['date_filter'] = 'status_changed_date';
                 $settings['columns'] = $currentSetting?->settings['columns'] ?? ['project_name', 'status'];
                 $this->merge(['settings' => $settings]);
             }
@@ -138,10 +138,7 @@ class ProjectReportSettingRequest extends FormRequest
             'settings.filters.date_filter' => [
                 'required',
                 'string',
-                Rule::in(array_merge(
-                    array_keys(config('report-settings.project_report.date_filters', [])),
-                    ['status_change_date']
-                )),
+                Rule::in(array_keys(config('report-settings.project_report.date_filters', ['status_changed_date' => 'Status changed date']))),
             ],
             'settings.columns' => ['required', 'array', 'min:1'],
             'settings.columns.*' => [

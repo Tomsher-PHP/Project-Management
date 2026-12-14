@@ -360,9 +360,7 @@ class ProjectReportSettingService
             ?? $data['project_status_ids']
             ?? ($existingSettings['filters']['project_status_ids'] ?? []);
 
-        $dateFilter = $data['settings']['filters']['date_filter']
-            ?? $data['date_filter']
-            ?? ($existingSettings['filters']['date_filter'] ?? 'status_changed_date');
+        $dateFilter = 'status_changed_date';
 
         $columns = $data['settings']['columns']
             ?? $data['columns']

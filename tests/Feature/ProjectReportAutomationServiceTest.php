@@ -391,37 +391,45 @@ class ProjectReportAutomationServiceTest extends TestCase
         // Previous day in Dubai is 2026-11-21 00:00:00 to 2026-11-21 23:59:59 (+04:00)
 
         $matchingProject = Project::create([
-            'name' => 'Created Yesterday In Dubai',
+            'name' => 'Status Changed Yesterday In Dubai',
             'project_code' => 'PRJ-YEST-01',
             'status_id' => $this->statusActive->id,
             'project_flow' => 'agile',
         ]);
-        DB::table('projects')->where('id', $matchingProject->id)->update([
-            'created_at' => Carbon::parse('2026-11-21 12:00:00', 'Asia/Dubai')->utc()->toDateTimeString(),
+        ProjectStatusHistory::create([
+            'project_id' => $matchingProject->id,
+            'status_id' => $this->statusActive->id,
+            'added_at' => Carbon::parse('2026-11-21 12:00:00', 'Asia/Dubai')->utc(),
         ]);
 
+        // Created yesterday in Dubai, but status changed 5 days ago -> must NOT match even if legacy date_filter is 'created_at'
         $olderProject = Project::create([
-            'name' => 'Created 5 Days Ago',
+            'name' => 'Created Yesterday But Status Older',
             'project_code' => 'PRJ-OLD-01',
             'status_id' => $this->statusActive->id,
             'project_flow' => 'agile',
         ]);
         DB::table('projects')->where('id', $olderProject->id)->update([
-            'created_at' => Carbon::parse('2026-11-16 12:00:00', 'Asia/Dubai')->utc()->toDateTimeString(),
+            'created_at' => Carbon::parse('2026-11-21 12:00:00', 'Asia/Dubai')->utc()->toDateTimeString(),
+        ]);
+        ProjectStatusHistory::create([
+            'project_id' => $olderProject->id,
+            'status_id' => $this->statusActive->id,
+            'added_at' => Carbon::parse('2026-11-16 12:00:00', 'Asia/Dubai')->utc(),
         ]);
 
         $report = $this->service->prepareReportData($setting, $referenceDate);
 
         $names = collect($report['projects'])->pluck('name')->all();
-        $this->assertContains('Created Yesterday In Dubai', $names);
-        $this->assertNotContains('Created 5 Days Ago', $names);
+        $this->assertContains('Status Changed Yesterday In Dubai', $names);
+        $this->assertNotContains('Created Yesterday But Status Older', $names);
     }
 
-    public function test_date_filtering_start_date(): void
+    public function test_date_filtering_ignores_project_start_end_and_timeline_dates(): void
     {
         $setting = DailyWorkReportSetting::create([
-            'setting_key' => 'project_report_start_date_filter_test',
-            'report_name' => 'Start Date Filter Test',
+            'setting_key' => 'project_report_ignore_other_dates_test',
+            'report_name' => 'Ignore Other Dates Test',
             'report_key' => 'project_report',
             'enabled' => true,
             'frequency' => 'daily',
@@ -431,7 +439,7 @@ class ProjectReportAutomationServiceTest extends TestCase
             'settings' => [
                 'filters' => [
                     'project_status_ids' => [$this->statusActive->id],
-                    'date_filter' => 'start_date',
+                    'date_filter' => 'start_date', // Legacy value must still use status_changed_date
                 ],
                 'columns' => ['project_name', 'status'],
             ],
@@ -439,72 +447,49 @@ class ProjectReportAutomationServiceTest extends TestCase
 
         $referenceDate = Carbon::parse('2026-11-22 10:00:00', 'UTC');
 
-        Project::create([
-            'name' => 'In Range Start Date Project',
-            'project_code' => 'PRJ-IN-01',
+        // Project has start_date, end_date, and timeline dates in range, but status changed out of range
+        $projectOnlyStartEndTimeline = Project::create([
+            'name' => 'Only Start End Timeline In Range',
+            'project_code' => 'PRJ-IGN-01',
             'status_id' => $this->statusActive->id,
             'project_flow' => 'agile',
             'start_date' => '2026-11-20',
+            'end_date' => '2026-11-21',
+        ]);
+        ProjectTimeline::create([
+            'project_id' => $projectOnlyStartEndTimeline->id,
+            'name' => 'In Range Timeline',
+            'status' => ProjectTimeline::STATUS_ACTIVE,
+            'start_date' => '2026-11-19',
+            'end_date' => '2026-11-21',
+            'estimated_hours' => 10,
+        ]);
+        ProjectStatusHistory::create([
+            'project_id' => $projectOnlyStartEndTimeline->id,
+            'status_id' => $this->statusActive->id,
+            'added_at' => Carbon::parse('2026-10-01 10:00:00', 'UTC'),
         ]);
 
-        Project::create([
-            'name' => 'Out of Range Start Date Project',
-            'project_code' => 'PRJ-OUT-01',
+        // Project has start/end out of range, but status history added_at in range -> must match
+        $projectInStatusRange = Project::create([
+            'name' => 'Status History In Range Despite Start End',
+            'project_code' => 'PRJ-COAL-01',
             'status_id' => $this->statusActive->id,
             'project_flow' => 'agile',
-            'start_date' => '2026-10-01',
+            'start_date' => '2026-01-01',
+            'end_date' => '2026-01-15',
+        ]);
+        ProjectStatusHistory::create([
+            'project_id' => $projectInStatusRange->id,
+            'status_id' => $this->statusActive->id,
+            'added_at' => Carbon::parse('2026-11-20 10:00:00', 'UTC'),
         ]);
 
         $report = $this->service->prepareReportData($setting, $referenceDate);
 
         $names = collect($report['projects'])->pluck('name')->all();
-        $this->assertContains('In Range Start Date Project', $names);
-        $this->assertNotContains('Out of Range Start Date Project', $names);
-    }
-
-    public function test_date_filtering_end_date(): void
-    {
-        $setting = DailyWorkReportSetting::create([
-            'setting_key' => 'project_report_end_date_filter_test',
-            'report_name' => 'End Date Filter Test',
-            'report_key' => 'project_report',
-            'enabled' => true,
-            'frequency' => 'daily',
-            'delivery_time' => '08:00:00',
-            'timezone' => 'UTC',
-            'reporting_period' => 'last_7_days',
-            'settings' => [
-                'filters' => [
-                    'project_status_ids' => [$this->statusActive->id],
-                    'date_filter' => 'end_date',
-                ],
-                'columns' => ['project_name', 'status'],
-            ],
-        ]);
-
-        $referenceDate = Carbon::parse('2026-11-22 10:00:00', 'UTC');
-
-        Project::create([
-            'name' => 'In Range End Date Project',
-            'project_code' => 'PRJ-END-IN-01',
-            'status_id' => $this->statusActive->id,
-            'project_flow' => 'agile',
-            'end_date' => '2026-11-20',
-        ]);
-
-        Project::create([
-            'name' => 'Out of Range End Date Project',
-            'project_code' => 'PRJ-END-OUT-01',
-            'status_id' => $this->statusActive->id,
-            'project_flow' => 'agile',
-            'end_date' => '2026-10-01',
-        ]);
-
-        $report = $this->service->prepareReportData($setting, $referenceDate);
-
-        $names = collect($report['projects'])->pluck('name')->all();
-        $this->assertContains('In Range End Date Project', $names);
-        $this->assertNotContains('Out of Range End Date Project', $names);
+        $this->assertNotContains('Only Start End Timeline In Range', $names);
+        $this->assertContains('Status History In Range Despite Start End', $names);
     }
 
     public function test_date_filtering_status_changed_date(): void

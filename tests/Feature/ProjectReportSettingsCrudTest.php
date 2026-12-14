@@ -103,7 +103,7 @@ class ProjectReportSettingsCrudTest extends TestCase
             'settings' => [
                 'filters' => [
                     'project_status_ids' => [$this->statusId],
-                    'date_filter' => 'start_date',
+                    'date_filter' => 'status_changed_date',
                 ],
                 'columns' => ['project_name', 'status', 'progress', 'estimated_hours'],
             ],
@@ -127,7 +127,7 @@ class ProjectReportSettingsCrudTest extends TestCase
         $this->assertSame('09:30:00', $setting->delivery_time);
         $this->assertSame('last_30_days', $setting->reporting_period);
         $this->assertSame([$this->statusId], $setting->settings['filters']['project_status_ids']);
-        $this->assertSame('start_date', $setting->settings['filters']['date_filter']);
+        $this->assertSame('status_changed_date', $setting->settings['filters']['date_filter']);
         $this->assertSame(['project_name', 'status', 'progress', 'estimated_hours'], $setting->settings['columns']);
     }
 
@@ -143,7 +143,7 @@ class ProjectReportSettingsCrudTest extends TestCase
             'settings' => [
                 'filters' => [
                     'project_status_ids' => [$this->statusId],
-                    'date_filter' => 'created_at',
+                    'date_filter' => 'status_changed_date',
                 ],
                 'columns' => ['project_name', 'status'],
             ],
@@ -177,7 +177,7 @@ class ProjectReportSettingsCrudTest extends TestCase
             'timezone' => 'Asia/Dubai',
             'reporting_period' => 'previous_day',
             'settings' => [
-                'filters' => ['project_status_ids' => [$this->statusId], 'date_filter' => 'created_at'],
+                'filters' => ['project_status_ids' => [$this->statusId], 'date_filter' => 'status_changed_date'],
                 'columns' => ['project_name'],
             ],
         ]);
@@ -212,7 +212,7 @@ class ProjectReportSettingsCrudTest extends TestCase
             'timezone' => 'Asia/Dubai',
             'reporting_period' => 'last_7_days',
             'settings' => [
-                'filters' => ['project_status_ids' => [$this->statusId], 'date_filter' => 'created_at'],
+                'filters' => ['project_status_ids' => [$this->statusId], 'date_filter' => 'status_changed_date'],
                 'columns' => ['project_name'],
             ],
         ]);
@@ -230,7 +230,7 @@ class ProjectReportSettingsCrudTest extends TestCase
                 'schedule' => ['monthly_day' => 'last'],
                 'filters' => [
                     'project_status_ids' => [$this->statusId],
-                    'date_filter' => 'end_date',
+                    'date_filter' => 'status_changed_date',
                 ],
                 'columns' => ['project_name', 'priority', 'status'],
             ],
@@ -248,7 +248,7 @@ class ProjectReportSettingsCrudTest extends TestCase
         $this->assertTrue($setting->enabled);
         $this->assertSame('monthly', $setting->frequency);
         $this->assertSame('last', $setting->settings['schedule']['monthly_day']);
-        $this->assertSame('end_date', $setting->settings['filters']['date_filter']);
+        $this->assertSame('status_changed_date', $setting->settings['filters']['date_filter']);
         $this->assertSame(['project_name', 'priority', 'status'], $setting->settings['columns']);
     }
 
@@ -264,7 +264,7 @@ class ProjectReportSettingsCrudTest extends TestCase
                 'timezone' => 'Asia/Dubai',
                 'reporting_period' => 'all_time',
                 'settings' => [
-                    'filters' => ['project_status_ids' => [$this->statusId], 'date_filter' => 'created_at'],
+                    'filters' => ['project_status_ids' => [$this->statusId], 'date_filter' => 'status_changed_date'],
                     'columns' => ['project_name'],
                 ],
             ]);
@@ -343,7 +343,7 @@ class ProjectReportSettingsCrudTest extends TestCase
             'reporting_period' => 'all_time',
             'settings' => [
                 'filters' => [
-                    'date_filter' => 'created_at',
+                    'date_filter' => 'status_changed_date',
                 ],
                 'columns' => ['project_name'],
             ],
@@ -382,44 +382,22 @@ class ProjectReportSettingsCrudTest extends TestCase
         // Invalid reporting period
         $payloadInvalidPeriod = $basePayload;
         $payloadInvalidPeriod['reporting_period'] = 'invalid_period';
-        $payloadInvalidPeriod['settings']['filters']['date_filter'] = 'created_at';
+        $payloadInvalidPeriod['settings']['filters']['date_filter'] = 'status_changed_date';
 
         $resPeriod = $this->actingAs($this->adminUser)
             ->postJson(route('settings.project-reports.store'), $payloadInvalidPeriod);
         $resPeriod->assertJsonValidationErrors(['reporting_period']);
 
-        // Invalid date filter
-        $payloadInvalidDateFilter = $basePayload;
-        $payloadInvalidDateFilter['reporting_period'] = 'last_30_days';
-        $payloadInvalidDateFilter['settings']['filters']['date_filter'] = 'invalid_date_filter';
+        // Rejected date filters: invalid, none, updated_at, created_at, start_date, end_date, status_change_date
+        foreach (['invalid_date_filter', 'none', 'updated_at', 'created_at', 'start_date', 'end_date', 'status_change_date'] as $rejectedFilter) {
+            $payloadRejected = $basePayload;
+            $payloadRejected['reporting_period'] = 'last_30_days';
+            $payloadRejected['settings']['filters']['date_filter'] = $rejectedFilter;
 
-        $resDate = $this->actingAs($this->adminUser)
-            ->postJson(route('settings.project-reports.store'), $payloadInvalidDateFilter);
-        $resDate->assertJsonValidationErrors(['settings.filters.date_filter']);
-
-        // Rejected date filters: 'none' and 'updated_at'
-        $payloadNone = $basePayload;
-        $payloadNone['reporting_period'] = 'last_30_days';
-        $payloadNone['settings']['filters']['date_filter'] = 'none';
-        $resNone = $this->actingAs($this->adminUser)
-            ->postJson(route('settings.project-reports.store'), $payloadNone);
-        $resNone->assertJsonValidationErrors(['settings.filters.date_filter']);
-
-        $payloadUpdatedAt = $basePayload;
-        $payloadUpdatedAt['reporting_period'] = 'last_30_days';
-        $payloadUpdatedAt['settings']['filters']['date_filter'] = 'updated_at';
-        $resUpdatedAt = $this->actingAs($this->adminUser)
-            ->postJson(route('settings.project-reports.store'), $payloadUpdatedAt);
-        $resUpdatedAt->assertJsonValidationErrors(['settings.filters.date_filter']);
-
-        // Valid created_at date filter
-        $payloadValidCreatedAt = $basePayload;
-        $payloadValidCreatedAt['reporting_period'] = 'last_30_days';
-        $payloadValidCreatedAt['settings']['filters']['date_filter'] = 'created_at';
-
-        $resCreatedAt = $this->actingAs($this->adminUser)
-            ->postJson(route('settings.project-reports.store'), $payloadValidCreatedAt);
-        $resCreatedAt->assertCreated();
+            $resRejected = $this->actingAs($this->adminUser)
+                ->postJson(route('settings.project-reports.store'), $payloadRejected);
+            $resRejected->assertJsonValidationErrors(['settings.filters.date_filter']);
+        }
 
         // Valid status_changed_date date filter
         $payloadValidStatusDate = $basePayload;
@@ -442,7 +420,7 @@ class ProjectReportSettingsCrudTest extends TestCase
             'settings' => [
                 'filters' => [
                     'project_status_ids' => [$this->statusId],
-                    'date_filter' => 'created_at',
+                    'date_filter' => 'status_changed_date',
                 ],
             ],
         ];
@@ -483,7 +461,7 @@ class ProjectReportSettingsCrudTest extends TestCase
             'settings' => [
                 'filters' => [
                     'project_status_ids' => [$this->statusId],
-                    'date_filter' => 'created_at',
+                    'date_filter' => 'status_changed_date',
                 ],
                 'columns' => ['project_name', 'customer_end_date'],
             ],
@@ -515,7 +493,7 @@ class ProjectReportSettingsCrudTest extends TestCase
             'settings' => [
                 'filters' => [
                     'project_status_ids' => [$this->statusId],
-                    'date_filter' => 'created_at',
+                    'date_filter' => 'status_changed_date',
                 ],
                 'columns' => ['project_name'],
             ],
@@ -577,7 +555,7 @@ class ProjectReportSettingsCrudTest extends TestCase
             'settings' => [
                 'filters' => [
                     'project_status_ids' => [$this->statusId],
-                    'date_filter' => 'created_at',
+                    'date_filter' => 'status_changed_date',
                 ],
                 'columns' => ['project_name', 'status'],
             ],

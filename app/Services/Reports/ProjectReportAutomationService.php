@@ -62,18 +62,8 @@ class ProjectReportAutomationService
         $reportingPeriod = (string) ($settingModel->reporting_period ?: 'all_time');
         [$periodStart, $periodEnd, $periodLabel] = $this->calculatePeriodBounds($reportingPeriod, $timezone, $now);
 
-        $dateFilter = (string) ($settingModel->settings['filters']['date_filter']
-            ?? $settingModel->settings['date_filter']
-            ?? 'status_changed_date');
-
-        $dateFilterLabel = config("report-settings.project_report.date_filters.{$dateFilter}")
-            ?? match ($dateFilter) {
-                'status_change_date' => config('report-settings.project_report.date_filters.status_changed_date', 'Status Changed Date within Period'),
-                'start_date' => 'Project Start Date within Period',
-                'end_date' => 'Project End Date within Period',
-                'created_at' => 'Project Created Date within Period',
-                default => config('report-settings.project_report.date_filters.status_changed_date', 'Status Changed Date within Period'),
-            };
+        $dateFilter = 'status_changed_date';
+        $dateFilterLabel = config('report-settings.project_report.date_filters.status_changed_date', 'Status changed date');
 
         $statusIds = $settingModel->settings['filters']['project_status_ids']
             ?? $settingModel->settings['project_statuses']
@@ -248,12 +238,8 @@ class ProjectReportAutomationService
             $query->whereIn('projects.status_id', $statusIds);
         }
 
-        // 2. Date Filter
-        $dateFilter = (string) ($setting->settings['filters']['date_filter']
-            ?? $setting->settings['date_filter']
-            ?? 'status_changed_date');
-
-        $this->applyDateFilter($query, $dateFilter, $periodStart, $periodEnd, $statusIds);
+        // 2. Date Filter (Status Changed Date only)
+        $this->applyDateFilter($query, 'status_changed_date', $periodStart, $periodEnd, $statusIds);
 
         // 3. Eager Loading & Milestones count
         $query->with([
@@ -331,71 +317,22 @@ class ProjectReportAutomationService
             return;
         }
 
-        if ($dateFilter === 'status_changed_date' || $dateFilter === 'status_change_date') {
-            $utcStart = $periodStart->copy()->utc()->toDateTimeString();
-            $utcEnd = $periodEnd->copy()->utc()->toDateTimeString();
+        $utcStart = $periodStart->copy()->utc()->toDateTimeString();
+        $utcEnd = $periodEnd->copy()->utc()->toDateTimeString();
 
-            $query->whereExists(function ($sub) use ($utcStart, $utcEnd, $statusIds) {
-                $sub->select(DB::raw(1))
-                    ->from('project_status_histories')
-                    ->whereColumn('project_status_histories.project_id', 'projects.id')
-                    ->whereBetween(
-                        DB::raw('COALESCE(project_status_histories.added_at, project_status_histories.created_at)'),
-                        [$utcStart, $utcEnd]
-                    );
+        $query->whereExists(function ($sub) use ($utcStart, $utcEnd, $statusIds) {
+            $sub->select(DB::raw(1))
+                ->from('project_status_histories')
+                ->whereColumn('project_status_histories.project_id', 'projects.id')
+                ->whereBetween(
+                    DB::raw('COALESCE(project_status_histories.added_at, project_status_histories.created_at)'),
+                    [$utcStart, $utcEnd]
+                );
 
-                if (! empty($statusIds)) {
-                    $sub->whereIn('project_status_histories.status_id', $statusIds);
-                }
-            });
-            return;
-        }
-
-        if ($dateFilter === 'created_at') {
-            $query->whereBetween('projects.created_at', [
-                $periodStart->copy()->utc()->toDateTimeString(),
-                $periodEnd->copy()->utc()->toDateTimeString(),
-            ]);
-            return;
-        }
-
-        if ($dateFilter === 'start_date') {
-            $startDateStr = $periodStart->toDateString();
-            $endDateStr = $periodEnd->toDateString();
-            $query->where(function (Builder $sub) use ($startDateStr, $endDateStr) {
-                $sub->whereBetween('projects.start_date', [$startDateStr, $endDateStr])
-                    ->orWhere(function (Builder $timelineSub) use ($startDateStr, $endDateStr) {
-                        $timelineSub->whereNull('projects.start_date')
-                            ->whereExists(function ($q) use ($startDateStr, $endDateStr) {
-                                $q->select(DB::raw(1))
-                                    ->from('project_timelines')
-                                    ->whereColumn('project_timelines.project_id', 'projects.id')
-                                    ->whereIn('project_timelines.status', [ProjectTimeline::STATUS_ACTIVE, ProjectTimeline::STATUS_COMPLETED])
-                                    ->whereBetween('project_timelines.start_date', [$startDateStr, $endDateStr]);
-                            });
-                    });
-            });
-            return;
-        }
-
-        if ($dateFilter === 'end_date') {
-            $startDateStr = $periodStart->toDateString();
-            $endDateStr = $periodEnd->toDateString();
-            $query->where(function (Builder $sub) use ($startDateStr, $endDateStr) {
-                $sub->whereBetween('projects.end_date', [$startDateStr, $endDateStr])
-                    ->orWhere(function (Builder $timelineSub) use ($startDateStr, $endDateStr) {
-                        $timelineSub->whereNull('projects.end_date')
-                            ->whereExists(function ($q) use ($startDateStr, $endDateStr) {
-                                $q->select(DB::raw(1))
-                                    ->from('project_timelines')
-                                    ->whereColumn('project_timelines.project_id', 'projects.id')
-                                    ->whereIn('project_timelines.status', [ProjectTimeline::STATUS_ACTIVE, ProjectTimeline::STATUS_COMPLETED])
-                                    ->whereBetween('project_timelines.end_date', [$startDateStr, $endDateStr]);
-                            });
-                    });
-            });
-            return;
-        }
+            if (! empty($statusIds)) {
+                $sub->whereIn('project_status_histories.status_id', $statusIds);
+            }
+        });
     }
 
     /**
