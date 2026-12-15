@@ -263,10 +263,13 @@
 
             <div class="flex justify-end px-1 py-1">
                 <div class="text-right">
+                    @php
+                        $creatorDisplayName = $projectCreatorName ?? ($project->addedBy->name ?? '--');
+                    @endphp
                     <div class="flex items-center justify-end gap-1">
-                        <x-user-avatar :user="$project->addedBy" :name="$project->addedBy->name ?? '--'" size="sm" />
+                        <x-user-avatar :user="$project->addedBy" :name="$creatorDisplayName" size="sm" />
                         <p class="text-sm font-semibold text-bgray-900 dark:text-white">
-                            {{ $project->addedBy->name ?? '--' }}
+                            {{ $creatorDisplayName }}
                         </p>
                     </div>
                     <p class="mt-1 text-xs text-bgray-700 dark:text-bgray-300">

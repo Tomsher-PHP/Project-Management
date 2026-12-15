@@ -2,6 +2,7 @@
 
 namespace App\Traits;
 
+use App\Models\DataSyncEntityMapping;
 use App\Models\Project;
 use App\Models\ProjectStage;
 use App\Models\ProjectStatus;
@@ -43,7 +44,17 @@ trait ProjectHeaderTrait
         $selectedStatusId = $project->status_id;
         $selectedStageId = $project->project_stage_id;
 
+        $projectCreatorName = $project->addedBy?->name;
+        if ($project->added_by === null) {
+            $projectCreatorName = DataSyncEntityMapping::query()
+                ->leftJoin('api_clients', 'api_clients.id', '=', 'data_sync_entity_mappings.api_client_id')
+                ->where('data_sync_entity_mappings.local_id', $project->id)
+                ->where('data_sync_entity_mappings.entity_type', DataSyncEntityMapping::ENTITY_TYPE_PROJECT)
+                ->value('api_clients.name');
+        }
+
         return [
+            'projectCreatorName' => $projectCreatorName,
             'priority' => config('project_constants.project_priorities')[$project->priority] ?? null,
             'projectTimeline' => $timelines['projectTimeline'],
             'customerTimeline' => $timelines['customerTimeline'],
