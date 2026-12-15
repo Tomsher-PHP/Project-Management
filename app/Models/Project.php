@@ -37,6 +37,7 @@ class Project extends Model
         'default_task_estimate_seconds',
         'domain',
         'project_category_ids',
+        'external_comment',
         'default_billable',
         'is_public',
         'is_active',

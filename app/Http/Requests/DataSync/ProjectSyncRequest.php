@@ -197,6 +197,7 @@ class ProjectSyncRequest extends FormRequest
             'projects.*.external_scope_file_urls.*' => ['required', 'string', 'max:2048'],
             'projects.*.notify_recipients' => ['nullable', 'array'],
             'projects.*.notify_recipients.*' => ['required', 'string', 'email', 'max:255'],
+            'projects.*.comment' => ['nullable', 'string'],
         ];
     }
 
@@ -620,6 +621,9 @@ class ProjectSyncRequest extends FormRequest
                     ? array_values(array_map(fn ($u) => ExternalScopeFileService::normalizeUrl((string) $u), $project['external_scope_file_urls']))
                     : [],
                 'notify_recipients' => $this->normalizeEmails($project['notify_recipients'] ?? []),
+                'external_comment' => isset($project['comment']) && trim((string) $project['comment']) !== ''
+                    ? (string) $project['comment']
+                    : null,
                 'raw_input' => $project,
             ];
         }
