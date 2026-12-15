@@ -71,17 +71,24 @@ class AttachmentService
                 }
             }
 
-            if ($disk === 's3') {
-                $temporaryUrl = $this->getTemporaryUrl($attachment, $minutes);
+            $filename = $attachment->original_name ?: basename($filePath);
+            $mimeType = $attachment->file_type ?: ($storage->mimeType($filePath) ?: 'application/octet-stream');
 
-                if (! $temporaryUrl) {
-                    abort(Response::HTTP_NOT_FOUND, 'Attachment file not found.');
-                }
+            if (in_array($mimeType, self::INLINE_PREVIEW_MIMES, true)) {
+                $safeFilename = str_replace(['"', '\\', "\r", "\n"], '_', $filename);
 
-                return $this->withNoCacheHeaders(redirect()->away($temporaryUrl));
+                $response = $storage->response($filePath, $filename, [
+                    'Content-Type' => $mimeType,
+                    'Content-Disposition' => 'inline; filename="' . $safeFilename . '"',
+                    'X-Content-Type-Options' => 'nosniff',
+                ]);
+            } else {
+                $response = $storage->download(
+                    $filePath,
+                    $filename,
+                    ['X-Content-Type-Options' => 'nosniff']
+                );
             }
-
-            $response = $storage->response($filePath, $attachment->original_name ?: basename($filePath));
 
             return $this->withNoCacheHeaders($response);
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {

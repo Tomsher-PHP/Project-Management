@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Attachment;
 use App\Models\Project;
 use App\Models\ProjectNote;
+use App\Models\ProjectTracking;
 use App\Models\User;
 use App\Services\AttachmentService;
 use Carbon\CarbonImmutable;
@@ -30,6 +31,7 @@ class AttachmentAccessTest extends TestCase
             'project.view_all_projects',
             'project.add_scope',
             'project.remove_scope',
+            'project_tracking.view',
             'task.view',
         ] as $permission) {
             Permission::findOrCreate($permission, 'web');
@@ -79,11 +81,9 @@ class AttachmentAccessTest extends TestCase
 
         $response = $this->actingAs($owner)->get(route('attachments.view', $attachment));
 
-        $expectedExpires = now()->addMinutes(15)->getTimestamp();
-
-        $response->assertRedirect(
-            "https://example-bucket.s3.ap-south-1.amazonaws.com/{$path}?X-Amz-Expires=900&Expires={$expectedExpires}"
-        );
+        $response->assertOk();
+        $this->assertSame('pdf-content', $response->streamedContent());
+        $this->assertStringContainsString('inline;', (string) $response->headers->get('Content-Disposition'));
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
         $this->assertSame('no-cache', $response->headers->get('Pragma'));
         $this->assertSame('0', $response->headers->get('Expires'));
@@ -119,8 +119,9 @@ class AttachmentAccessTest extends TestCase
         Storage::disk('s3')->assertExists($s3Attachment->file_path);
 
         $viewResponse = $this->actingAs($owner)->get(route('attachments.view', $s3Attachment));
-        $viewResponse->assertRedirect();
-        $this->assertStringContainsString($s3Attachment->file_path, (string) $viewResponse->headers->get('Location'));
+        $viewResponse->assertOk();
+        $this->assertStringContainsString('no-store', (string) $viewResponse->headers->get('Cache-Control'));
+        $this->assertNull($viewResponse->headers->get('Location'));
 
         // 2. Upload and delete via existing project scope-files HTTP endpoints
         $uploadResponse = $this->actingAs($owner)->postJson(
@@ -186,19 +187,16 @@ class AttachmentAccessTest extends TestCase
         $this->assertStringNotContainsString('X-Amz-Expires', $html);
 
         $firstResponse = $this->actingAs($owner)->get(route('attachments.view', $attachment));
-        $firstLocation = (string) $firstResponse->headers->get('Location');
+        $firstResponse->assertOk();
+        $this->assertSame('png-bytes', $firstResponse->streamedContent());
 
         // Simulate the page remaining open for 2 hours (> 15 minutes).
         $this->travel(120)->minutes();
 
         $secondResponse = $this->actingAs($owner)->get(route('attachments.view', $attachment));
-        $secondLocation = (string) $secondResponse->headers->get('Location');
-
-        $expectedSecondExpires = now()->addMinutes(15)->getTimestamp();
-        $secondResponse->assertRedirect(
-            "https://example-bucket.s3.ap-south-1.amazonaws.com/{$path}?X-Amz-Expires=900&Expires={$expectedSecondExpires}"
-        );
-        $this->assertNotSame($firstLocation, $secondLocation);
+        $secondResponse->assertOk();
+        $this->assertSame('png-bytes', $secondResponse->streamedContent());
+        $this->assertNull($secondResponse->headers->get('Location'));
     }
 
     public function test_unauthenticated_users_cannot_access_protected_attachments(): void
@@ -409,10 +407,14 @@ class AttachmentAccessTest extends TestCase
             ->once()
             ->with('project_files/PRJ00427/department_icon.png')
             ->andThrow(\League\Flysystem\UnableToCheckFileExistence::forLocation('project_files/PRJ00427/department_icon.png'));
-        $mockDisk->shouldReceive('temporaryUrl')
+        $mockDisk->shouldReceive('response')
             ->once()
-            ->withArgs(fn (string $path, $expiration) => $path === 'project_files/PRJ00427/department_icon.png' && $expiration instanceof \DateTimeInterface)
-            ->andReturn('https://example-bucket.s3.ap-south-1.amazonaws.com/project_files/PRJ00427/department_icon.png?X-Amz-Expires=900');
+            ->withArgs(function (string $path, string $name, array $headers) {
+                return $path === 'project_files/PRJ00427/department_icon.png'
+                    && $name === 'department_icon.png'
+                    && ($headers['Content-Type'] ?? null) === 'image/png';
+            })
+            ->andReturn(response()->streamDownload(fn () => print('png-stream'), 'department_icon.png', ['Content-Type' => 'image/png']));
 
         Storage::shouldReceive('disk')
             ->with('s3')
@@ -420,9 +422,89 @@ class AttachmentAccessTest extends TestCase
 
         $response = $this->actingAs($owner)->get(route('attachments.view', $attachment));
 
-        $response->assertRedirect(
-            'https://example-bucket.s3.ap-south-1.amazonaws.com/project_files/PRJ00427/department_icon.png?X-Amz-Expires=900'
-        );
+        $response->assertOk();
+        $this->assertSame('png-stream', $response->streamedContent());
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+    }
+
+    public function test_project_note_card_edit_note_and_tracking_edit_use_attachment_view_route(): void
+    {
+        Storage::fake('s3');
+        $this->fakeS3TemporaryUrls('s3');
+
+        $owner = User::factory()->create();
+        $owner->givePermissionTo('project_tracking.view');
+        $this->actingAs($owner);
+        $project = Project::factory()->create(['added_by' => $owner->id]);
+
+        $note = ProjectNote::create([
+            'project_id' => $project->id,
+            'description' => '<p>Note with attachment</p>',
+            'added_by' => $owner->id,
+        ]);
+
+        $noteAttachment = Attachment::create([
+            'link_id' => $note->id,
+            'link_type' => ProjectNote::class,
+            'category' => 'project_note',
+            'file_name' => 'note-image.png',
+            'original_name' => 'note-image.png',
+            'file_path' => 'project_notes/note-image.png',
+            'file_type' => 'image/png',
+            'file_size' => 1024,
+            'disk' => 's3',
+            'visibility' => 'private',
+            'added_by' => $owner->id,
+        ]);
+
+        $note->load(['addedBy', 'attachments']);
+
+        $this->actingAs($owner);
+        $noteCardHtml = view('projects.partials.project-note-card', [
+            'note' => $note,
+            'canRemove' => true,
+        ])->render();
+
+        $expectedNoteUrl = route('attachments.view', $noteAttachment);
+        $this->assertStringContainsString($expectedNoteUrl, $noteCardHtml);
+        $this->assertStringNotContainsString('X-Amz-Signature', $noteCardHtml);
+        $this->assertStringNotContainsString('X-Amz-Expires', $noteCardHtml);
+
+        $editNoteResponse = $this->actingAs($owner)->getJson(
+            route('projects.editNote', ['project' => $project, 'note' => $note])
+        );
+        $editNoteResponse->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.attachments.0.url', $expectedNoteUrl);
+
+        $tracking = ProjectTracking::create([
+            'project_id' => $project->id,
+            'date' => '2026-12-15',
+            'title' => 'Tracking entry',
+            'description' => 'Details',
+            'added_by' => $owner->id,
+        ]);
+
+        $trackingAttachment = Attachment::create([
+            'link_id' => $tracking->id,
+            'link_type' => ProjectTracking::class,
+            'category' => 'project_tracking',
+            'file_name' => 'tracking-doc.pdf',
+            'original_name' => 'tracking-doc.pdf',
+            'file_path' => 'project_trackings/tracking-doc.pdf',
+            'file_type' => 'application/pdf',
+            'file_size' => 2048,
+            'disk' => 's3',
+            'visibility' => 'private',
+            'added_by' => $owner->id,
+        ]);
+
+        $expectedTrackingUrl = route('attachments.view', $trackingAttachment);
+        $editTrackingResponse = $this->actingAs($owner)->getJson(
+            route('projects.trackings.show', [$project, $tracking]) . '?mode=edit'
+        );
+        $editTrackingResponse->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('tracking.attachments.0.url', $expectedTrackingUrl);
     }
 }
