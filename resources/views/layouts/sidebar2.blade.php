@@ -36,6 +36,7 @@
     $canViewProjectReports = $authUser?->can('reports.project_view');
     $canViewTaskReports = $authUser?->can('reports.task_view');
     $canViewTimeTrackingReports = $authUser?->can('reports.time_tracking_view');
+    $canViewBreakWorkReports = $authUser?->can('reports.break_work_view');
     $canViewAttendanceReports = $authUser?->can('reports.attendance_view');
     $canViewDailyReports = $authUser?->can('reports.daily_time_view');
     $canViewShiftScheduleReports = $authUser?->can('reports.shift_schedule_view');
@@ -50,6 +51,8 @@
     $canViewAttendance = $authUser?->can('attendance.view');
     $canViewHolidays = $authUser?->can('holidays.view');
     $canViewMeetings = $authUser?->canAny(['meeting.view', 'meeting.view_all', 'meeting.create']);
+    $canViewTickets = $isSuperAdmin || ($authUser?->canAny(['ticket.view', 'ticket.view_all']) ?? false);
+    $internalTicketUnreadCount = (int) ($internalTicketUnreadCount ?? 0);
     $canViewCompanyExpenses = $authUser?->canAny(['expense.view', 'expense.view_all']) ?? false;
     $canViewChequeExpenses = $authUser?->canAny(['check_expense.view', 'check_expense.view_all']) ?? false;
     $canViewReimbursements = $authUser?->canAny(['reimbursement.view', 'reimbursement.view_all']) ?? false;
@@ -64,9 +67,9 @@
     };
 
     $hasManagementLinks = $canViewUsers || $canViewTeams || $canViewCustomers;
-    $hasWorkspaceLinks = $canViewProjects || $canViewTasks || $canViewMeetings || $canViewTaskRequests || $canViewTaskTimeLogChangeRequests || $canViewBreakRequests || $canViewLeaveRequests || $canViewAttendance || $canViewAppraisal || $canViewBroadcasts || $canViewHolidays || $canViewExpenses;
+    $hasWorkspaceLinks = $canViewProjects || $canViewTasks || $canViewMeetings || $canViewTickets || $canViewTaskRequests || $canViewTaskTimeLogChangeRequests || $canViewBreakRequests || $canViewLeaveRequests || $canViewAttendance || $canViewAppraisal || $canViewBroadcasts || $canViewHolidays || $canViewExpenses;
     $hasConfigurationLinks = $canViewScheduleShift || $canViewSettings || $canViewActivityLog;
-    $canViewReports = $canViewProductivityReports || $canViewTimeTrackingReports || $canViewDailyReports || $canViewAttendanceReports || $canViewLeaveReports || $canViewShiftScheduleReports || $canViewProjectReports || $canViewMilestoneReports || $canViewSprintReports || $canViewTaskReports;
+    $canViewReports = $canViewProductivityReports || $canViewTimeTrackingReports || $canViewBreakWorkReports || $canViewDailyReports || $canViewAttendanceReports || $canViewLeaveReports || $canViewShiftScheduleReports || $canViewProjectReports || $canViewMilestoneReports || $canViewSprintReports || $canViewTaskReports;
 
     $isDashboardActive = request()->routeIs('dashboard');
     $isWorkspaceActive = request()->routeIs('user.workspace');
@@ -77,6 +80,7 @@
     $isCustomersActive = request()->routeIs('customers.*');
     $isProjectsActive = request()->routeIs('projects.*');
     $isMeetingsActive = request()->routeIs('meetings.*');
+    $isTicketsActive = request()->routeIs('tickets.*');
     $isExpensesActive = request()->routeIs('expenses.*', 'cheques.*', 'reimbursements.*');
     $isKanbanActive = request()->routeIs('tasks.kanban.view', 'tasks.kanbanMode');
     $isScheduleTasksActive = request()->routeIs('schedule-tasks.*');
@@ -95,8 +99,9 @@
 
     $isProductivityReportActive = request()->routeIs('reports.productivity', 'reports.productivity.*');
     $isTimeTrackingReportActive = request()->routeIs('reports.time_tracking', 'reports.time_tracking.export');
+    $isBreakWorkReportActive = request()->routeIs('reports.break_work', 'reports.break_work.export');
     $isDailyReportActive = request()->routeIs('reports.daily_time', 'reports.daily_time.export');
-    $isPerformanceReportsMenuActive = $isProductivityReportActive || $isTimeTrackingReportActive || $isDailyReportActive;
+    $isPerformanceReportsMenuActive = $isProductivityReportActive || $isTimeTrackingReportActive || $isBreakWorkReportActive || $isDailyReportActive;
 
     $isAttendanceReportActive = request()->routeIs('reports.attendance', 'reports.attendance.*');
     $isLeaveReportActive = request()->routeIs('reports.leave', 'reports.leave.*');
@@ -385,6 +390,22 @@
                                     </li>
                                 @endif
 
+                                @if ($canViewTickets)
+                                    <li class="item px-[43px] py-[11px] {{ $isTicketsActive ? $sidebarItemActiveClass : $sidebarItemInactiveClass }}">
+                                        <a href="{{ route('tickets.index') }}" class="relative">
+                                            <span class="item-ico">
+                                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                                    <path d="M3 9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4V9z" />
+                                                    <path d="M13 7v2" />
+                                                    <path d="M13 15v2" />
+                                                </svg>
+                                            </span>
+                                            <x-count-badge :count="$internalTicketUnreadCount" data-ticket-sidebar-unread-badge class="absolute -top-1.5 right-6 {{ $internalTicketUnreadCount > 0 ? '' : 'hidden' }}" />
+                                        </a>
+                                        <span class="sidebar-tooltip">Tickets</span>
+                                    </li>
+                                @endif
+
                             </ul>
                         </div>
                         <div class="item-wrapper mb-5">
@@ -482,7 +503,7 @@
                     @if ($canViewReports)
                         <div class="item-wrapper mb-5">
                             <ul class="mt-2.5 flex flex-col items-center justify-center">
-                                @if ($canViewProductivityReports || $canViewTimeTrackingReports || $canViewDailyReports)
+                                @if ($canViewProductivityReports || $canViewTimeTrackingReports || $canViewBreakWorkReports || $canViewDailyReports)
                                     <li class="item px-[43px] py-[11px] {{ $isPerformanceReportsMenuActive ? $sidebarItemActiveClass : $sidebarItemInactiveClass }}">
                                         <a href="#">
                                             <span class="item-ico">
@@ -505,6 +526,13 @@
                                                 <li>
                                                     <a href="{{ route('reports.time_tracking') }}" class="text-md inline-block py-1.5 font-medium transition-all {{ $isTimeTrackingReportActive ? $sidebarSubLinkActiveClass : $sidebarSubLinkInactiveClass }}">
                                                         Time Tracking
+                                                    </a>
+                                                </li>
+                                            @endif
+                                            @if ($canViewBreakWorkReports)
+                                                <li>
+                                                    <a href="{{ route('reports.break_work') }}" class="text-md inline-block py-1.5 font-medium transition-all {{ $isBreakWorkReportActive ? $sidebarSubLinkActiveClass : $sidebarSubLinkInactiveClass }}">
+                                                        Break work
                                                     </a>
                                                 </li>
                                             @endif

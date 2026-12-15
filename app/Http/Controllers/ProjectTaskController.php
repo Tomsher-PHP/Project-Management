@@ -176,6 +176,10 @@ class ProjectTaskController extends Controller
             'tags:id,name,color',
             'addedBy:id,name',
             'updatedBy:id,name',
+            'tickets' => fn($query) => $query
+                ->whereNull('tickets.deleted_at')
+                ->select('tickets.id', 'tickets.ticket_number', 'tickets.project_id')
+                ->orderByDesc('ticket_tasks.created_at'),
         ]);
 
         return response()->json([

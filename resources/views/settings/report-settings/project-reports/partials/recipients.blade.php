@@ -46,12 +46,27 @@
                     </div>
                 </div>
 
+                <!-- Dynamic Recipients -->
+                <div class="mt-5 border-b border-bgray-200 pb-5 dark:border-darkblack-400">
+                    <h3 class="text-base font-semibold text-bgray-900 dark:text-white">Dynamic Recipients</h3>
+                    <div class="mt-3">
+                        <label class="inline-flex cursor-pointer items-start gap-3">
+                            <input type="checkbox" id="recipient-include-sales-person" name="include_sales_person" value="1" @checked((bool) data_get($selectedConfiguration?->settings, 'recipients.include_sales_person', false)) class="mt-0.5 h-4 w-4 rounded border-bgray-300 text-success-300 focus:ring-success-300 dark:border-darkblack-400 dark:bg-darkblack-500">
+                            <span>
+                                <span class="block text-sm font-medium text-bgray-900 dark:text-bgray-300">Include Project Sales Person</span>
+                                <span class="block text-xs text-bgray-600 dark:text-bgray-200">Send each sales person a separate email containing only their associated projects (falls back to the customer's sales person if not assigned on the project).</span>
+                            </span>
+                        </label>
+                        <span class="mt-1 hidden text-xs text-red-500" data-recipient-error="include_sales_person"></span>
+                    </div>
+                </div>
+
                 <!-- External Recipients -->
                 <div class="mt-5 border-b border-bgray-200 pb-5 dark:border-darkblack-400">
                     <div class="flex items-center justify-between mb-3">
                         <div>
-                            <h3 class="text-base font-semibold text-bgray-900 dark:text-white">External Recipients</h3>
-                            <p class="text-xs text-bgray-700 dark:text-bgray-400 mt-0.5">Send report to external stakeholders, clients, or third-party email addresses.</p>
+                            <h3 class="text-base font-semibold text-bgray-900 dark:text-bgray-300">External Recipients</h3>
+                            <p class="text-xs text-bgray-600 dark:text-bgray-200 mt-0.5">Send report to external stakeholders, clients, or third-party email addresses.</p>
                         </div>
                         <button type="button" id="btn-add-external-email" class="inline-flex items-center gap-1 rounded-lg border border-success-300 bg-success-50 px-3 py-1.5 text-xs font-semibold text-success-400 transition hover:bg-success-100 dark:bg-success-900/30 dark:text-success-300">
                             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">

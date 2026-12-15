@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AgileMilestoneStatus;
 use App\Models\AgileSprintStatus;
 use App\Models\Customer;
+use App\Models\CustomerNotification;
 use App\Models\Project;
 use App\Models\ProjectMilestone;
 use App\Models\ProjectNote;
@@ -23,11 +24,14 @@ use App\Models\TaskStatusHistory;
 use App\Models\TaskTimeLog;
 use App\Models\User;
 use App\Providers\AppServiceProvider;
+use App\Services\CustomerPortal\ProjectNotificationService as CustomerProjectNotificationService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Spatie\Activitylog\Models\Activity;
 use InvalidArgumentException;
 
 class ProjectServices
@@ -65,7 +69,7 @@ class ProjectServices
             $attempt++;
 
             try {
-                return DB::transaction(function () use ($data, $actor) {
+                $project = DB::transaction(function () use ($data, $actor) {
                     $actor = $actor ?? auth()->user();
                     $actorId = $actor?->id;
 
@@ -184,8 +188,28 @@ class ProjectServices
                     // Default Project Notification Preferences
                     $this->getNotificationDefaultsForProject($project);
 
+                    $freshProject = $project->fresh();
+                    if ($freshProject && ! $freshProject->is_system && $freshProject->is_active && $freshProject->is_public && $freshProject->customer_id) {
+                        $expectedCustomerId = (int) $freshProject->customer_id;
+                        $this->dispatchCustomerPortalNotification(
+                            (int) $freshProject->id,
+                            CustomerNotification::TYPE_PROJECT_PUBLISHED,
+                            fn(CustomerProjectNotificationService $service) => $service->notifyProjectPublished($freshProject, 'created', $expectedCustomerId)
+                        );
+                    }
+
                     return $project;
                 });
+
+                try {
+                    app(ProjectNotificationService::class)->sendProjectCreatedNotification($project);
+                } catch (\Throwable $e) {
+                    Log::error('Failed to send project created notification: ' . $e->getMessage(), [
+                        'project_id' => $project->id ?? null,
+                    ]);
+                }
+
+                return $project;
             } catch (UniqueConstraintViolationException $e) {
                 if ($attempt >= $maxAttempts) {
                     throw $e;
@@ -194,14 +218,18 @@ class ProjectServices
         }
     }
 
-    public function update(Project $project, array $data, ?User $actor = null)
+    public function update(Project $project, array $data, ?User $actor = null, bool $dispatchCustomerNotification = true)
     {
         if ($project->is_system) {
             throw new \Illuminate\Auth\Access\AuthorizationException('System projects cannot be edited.');
         }
 
-        return DB::transaction(function () use ($project, $data, $actor) {
+        return DB::transaction(function () use ($project, $data, $actor, $dispatchCustomerNotification) {
             $actor = $actor ?? auth()->user();
+            $lockedProject = Project::query()->whereKey($project->getKey())->lockForUpdate()->firstOrFail();
+            $before = $this->captureAccessibilityState($lockedProject);
+            $maxActivityIdBefore = $this->latestProjectActivityId((int) $lockedProject->id) ?? 0;
+            $project = $lockedProject;
 
             // Convert minutes -> seconds
             if (array_key_exists('estimated_time_minutes', $data)) {
@@ -309,6 +337,23 @@ class ProjectServices
                 );
             }
 
+            if ($dispatchCustomerNotification && $updatedProject) {
+                $after = $this->captureAccessibilityState($updatedProject);
+                if ($before !== $after) {
+                    $activityId = $this->findPublicationActivityId((int) $updatedProject->id, $maxActivityIdBefore);
+                    $this->dispatchCustomerPortalNotification(
+                        (int) $updatedProject->id,
+                        CustomerNotification::TYPE_PROJECT_PUBLISHED,
+                        fn(CustomerProjectNotificationService $service) => $service->notifyForTransition(
+                            $updatedProject,
+                            $before,
+                            $after,
+                            $activityId
+                        )
+                    );
+                }
+            }
+
             return $updatedProject; // return updated model
         });
     }
@@ -321,6 +366,8 @@ class ProjectServices
     {
         return DB::transaction(function () use ($project, $data, $actor) {
             $actor = $actor ?? auth()->user();
+            $before = $this->captureAccessibilityState($project);
+            $maxActivityIdBefore = $this->latestProjectActivityId((int) $project->id) ?? 0;
 
             $mergedData = [
                 'parent_project_id' => $project->parent_project_id,
@@ -350,7 +397,7 @@ class ProjectServices
                 $mergedData['timeline_name'] = $data['timeline_name'];
             }
 
-            $updatedProject = $this->update($project, $mergedData, $actor);
+            $updatedProject = $this->update($project, $mergedData, $actor, false);
 
             if (array_key_exists('status_id', $data) && $data['status_id'] !== null) {
                 $updatedProject = $this->updateStatus(
@@ -358,7 +405,8 @@ class ProjectServices
                     (int) $data['status_id'],
                     null,
                     'Updated via bulk project import',
-                    $actor
+                    $actor,
+                    false
                 );
             }
 
@@ -369,6 +417,28 @@ class ProjectServices
                     null,
                     'Updated via bulk project import',
                     $actor
+                );
+            }
+
+            $after = $this->captureAccessibilityState($updatedProject);
+            if ($before !== $after) {
+                $activityId = $this->findPublicationActivityId((int) $updatedProject->id, $maxActivityIdBefore);
+                $statusHistoryId = (int) $before['status_id'] !== (int) $after['status_id']
+                    ? ProjectStatusHistory::query()->where('project_id', $updatedProject->id)->latest('id')->value('id')
+                    : null;
+
+                $this->dispatchCustomerPortalNotification(
+                    (int) $updatedProject->id,
+                    (int) $before['customer_id'] !== (int) $after['customer_id']
+                        ? CustomerNotification::TYPE_PROJECT_PUBLISHED
+                        : CustomerNotification::TYPE_PROJECT_STATUS_CHANGED,
+                    fn(CustomerProjectNotificationService $service) => $service->notifyForTransition(
+                        $updatedProject,
+                        $before,
+                        $after,
+                        $activityId,
+                        $statusHistoryId ? (int) $statusHistoryId : null
+                    )
                 );
             }
 
@@ -400,10 +470,11 @@ class ProjectServices
         return AppServiceProvider::formatAppDate($value);
     }
 
-    public function updateStatus(Project $project, int $statusId, ?string $statusDate = null, ?string $remarks = null, ?User $actor = null): Project
+    public function updateStatus(Project $project, int $statusId, ?string $statusDate = null, ?string $remarks = null, ?User $actor = null, bool $dispatchCustomerNotification = true): Project
     {
-        return DB::transaction(function () use ($project, $statusId, $statusDate, $remarks, $actor) {
+        return DB::transaction(function () use ($project, $statusId, $statusDate, $remarks, $actor, $dispatchCustomerNotification) {
             $actor = $actor ?? auth()->user();
+            $before = $this->captureAccessibilityState($project);
 
             if ((int) $project->status_id !== $statusId) {
                 $fromStatusId = $project->status_id;
@@ -418,7 +489,7 @@ class ProjectServices
 
                 $historyAddedAt = $this->resolveHistoryAddedAt($statusDate);
 
-                ProjectStatusHistory::create([
+                $statusHistory = ProjectStatusHistory::create([
                     'project_id' => $project->id,
                     'from_status_id' => $fromStatusId,
                     'status_id' => $statusId,
@@ -427,14 +498,33 @@ class ProjectServices
                     'remarks' => blank($remarks) ? null : $remarks,
                 ]);
 
+                $freshProject = $project->fresh();
+
                 if ($actor) {
                     $this->notificationService->notifyProjectStatusChanged(
-                        $project->fresh(),
+                        $freshProject,
                         $actor,
                         $statusNames->get($fromStatusId, 'Unknown'),
                         $statusNames->get($statusId, 'Unknown')
                     );
                 }
+
+                if ($dispatchCustomerNotification && $freshProject) {
+                    $after = $this->captureAccessibilityState($freshProject);
+                    $this->dispatchCustomerPortalNotification(
+                        (int) $freshProject->id,
+                        CustomerNotification::TYPE_PROJECT_STATUS_CHANGED,
+                        fn(CustomerProjectNotificationService $service) => $service->notifyForTransition(
+                            $freshProject,
+                            $before,
+                            $after,
+                            null,
+                            (int) $statusHistory->id
+                        )
+                    );
+                }
+
+                return $freshProject;
             }
 
             return $project->fresh();
@@ -482,7 +572,7 @@ class ProjectServices
         });
     }
 
-    public function getTimelines(Project $project): array
+    public function getTaskProgress(Project $project): array
     {
         $displayTimeline = $project->display_timeline;
 
@@ -506,19 +596,135 @@ class ProjectServices
             ? (int) round(($completedEstimatedSeconds / $totalEstimatedSeconds) * 100)
             : 0;
 
+        return [
+            'percentage' => min(max($taskCompletionPercentage, 0), 100),
+            'completed_hours' => round($completedEstimatedSeconds / 3600, 2),
+            'total_hours' => round($totalEstimatedSeconds / 3600, 2),
+        ];
+    }
+
+    public function getTimelines(Project $project): array
+    {
+        $project->loadMissing('projectStatus');
+        $displayTimeline = $project->display_timeline;
+
         $startDate = $displayTimeline?->start_date ?? $project->start_date;
         $endDate = $displayTimeline?->end_date ?? $project->end_date;
         $customerEndDate = $displayTimeline?->customer_end_date;
 
+        $isCompleted = $this->isCompletedProjectStatus($project->projectStatus);
+        $completionDetails = $isCompleted ? $this->getActualCompletionDetails($project) : null;
+        $actualCompletionTimestamp = $completionDetails['date'] ?? null;
+        $completionStatusName = $completionDetails['status_name'] ?? null;
+        $actualCompletionDate = $actualCompletionTimestamp?->copy()->startOfDay();
+        $today = now($this->getTimelineTimezone())->startOfDay();
+
+        $comparisonDate = $isCompleted ? $actualCompletionDate : $today;
+        $internalDeadlineExceeded = false;
+
+        if (! $isCompleted && $startDate && $endDate) {
+            $start = $startDate->copy()->startOfDay();
+            $internalDeadline = $endDate->copy()->startOfDay();
+
+            if ($internalDeadline->greaterThanOrEqualTo($start) && $today->greaterThan($internalDeadline)) {
+                $internalDeadlineExceeded = true;
+            }
+        }
+
         return [
-            'projectTimeline' => $this->buildTimeline($startDate, $endDate),
-            'customerTimeline' => $this->buildTimeline($startDate, $customerEndDate),
-            'task_progress' => [
-                'percentage' => min(max($taskCompletionPercentage, 0), 100),
-                'completed_hours' => round($completedEstimatedSeconds / 3600, 2),
-                'total_hours' => round($totalEstimatedSeconds / 3600, 2),
-            ],
+            'projectTimeline' => $this->buildTimeline(
+                'project',
+                $startDate,
+                $endDate,
+                $isCompleted,
+                $comparisonDate,
+                $actualCompletionDate,
+                false,
+                $completionStatusName
+            ),
+            'customerTimeline' => $this->buildTimeline(
+                'customer',
+                $startDate,
+                $customerEndDate,
+                $isCompleted,
+                $comparisonDate,
+                $actualCompletionDate,
+                $internalDeadlineExceeded,
+                $completionStatusName
+            ),
+            'task_progress' => $this->getTaskProgress($project),
         ];
+    }
+
+    public function isCompletedProjectStatus(?ProjectStatus $status): bool
+    {
+        return $status?->isCompleted() ?? false;
+    }
+
+    public function getActualCompletionDate(Project $project): ?Carbon
+    {
+        return $this->getActualCompletionDetails($project)['date'] ?? null;
+    }
+
+    /**
+     * @return array{date: ?Carbon, status_name: ?string}|null
+     */
+    private function getActualCompletionDetails(Project $project): ?array
+    {
+        $project->loadMissing('projectStatus');
+
+        if (! $this->isCompletedProjectStatus($project->projectStatus)) {
+            return null;
+        }
+
+        $histories = $project->statusHistories()
+            ->reorder()
+            ->orderByDesc('added_at')
+            ->orderByDesc('id')
+            ->with([
+                'status:id,name,type,is_completed',
+                'fromStatus:id,type,is_completed',
+            ])
+            ->get(['id', 'project_id', 'from_status_id', 'status_id', 'added_at']);
+
+        if ($histories->isEmpty()) {
+            return null;
+        }
+
+        $latestHistory = $histories->first();
+        if ((int) $latestHistory->status_id !== (int) $project->status_id) {
+            return null;
+        }
+
+        foreach ($histories as $history) {
+            if (! $this->isCompletedProjectStatus($history->status)) {
+                return null;
+            }
+
+            if ($history->from_status_id === null) {
+                $date = $this->convertStoredTimestampToConfigTimezone($history->added_at);
+
+                return $date ? [
+                    'date' => $date,
+                    'status_name' => $history->status?->name,
+                ] : null;
+            }
+
+            if ($history->fromStatus === null) {
+                return null;
+            }
+
+            if (! $this->isCompletedProjectStatus($history->fromStatus)) {
+                $date = $this->convertStoredTimestampToConfigTimezone($history->added_at);
+
+                return $date ? [
+                    'date' => $date,
+                    'status_name' => $history->status?->name,
+                ] : null;
+            }
+        }
+
+        return null;
     }
 
     public function uploadFile(Project $project, array $data, $category = null)
@@ -565,7 +771,7 @@ class ProjectServices
                         $this->filesystemDisk,
                         'public',
                         false,
-                        'project_note'
+                        Project::CAT_PROJECTNOTE
                     );
                 }
             }
@@ -602,7 +808,7 @@ class ProjectServices
                         $this->filesystemDisk,
                         'public',
                         false,
-                        'project_note'
+                        Project::CAT_PROJECTNOTE
                     );
                 }
                 $newAttachmentsUploaded = true;
@@ -936,7 +1142,7 @@ class ProjectServices
                     TaskStatusHistory::create([
                         'task_id' => $task->id,
                         'status_id' => $newStatusId,
-                        'remarks' => 'Moved from project '.$sourceProject->name,
+                        'remarks' => 'Moved from project ' . $sourceProject->name,
                     ]);
                 }
                 $updateData['status_id'] = $newStatusId;
@@ -1129,65 +1335,233 @@ class ProjectServices
             });
     }
 
-    private function buildTimeline(?Carbon $startDate, ?Carbon $targetDate): array
+    private function getTimelineTimezone(): string
     {
-        $dateFormat = config('constants.date_format');
-        $today = now(config('constants.timezone'))->startOfDay();
+        return (string) config('constants.timezone', config('app.timezone', 'UTC'));
+    }
 
-        if (! $startDate || ! $targetDate) {
+    private function buildTimeline(
+        string $type,
+        ?Carbon $startDate,
+        ?Carbon $deadlineDate,
+        bool $isCompleted,
+        ?Carbon $comparisonDate,
+        ?Carbon $actualCompletionDate,
+        bool $internalDeadlineExceeded = false,
+        ?string $completionStatusName = null
+    ): array {
+        $dateFormat = (string) config('constants.date_format', 'Y-m-d');
+        $start = $startDate?->copy()->startOfDay();
+        $deadline = $deadlineDate?->copy()->startOfDay();
+        $startLabel = $start?->format($dateFormat) ?? '--';
+        $endLabel = $deadline?->format($dateFormat) ?? '--';
+        $deadlineFieldLabel = $type === 'customer' ? 'Customer End Date' : 'End Date';
+
+        $makeTimelineResult = function (
+            int $percentage,
+            string $color,
+            string $label,
+            string $displayText,
+            string $tooltip,
+            bool $isAvailable,
+            int $remainingDays = 0,
+            int $overdueDays = 0,
+            int $earlyDays = 0,
+            int $lateDays = 0
+        ) use ($start, $deadline, $actualCompletionDate, $comparisonDate, $isCompleted, $startLabel, $endLabel, $dateFormat, $completionStatusName): array {
+            [$barClass, $textClass] = match ($color) {
+                'blue' => ['bg-blue-500', 'text-blue-600 dark:text-blue-400'],
+                'orange' => ['bg-orange-400', 'text-orange-500 dark:text-orange-400'],
+                'red' => ['bg-red-500', 'text-red-500 dark:text-red-400'],
+                'green' => ['bg-success-300', 'text-success-400 dark:text-success-300'],
+                default => ['bg-gray-300 dark:bg-darkblack-400', 'text-bgray-700 dark:text-bgray-300'],
+            };
+
             return [
-                'percentage' => 0,
-                'bar_class' => 'bg-gray-300',
-                'text_class' => 'text-bgray-700 dark:text-bgray-300',
-                'start_label' => $startDate?->format($dateFormat) ?? '--',
-                'end_label' => $targetDate?->format($dateFormat) ?? '--',
+                'percentage' => $percentage,
+                'color' => $color,
+                'bar_class' => $barClass,
+                'text_class' => $textClass,
+                'label' => $label,
+                'display_text' => $displayText,
+                'tooltip' => $tooltip,
+                'start_label' => $startLabel,
+                'end_label' => $endLabel,
+                'start_date' => $start?->toDateString(),
+                'deadline_date' => $deadline?->toDateString(),
+                'completion_date' => $actualCompletionDate?->toDateString(),
+                'completion_label' => $actualCompletionDate?->format($dateFormat),
+                'completion_status_name' => $completionStatusName,
+                'comparison_date' => $comparisonDate?->toDateString(),
+                'remaining_days' => $remainingDays,
+                'overdue_days' => $overdueDays,
+                'early_days' => $earlyDays,
+                'late_days' => $lateDays,
+                'is_completed' => $isCompleted,
+                'is_available' => $isAvailable,
             ];
+        };
+
+        if (! $start) {
+            return $makeTimelineResult(
+                0,
+                'grey',
+                'No start date',
+                'No start date',
+                "Start Date: --\n{$deadlineFieldLabel}: {$endLabel}\nStatus: No start date",
+                false
+            );
         }
 
-        $start = $startDate->copy()->startOfDay();
-        $target = $targetDate->copy()->startOfDay();
-
-        if ($target->lessThanOrEqualTo($start)) {
-            return [
-                'percentage' => 100,
-                'bar_class' => 'bg-red-500',
-                'text_class' => 'text-red-500',
-                'start_label' => $start->format($dateFormat),
-                'end_label' => $target->format($dateFormat),
-            ];
+        if (! $deadline) {
+            return $makeTimelineResult(
+                0,
+                'grey',
+                'No deadline',
+                'No deadline',
+                "Start Date: {$startLabel}\n{$deadlineFieldLabel}: --\nStatus: No deadline",
+                false
+            );
         }
 
-        $totalDays = max($start->diffInDays($target), 1);
-
-        if ($today->lessThan($start)) {
-            $percentage = 0;
-        } elseif ($today->greaterThanOrEqualTo($target)) {
-            $percentage = 100;
-        } else {
-            $percentage = (int) round(($start->diffInDays($today) / $totalDays) * 100);
+        if ($deadline->lessThan($start)) {
+            return $makeTimelineResult(
+                0,
+                'grey',
+                'Invalid dates',
+                'Invalid dates',
+                "Start Date: {$startLabel}\n{$deadlineFieldLabel}: {$endLabel}\nStatus: Invalid dates",
+                false
+            );
         }
 
-        if ($percentage <= 25) {
-            $barClass = 'bg-success-300';
-            $textClass = 'text-success-400';
-        } elseif ($percentage <= 50) {
-            $barClass = 'bg-yellow-400';
-            $textClass = 'text-yellow-500';
-        } elseif ($percentage <= 75) {
-            $barClass = 'bg-orange-400';
-            $textClass = 'text-orange-500';
-        } else {
-            $barClass = 'bg-red-500';
-            $textClass = 'text-red-500';
+        if ($isCompleted && ! $comparisonDate) {
+            return $makeTimelineResult(
+                0,
+                'grey',
+                'Date unavailable',
+                'Date unavailable',
+                "Project Status: Completed\nCompletion Date: Unavailable\nStatus: Actual completion date could not be determined from status history.",
+                false
+            );
         }
 
-        return [
-            'percentage' => $percentage,
-            'bar_class' => $barClass,
-            'text_class' => $textClass,
-            'start_label' => $start->format($dateFormat),
-            'end_label' => $target->format($dateFormat),
-        ];
+        if ($isCompleted && $comparisonDate->lessThan($start)) {
+            $completionLabel = $comparisonDate->format($dateFormat);
+
+            return $makeTimelineResult(
+                0,
+                'grey',
+                'Invalid dates',
+                'Invalid dates',
+                "Start Date: {$startLabel}\n{$deadlineFieldLabel}: {$endLabel}\nCompleted On: {$completionLabel}\nStatus: Invalid dates",
+                false
+            );
+        }
+
+        if ($isCompleted) {
+            $completionLabel = $comparisonDate->format($dateFormat);
+
+            if ($comparisonDate->lessThan($deadline)) {
+                $earlyDays = (int) $comparisonDate->diffInDays($deadline);
+                $label = $earlyDays . ' ' . ($earlyDays === 1 ? 'day' : 'days') . ' early';
+
+                return $makeTimelineResult(
+                    100,
+                    'green',
+                    $label,
+                    "100% · {$label}",
+                    "Start Date: {$startLabel}\n{$deadlineFieldLabel}: {$endLabel}\nCompleted On: {$completionLabel}\nStatus: Completed {$label}",
+                    true,
+                    earlyDays: $earlyDays
+                );
+            }
+
+            if ($comparisonDate->equalTo($deadline)) {
+                return $makeTimelineResult(
+                    100,
+                    'green',
+                    'On time',
+                    '100% · On time',
+                    "Start Date: {$startLabel}\n{$deadlineFieldLabel}: {$endLabel}\nCompleted On: {$completionLabel}\nStatus: Completed on time",
+                    true
+                );
+            }
+
+            $lateDays = (int) $deadline->diffInDays($comparisonDate);
+            $label = $lateDays . ' ' . ($lateDays === 1 ? 'day' : 'days') . ' late';
+
+            return $makeTimelineResult(
+                100,
+                'red',
+                $label,
+                "100% · {$label}",
+                "Start Date: {$startLabel}\n{$deadlineFieldLabel}: {$endLabel}\nCompleted On: {$completionLabel}\nStatus: Completed {$label}",
+                true,
+                lateDays: $lateDays
+            );
+        }
+
+        // Non-completed project
+        if ($comparisonDate->lessThan($start)) {
+            return $makeTimelineResult(
+                0,
+                'grey',
+                'Not started',
+                '0% · Not started',
+                "Start Date: {$startLabel}\n{$deadlineFieldLabel}: {$endLabel}\nElapsed Timeline: 0%\nStatus: Not started",
+                true
+            );
+        }
+
+        if ($comparisonDate->greaterThan($deadline)) {
+            $overdueDays = (int) $deadline->diffInDays($comparisonDate);
+            $label = $overdueDays . ' ' . ($overdueDays === 1 ? 'day' : 'days') . ' overdue';
+
+            return $makeTimelineResult(
+                100,
+                'red',
+                $label,
+                "100% · {$label}",
+                "Start Date: {$startLabel}\n{$deadlineFieldLabel}: {$endLabel}\nElapsed Timeline: 100%\nStatus: {$label}",
+                true,
+                overdueDays: $overdueDays
+            );
+        }
+
+        $withinDeadlineColor = ($type === 'customer' && $internalDeadlineExceeded) ? 'orange' : 'blue';
+
+        if ($comparisonDate->equalTo($deadline)) {
+            return $makeTimelineResult(
+                100,
+                $withinDeadlineColor,
+                'Due today',
+                '100% · Due today',
+                "Start Date: {$startLabel}\n{$deadlineFieldLabel}: {$endLabel}\nElapsed Timeline: 100%\nStatus: Due today",
+                true
+            );
+        }
+
+        $totalDays = max((int) $start->diffInDays($deadline), 1);
+        $elapsedDays = (int) $start->diffInDays($comparisonDate);
+        $percentage = (int) round(($elapsedDays / $totalDays) * 100);
+        if ($percentage >= 100) {
+            $percentage = 99;
+        }
+        $percentage = max($percentage, 0);
+
+        $remainingDays = (int) $comparisonDate->diffInDays($deadline);
+        $label = $remainingDays . ' ' . ($remainingDays === 1 ? 'day' : 'days') . ' left';
+
+        return $makeTimelineResult(
+            $percentage,
+            $withinDeadlineColor,
+            $label,
+            "{$percentage}% · {$label}",
+            "Start Date: {$startLabel}\n{$deadlineFieldLabel}: {$endLabel}\nElapsed Timeline: {$percentage}%\nStatus: {$label}",
+            true,
+            remainingDays: $remainingDays
+        );
     }
 
     private function resolveHistoryAddedAt(?string $date): ?Carbon
@@ -1196,7 +1570,28 @@ class ProjectServices
             return null;
         }
 
-        return Carbon::parse($date)->setTimeFrom(now());
+        $trimmed = trim($date);
+        $timezone = (string) config('constants.timezone', config('app.timezone', 'UTC'));
+        $appFormat = (string) config('constants.date_format', 'Y-m-d');
+
+        foreach (array_unique([$appFormat, 'Y-m-d']) as $format) {
+            if ($format === '') {
+                continue;
+            }
+
+            try {
+                $parsed = Carbon::createFromFormat('!' . $format, $trimmed, $timezone);
+                if ($parsed && $parsed->format($format) === $trimmed) {
+                    return $parsed
+                        ->setTimeFrom(now($timezone))
+                        ->timezone((string) config('app.timezone', 'UTC'));
+                }
+            } catch (\Throwable) {
+                // Try next supported format.
+            }
+        }
+
+        return Carbon::parse($trimmed, $timezone)->setTimeFrom(now($timezone));
     }
 
     private function defaultAgileMilestoneStatusId(): ?int
@@ -1342,7 +1737,7 @@ class ProjectServices
             ->accessibleBy(auth()->user())
             ->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('code', 'like', "%{$search}%");
+                    ->orWhere('code', 'like', "%{$search}%");
             })
             ->get(['id', 'parent_task_id']);
 
@@ -1559,7 +1954,7 @@ class ProjectServices
                 ->accessibleBy(auth()->user())
                 ->where(function ($q) use ($search) {
                     $q->where('name', 'like', "%{$search}%")
-                      ->orWhere('code', 'like', "%{$search}%");
+                        ->orWhere('code', 'like', "%{$search}%");
                 })
                 ->count();
 
@@ -2005,5 +2400,122 @@ class ProjectServices
         }
 
         return 'No sprint dates';
+    }
+
+    /**
+     * Update a project's Customer Portal public visibility and dispatch notifications after commit.
+     */
+    public function updateVisibility(Project $project, bool $isPublic): Project
+    {
+        return DB::transaction(function () use ($project, $isPublic): Project {
+            $locked = Project::query()->whereKey($project->getKey())->lockForUpdate()->firstOrFail();
+            $before = $this->captureAccessibilityState($locked);
+
+            if ((bool) $locked->is_public === $isPublic) {
+                return $locked;
+            }
+
+            $maxActivityIdBefore = $this->latestProjectActivityId((int) $locked->id) ?? 0;
+            $locked->update(['is_public' => $isPublic]);
+            $freshProject = $locked->fresh();
+
+            if ($freshProject) {
+                $after = $this->captureAccessibilityState($freshProject);
+                $activityId = $this->findPublicationActivityId((int) $freshProject->id, $maxActivityIdBefore);
+
+                $this->dispatchCustomerPortalNotification(
+                    (int) $freshProject->id,
+                    CustomerNotification::TYPE_PROJECT_PUBLISHED,
+                    fn(CustomerProjectNotificationService $service) => $service->notifyForTransition(
+                        $freshProject,
+                        $before,
+                        $after,
+                        $activityId
+                    )
+                );
+            }
+
+            return $freshProject ?? $locked;
+        });
+    }
+
+    /**
+     * Capture the customer-accessibility state of a project for transition evaluation.
+     *
+     * @return array{customer_id: ?int, is_public: bool, is_active: bool, is_system: bool, status_id: ?int}
+     */
+    public function captureAccessibilityState(Project $project): array
+    {
+        return [
+            'customer_id' => $project->customer_id !== null ? (int) $project->customer_id : null,
+            'is_public' => (bool) $project->is_public,
+            'is_active' => (bool) $project->is_active,
+            'is_system' => (bool) $project->is_system,
+            'status_id' => $project->status_id !== null ? (int) $project->status_id : null,
+        ];
+    }
+
+    /**
+     * Retrieve the latest activity log ID recorded for the given project.
+     */
+    public function latestProjectActivityId(int $projectId): ?int
+    {
+        $id = Activity::query()
+            ->where('subject_type', Project::class)
+            ->where('subject_id', $projectId)
+            ->latest('id')
+            ->value('id');
+
+        return $id ? (int) $id : null;
+    }
+
+    /**
+     * Locate the exact activity log ID created for an accessibility/ownership update
+     * after the given baseline activity ID.
+     */
+    public function findPublicationActivityId(int $projectId, int $afterActivityId = 0): ?int
+    {
+        $activities = Activity::query()
+            ->where('subject_type', Project::class)
+            ->where('subject_id', $projectId)
+            ->where('event', 'updated')
+            ->where('id', '>', $afterActivityId)
+            ->orderBy('id')
+            ->get(['id', 'properties']);
+
+        foreach ($activities as $activity) {
+            $attributes = data_get($activity->properties, 'attributes', []);
+            if (
+                is_array($attributes)
+                && (
+                    array_key_exists('is_public', $attributes)
+                    || array_key_exists('is_active', $attributes)
+                    || array_key_exists('customer_id', $attributes)
+                )
+            ) {
+                return (int) $activity->id;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Safely resolve and execute Customer Portal project notification callbacks after commit.
+     */
+    public function dispatchCustomerPortalNotification(int $projectId, string $notificationType, callable $callback): void
+    {
+        DB::afterCommit(function () use ($projectId, $notificationType, $callback): void {
+            try {
+                $service = app(CustomerProjectNotificationService::class);
+                $callback($service);
+            } catch (\Throwable $exception) {
+                Log::error('Customer portal project notification callback failed.', [
+                    'project_id' => $projectId,
+                    'type' => $notificationType,
+                    'exception_class' => $exception::class,
+                ]);
+            }
+        });
     }
 }

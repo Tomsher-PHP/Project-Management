@@ -23,10 +23,12 @@ class ProjectSyncService
     public function __construct(
         protected ProjectServices $projectServices,
         protected ?ExternalEntityMappingService $mappingService = null,
-        protected ?ProjectUpdateService $projectUpdateService = null
+        protected ?ProjectUpdateService $projectUpdateService = null,
+        protected ?ExternalScopeFileService $externalScopeFileService = null
     ) {
         $this->mappingService = $mappingService ?? app(ExternalEntityMappingService::class);
         $this->projectUpdateService = $projectUpdateService ?? app(ProjectUpdateService::class);
+        $this->externalScopeFileService = $externalScopeFileService ?? app(ExternalScopeFileService::class);
     }
 
     /**
@@ -53,7 +55,7 @@ class ProjectSyncService
             ?? ($resolvedPayload['api_client'] ?? null)
             ?? (request()->attributes->has('api_client') ? request()->attributes->get('api_client') : null);
 
-        return DB::transaction(function () use ($resolvedPayload, $apiClient) {
+        $syncResult = DB::transaction(function () use ($resolvedPayload, $apiClient) {
             $customerData = (array) ($resolvedPayload['customer'] ?? []);
             $projectsData = (array) ($resolvedPayload['projects'] ?? []);
 
@@ -162,6 +164,8 @@ class ProjectSyncService
             // 3. Projects Upsert
             // ==========================================
             $processedProjects = [];
+            $pendingExternalScopeFiles = [];
+            $pendingCreatedNotifications = [];
 
             foreach ($projectsData as $project) {
                 if (! is_array($project)) {
@@ -210,9 +214,16 @@ class ProjectSyncService
                 if ($existingProject !== null) {
                     // Scenario A: Update existing project
                     $updatePayload = $this->buildProjectUpdatePayload($project, $projectExternalCode, $projectExternalId);
-                    $this->projectUpdateService->update($existingProject->project_code, $updatePayload, $apiClient);
+                    $this->projectUpdateService->update($existingProject->project_code, $updatePayload, $apiClient, false);
 
                     $freshProject = $existingProject->fresh();
+
+                    if ($freshProject && ! empty($project['external_scope_file_urls']) && is_array($project['external_scope_file_urls'])) {
+                        $pendingExternalScopeFiles[] = [
+                            'project' => $freshProject,
+                            'urls' => $project['external_scope_file_urls'],
+                        ];
+                    }
 
                     $processedProjects[] = [
                         'external_code' => $projectExternalCode,
@@ -257,7 +268,7 @@ class ProjectSyncService
 
                     $salesPersonId = $project['resolved']['sales_person_id'] ?? $customer->sales_person_id;
 
-                    $createdProject = Project::create([
+                    $projectAttributes = [
                         'project_code' => $projectCode,
                         'name' => (string) ($project['name'] ?? ''),
                         'customer_id' => $customer->id,
@@ -277,7 +288,13 @@ class ProjectSyncService
                         'parent_project_id' => $project['resolved']['parent_project_id'] ?? null,
                         'default_billable' => isset($project['default_billable']) ? (bool) $project['default_billable'] : true,
                         'is_active' => isset($project['is_active']) ? (bool) $project['is_active'] : true,
-                    ]);
+                    ];
+
+                    if (isset($project['external_comment']) && trim((string) $project['external_comment']) !== '') {
+                        $projectAttributes['external_comment'] = (string) $project['external_comment'];
+                    }
+
+                    $createdProject = Project::create($projectAttributes);
 
                     // Attach Technologies
                     if (! empty($project['resolved']['technology_ids']) && is_array($project['resolved']['technology_ids'])) {
@@ -324,6 +341,16 @@ class ProjectSyncService
                     // Notification Preferences
                     $this->projectServices->getNotificationDefaultsForProject($createdProject);
 
+                    $freshCreatedProject = $createdProject->fresh();
+                    if ($freshCreatedProject && ! $freshCreatedProject->is_system && $freshCreatedProject->is_active && $freshCreatedProject->is_public && $freshCreatedProject->customer_id) {
+                        $expectedCustomerId = (int) $freshCreatedProject->customer_id;
+                        $this->projectServices->dispatchCustomerPortalNotification(
+                            (int) $freshCreatedProject->id,
+                            \App\Models\CustomerNotification::TYPE_PROJECT_PUBLISHED,
+                            fn (\App\Services\CustomerPortal\ProjectNotificationService $service) => $service->notifyProjectPublished($freshCreatedProject, 'created', $expectedCustomerId)
+                        );
+                    }
+
                     // Create External Mapping
                     if ($apiClient instanceof ApiClient && ($projectExternalCode !== null || $projectExternalId !== null)) {
                         $this->mappingService->createMapping(
@@ -334,6 +361,18 @@ class ProjectSyncService
                             $createdProject->id
                         );
                     }
+
+                    if (! empty($project['external_scope_file_urls']) && is_array($project['external_scope_file_urls'])) {
+                        $pendingExternalScopeFiles[] = [
+                            'project' => $createdProject,
+                            'urls' => $project['external_scope_file_urls'],
+                        ];
+                    }
+
+                    $pendingCreatedNotifications[] = [
+                        'project' => $createdProject,
+                        'notify_recipients' => is_array($project['notify_recipients'] ?? null) ? $project['notify_recipients'] : [],
+                    ];
 
                     $processedProjects[] = [
                         'external_code' => $projectExternalCode,
@@ -379,8 +418,40 @@ class ProjectSyncService
                 $response['warnings'] = $warnings;
             }
 
-            return $response;
+            return [
+                'response' => $response,
+                'pending_external_scope_files' => $pendingExternalScopeFiles,
+                'pending_created_notifications' => $pendingCreatedNotifications,
+            ];
         });
+
+        $response = $syncResult['response'];
+        $fileWarnings = [];
+
+        foreach ($syncResult['pending_external_scope_files'] as $item) {
+            $fileResult = $this->externalScopeFileService->syncForProject($item['project'], $item['urls']);
+            if (! empty($fileResult['warnings'])) {
+                $fileWarnings = array_merge($fileWarnings, $fileResult['warnings']);
+            }
+        }
+
+        if (! empty($fileWarnings)) {
+            $response['warnings'] = array_merge($response['warnings'] ?? [], $fileWarnings);
+        }
+
+        $notificationService = app(\App\Services\ProjectNotificationService::class);
+        foreach ($syncResult['pending_created_notifications'] as $item) {
+            try {
+                $notificationService->sendProjectCreatedNotification($item['project'], $item['notify_recipients']);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::error('Data Sync Project Created Notification Failed', [
+                    'project_id' => $item['project']->id ?? null,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        return $response;
     }
 
     /**
@@ -688,6 +759,9 @@ class ProjectSyncService
         }
         if (array_key_exists('is_active', $raw) && $raw['is_active'] !== null) {
             $payload['is_active'] = (bool) $raw['is_active'];
+        }
+        if (isset($raw['comment']) && trim((string) $raw['comment']) !== '') {
+            $payload['comment'] = (string) $raw['comment'];
         }
 
         return $payload;

@@ -10,7 +10,7 @@
             $fileUrl = $file->file_path ? route('attachments.view', $file) : null;
         @endphp
 
-        @if (in_array($ext, ['jpg', 'jpeg', 'png']))
+        @if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp']))
             @if ($fileUrl)
                 <img src="{{ $fileUrl }}" class="h-16 w-16 object-cover rounded" />
             @else

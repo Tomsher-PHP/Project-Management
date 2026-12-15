@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Eloquent\Builder;
 
 class LeaveRequest extends Model
 {
@@ -24,138 +25,57 @@ class LeaveRequest extends Model
         'user_id',
         'leave_type_id',
         'assigned_to',
-
-        /*
-         * Leave type / day type.
-         */
         'type',
         'half_day_type',
-
-        /*
-         * Requested information.
-         */
         'requested_from_date',
         'requested_to_date',
         'duration',
         'return_to_work_date',
-
         'reason',
-
-        /*
-         * Status.
-         */
         'status',
-
-        /*
-         * Approval information.
-         */
         'approver_comment',
         'approved_by',
+        'notified_by',
         'approved_from_date',
         'approved_to_date',
         'approved_duration',
         'approved_at',
-
-        /*
-         * Rejection information.
-         */
         'rejected_by',
         'rejected_at',
-
-        /*
-         * Cancellation information.
-         */
         'cancelled_by',
         'cancelled_at',
         'cancellation_reason',
-
-        /*
-         * Submission information.
-         */
         'submitted_at',
-
-        /*
-         * Other fields.
-         */
         'sort_order',
         'is_system',
         'is_active',
-
-        /*
-         * Paid / unpaid allocation.
-         */
         'paid_days',
         'unpaid_days',
-
-        /*
-         * User who created/added the request.
-         */
         'added_by',
     ];
 
     protected $casts = [
-
-        /*
-         * Multiple approvers.
-         */
         'assigned_to' => 'array',
-
-        /*
-         * Requested dates.
-         */
         'requested_from_date' => 'date',
         'requested_to_date' => 'date',
-
-        /*
-         * Approved dates.
-         */
         'approved_from_date' => 'date',
         'approved_to_date' => 'date',
-
-        /*
-         * Date/time fields.
-         */
         'submitted_at' => 'datetime',
         'approved_at' => 'datetime',
         'rejected_at' => 'datetime',
         'cancelled_at' => 'datetime',
-
-        /*
-         * Duration fields.
-         */
         'duration' => 'decimal:2',
         'approved_duration' => 'decimal:2',
-
         'return_to_work_date' => 'date',
-
-        /*
-         * Paid / unpaid leave allocation.
-         */
         'paid_days' => 'decimal:2',
         'unpaid_days' => 'decimal:2',
-
-        /*
-         * Boolean fields.
-         */
         'is_system' => 'boolean',
         'is_active' => 'boolean',
-
-        /*
-         * Half-day type.
-         */
         'half_day_type' => 'string',
-
-        /*
-         * User who added the request.
-         */
         'added_by' => 'integer',
+        'notified_by' => 'array',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | Relationships
-    |--------------------------------------------------------------------------
-    */
 
     /**
      * Employee for whom the leave request was created.
@@ -298,12 +218,17 @@ class LeaveRequest extends Model
         );
     }
 
+    /**
+     * Leave change requests for this leave request.
+     */
     public function changeRequests()
     {
         return $this->hasMany(LeaveChangeRequest::class);
     }
 
-
+    /**
+     * Leave cancellation requests for this leave request.
+     */
     public function cancellationRequests()
     {
         return $this->hasMany(
@@ -311,5 +236,173 @@ class LeaveRequest extends Model
             'leave_request_id'
         );
     }
+
+    /**
+     * Add a user to the leave acknowledgement list.
+     *
+     * @param int $userId
+     * @return void
+     */
+    public function addNotifiedUser(int $userId): void
+    {
+        $notifiedBy = array_map(
+            'intval',
+            $this->notified_by ?? []
+        );
+
+        if (!in_array($userId, $notifiedBy, true)) {
+            $notifiedBy[] = $userId;
+        }
+
+        $this->notified_by = array_values($notifiedBy);
+    }
+
+    /**
+     * Filter leave requests assigned to the given user.
+     */
+    public function scopeAssignedToUser(
+        Builder $query,
+        int $userId
+    ): Builder {
+        return $query->where(function (Builder $query) use ($userId) {
+            $query->whereJsonContains('assigned_to', $userId)
+                ->orWhereJsonContains('assigned_to', (string) $userId)
+
+                // Support assigned users stored as objects.
+                ->orWhereJsonContains('assigned_to', [
+                    ['id' => $userId],
+                ])
+                ->orWhereJsonContains('assigned_to', [
+                    ['id' => (string) $userId],
+                ])
+                ->orWhereJsonContains('assigned_to', [
+                    ['user_id' => $userId],
+                ])
+                ->orWhereJsonContains('assigned_to', [
+                    ['user_id' => (string) $userId],
+                ]);
+        });
+    }
+
+    /**
+ * Get leave requests awaiting acknowledgement
+ * from the specified user.
+ */
+public function scopeAwaitingAcknowledgement(
+    Builder $query,
+    int $userId
+): Builder {
+    return $query
+
+        // Statuses requiring acknowledgement.
+        ->whereIn('status', [
+            'approved',
+            'rejected',
+            'cancelled',
+        ])
+
+        // Applicant does not need to acknowledge.
+        ->where('user_id', '!=', $userId)
+
+        // User must be an assigned approver.
+        ->assignedToUser($userId)
+
+        // Exclude the user who performed the decision.
+        ->where(function (Builder $query) use ($userId) {
+
+            // Approved by another user.
+            $query->where(function (Builder $approvedQuery) use ($userId) {
+                $approvedQuery
+                    ->where('status', 'approved')
+                    ->where(function (Builder $actorQuery) use ($userId) {
+                        $actorQuery
+                            ->whereNull('approved_by')
+                            ->orWhere('approved_by', '!=', $userId);
+                    });
+            });
+
+            // Rejected by another user.
+            $query->orWhere(function (Builder $rejectedQuery) use ($userId) {
+                $rejectedQuery
+                    ->where('status', 'rejected')
+                    ->where(function (Builder $actorQuery) use ($userId) {
+                        $actorQuery
+                            ->whereNull('rejected_by')
+                            ->orWhere('rejected_by', '!=', $userId);
+                    });
+            });
+
+            // Cancelled by another user.
+            $query->orWhere(function (Builder $cancelledQuery) use ($userId) {
+                $cancelledQuery
+                    ->where('status', 'cancelled')
+                    ->where(function (Builder $actorQuery) use ($userId) {
+                        $actorQuery
+                            ->whereNull('cancelled_by')
+                            ->orWhere('cancelled_by', '!=', $userId);
+                    });
+            });
+        })
+
+        // User has not acknowledged the current decision.
+        ->where(function (Builder $query) use ($userId) {
+            $query->whereNull('notified_by')
+                ->orWhere(function (Builder $query) use ($userId) {
+                    $query
+                        ->whereJsonDoesntContain('notified_by', $userId)
+                        ->whereJsonDoesntContain('notified_by', (string) $userId);
+                });
+        });
+}
+
+/**
+ * Get pending leave requests and pending acknowledgements
+ * for the specified user.
+ */
+public function scopePendingForUser(
+    Builder $query,
+    User $user
+): Builder {
+    $userId = (int) $user->id;
+
+    return $query->where(function (Builder $query) use ($user, $userId) {
+
+        /*
+        |--------------------------------------------------------------------------
+        | Pending Leave Requests
+        |--------------------------------------------------------------------------
+        */
+
+        $query->where(function (Builder $pendingQuery) use ($user, $userId) {
+
+            $pendingQuery->where(
+                'status',
+                self::STATUS_PENDING
+            );
+
+            if (! $user->is_super_admin) {
+                $pendingQuery->where(function (Builder $query) use ($userId) {
+
+                    $query->where('user_id', $userId)
+                        ->orWhere(function (Builder $assignedQuery) use ($userId) {
+                            $assignedQuery->assignedToUser($userId);
+                        });
+                });
+            }
+        });
+
+        /*
+        |--------------------------------------------------------------------------
+        | Pending Acknowledgements
+        |--------------------------------------------------------------------------
+        */
+
+        $query->orWhere(function (Builder $acknowledgementQuery) use ($userId) {
+
+            $acknowledgementQuery
+                ->awaitingAcknowledgement($userId);
+        });
+    });
+}
 
 }

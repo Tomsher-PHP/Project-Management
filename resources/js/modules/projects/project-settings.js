@@ -84,6 +84,20 @@ document.addEventListener('DOMContentLoaded', function () {
                         }
                     });
                 }
+
+                if (typeof data.is_public !== 'undefined') {
+                    const isPublic = Boolean(data.is_public);
+                    const publicInput = document.getElementById('project_is_public_input');
+                    const publicSwitchBtn = form.querySelector('[data-target-input="project_is_public_input"]');
+
+                    if (publicInput) {
+                        publicInput.value = isPublic ? '1' : '0';
+                    }
+                    if (publicSwitchBtn) {
+                        publicSwitchBtn.setAttribute('aria-checked', isPublic ? 'true' : 'false');
+                        publicSwitchBtn.classList.toggle('active', isPublic);
+                    }
+                }
             } else {
                 Alert.error(data.message || 'Failed to update notification settings.');
             }

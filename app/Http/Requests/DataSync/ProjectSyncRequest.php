@@ -3,6 +3,7 @@
 namespace App\Http\Requests\DataSync;
 
 use App\Models\ApiClient;
+use App\Services\DataSync\ExternalScopeFileService;
 use Carbon\Carbon;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -192,6 +193,11 @@ class ProjectSyncRequest extends FormRequest
             'projects.*.sales_person_email' => ['nullable', 'email', 'max:150'],
             'projects.*.default_billable' => ['nullable', 'boolean'],
             'projects.*.is_active' => ['nullable', 'boolean'],
+            'projects.*.external_scope_file_urls' => ['nullable', 'array'],
+            'projects.*.external_scope_file_urls.*' => ['required', 'string', 'max:2048'],
+            'projects.*.notify_recipients' => ['nullable', 'array'],
+            'projects.*.notify_recipients.*' => ['required', 'string', 'email', 'max:255'],
+            'projects.*.comment' => ['nullable', 'string'],
         ];
     }
 
@@ -203,6 +209,7 @@ class ProjectSyncRequest extends FormRequest
         $validator->after(function (Validator $validator) {
             $this->validateCustomerContacts($validator);
             $this->validateProjectDates($validator);
+            $this->validateExternalScopeFileUrls($validator);
         });
     }
 
@@ -367,6 +374,54 @@ class ProjectSyncRequest extends FormRequest
                 } catch (\Throwable) {
                     continue;
                 }
+            }
+        }
+    }
+
+    /**
+     * Validate external scope file URLs for HTTPS, SSRF safety, and no duplicates.
+     */
+    protected function validateExternalScopeFileUrls(Validator $validator): void
+    {
+        $projects = $this->input('projects');
+        if (! is_array($projects)) {
+            return;
+        }
+
+        foreach ($projects as $projectIndex => $project) {
+            if (! is_array($project)) {
+                continue;
+            }
+
+            $urls = $project['external_scope_file_urls'] ?? null;
+            if (! is_array($urls)) {
+                continue;
+            }
+
+            $seen = [];
+            foreach ($urls as $urlIndex => $url) {
+                if (! is_string($url)) {
+                    continue;
+                }
+
+                $safetyError = ExternalScopeFileService::validateStaticUrlSafety($url);
+                if ($safetyError !== null) {
+                    $validator->errors()->add(
+                        "projects.{$projectIndex}.external_scope_file_urls.{$urlIndex}",
+                        $safetyError
+                    );
+                    continue;
+                }
+
+                $normalized = ExternalScopeFileService::normalizeUrl($url);
+                if (isset($seen[$normalized])) {
+                    $validator->errors()->add(
+                        "projects.{$projectIndex}.external_scope_file_urls.{$urlIndex}",
+                        'Duplicate external scope file URLs are not allowed in the same request.'
+                    );
+                    continue;
+                }
+                $seen[$normalized] = true;
             }
         }
     }
@@ -562,6 +617,13 @@ class ProjectSyncRequest extends FormRequest
                     ? filter_var($project['default_billable'], FILTER_VALIDATE_BOOLEAN) : true,
                 'is_active' => isset($project['is_active'])
                     ? filter_var($project['is_active'], FILTER_VALIDATE_BOOLEAN) : true,
+                'external_scope_file_urls' => ! empty($project['external_scope_file_urls']) && is_array($project['external_scope_file_urls'])
+                    ? array_values(array_map(fn ($u) => ExternalScopeFileService::normalizeUrl((string) $u), $project['external_scope_file_urls']))
+                    : [],
+                'notify_recipients' => $this->normalizeEmails($project['notify_recipients'] ?? []),
+                'external_comment' => isset($project['comment']) && trim((string) $project['comment']) !== ''
+                    ? (string) $project['comment']
+                    : null,
                 'raw_input' => $project,
             ];
         }
@@ -570,6 +632,32 @@ class ProjectSyncRequest extends FormRequest
             'customer' => $normalizedCustomer,
             'projects' => $normalizedProjects,
         ];
+    }
+
+    /**
+     * Normalize an array of email addresses to unique, lowercase, trimmed strings.
+     *
+     * @param  mixed  $emails
+     * @return array<int, string>
+     */
+    protected function normalizeEmails(mixed $emails): array
+    {
+        if (! is_array($emails)) {
+            return [];
+        }
+
+        $normalized = [];
+        foreach ($emails as $email) {
+            if (! is_string($email)) {
+                continue;
+            }
+            $clean = strtolower(trim($email));
+            if ($clean !== '' && ! in_array($clean, $normalized, true)) {
+                $normalized[] = $clean;
+            }
+        }
+
+        return $normalized;
     }
 }
 

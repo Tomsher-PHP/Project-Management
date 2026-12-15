@@ -18,6 +18,8 @@ class Attachment extends Model
         'file_path',
         'file_type',
         'original_name',
+        'source_url',
+        'source_url_hash',
         'file_size',
         'disk',
         'visibility',
@@ -41,7 +43,9 @@ class Attachment extends Model
     public static function booted()
     {
         static::creating(function ($model) {
-            $model->added_by = Auth::id() ?? null;
+            if (! array_key_exists('added_by', $model->getAttributes())) {
+                $model->added_by = Auth::id() ?? null;
+            }
         });
     }
 

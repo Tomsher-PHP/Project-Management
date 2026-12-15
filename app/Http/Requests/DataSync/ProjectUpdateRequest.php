@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\DataSync;
 
+use App\Services\DataSync\ExternalScopeFileService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -59,7 +60,50 @@ class ProjectUpdateRequest extends FormRequest
             'is_active' => ['sometimes', 'boolean'],
             'external_code' => ['sometimes', 'nullable', 'string', 'max:255'],
             'external_id' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'external_scope_file_urls' => ['sometimes', 'nullable', 'array'],
+            'external_scope_file_urls.*' => ['required', 'string', 'max:2048'],
+            'comment' => ['sometimes', 'nullable', 'string'],
+            'external_comment' => ['sometimes', 'nullable', 'string'],
         ];
+    }
+
+    /**
+     * Configure the validator instance.
+     */
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator) {
+            $urls = $this->input('external_scope_file_urls');
+            if (! is_array($urls)) {
+                return;
+            }
+
+            $seen = [];
+            foreach ($urls as $index => $url) {
+                if (! is_string($url)) {
+                    continue;
+                }
+
+                $safetyError = ExternalScopeFileService::validateStaticUrlSafety($url);
+                if ($safetyError !== null) {
+                    $validator->errors()->add(
+                        "external_scope_file_urls.{$index}",
+                        $safetyError
+                    );
+                    continue;
+                }
+
+                $normalized = ExternalScopeFileService::normalizeUrl($url);
+                if (isset($seen[$normalized])) {
+                    $validator->errors()->add(
+                        "external_scope_file_urls.{$index}",
+                        'Duplicate external scope file URLs are not allowed in the same request.'
+                    );
+                    continue;
+                }
+                $seen[$normalized] = true;
+            }
+        });
     }
 
     /**

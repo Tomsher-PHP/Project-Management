@@ -10,12 +10,61 @@ use App\Models\Task;
 use App\Models\TaskStatus;
 use App\Models\TaskTimeLog;
 use App\Models\TaskTimeLogChangeRequest;
+use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 
 class DashboardServices
 {
+    /**
+     * Get the latest open tickets and total open ticket count for the dashboard.
+     *
+     * @return array{canViewTickets: bool, openTicketsCount: int, openTickets: \Illuminate\Support\Collection<int, Ticket>}
+     */
+    public function getOpenTickets(User $user, int $limit = 5): array
+    {
+        if (! $user->is_super_admin && ! $user->canAny(['ticket.view', 'ticket.view_all'])) {
+            return [
+                'canViewTickets' => false,
+                'openTicketsCount' => 0,
+                'openTickets' => collect(),
+            ];
+        }
+
+        $baseQuery = Ticket::query()
+            ->accessibleBy($user)
+            ->open();
+
+        $openTicketsCount = (clone $baseQuery)->count();
+
+        $openTickets = (clone $baseQuery)
+            ->with([
+                'customer:id,name',
+                'project:id,name,project_code',
+                'status:id,name,color',
+            ])
+            ->orderByDesc('tickets.created_at')
+            ->orderByDesc('tickets.id')
+            ->limit($limit)
+            ->get([
+                'tickets.id',
+                'tickets.ticket_number',
+                'tickets.subject',
+                'tickets.priority',
+                'tickets.customer_id',
+                'tickets.project_id',
+                'tickets.status_id',
+                'tickets.created_at',
+            ]);
+
+        return [
+            'canViewTickets' => true,
+            'openTicketsCount' => $openTicketsCount,
+            'openTickets' => $openTickets,
+        ];
+    }
+
     /**
      * Get summary counts for dashboard
      *
@@ -499,7 +548,7 @@ class DashboardServices
     }
 
     /**
-     * Get aggregated projects count grouped by start_date year
+     * Get aggregated projects count grouped by created_at year
      *
      * @param User $user
      * @param array $statusIds
@@ -512,7 +561,7 @@ class DashboardServices
     public function getProjectsCountChartData(User $user, array $statusIds = [], ?int $month = null, ?string $projectFlow = null, array $categoryIds = [], ?int $customerId = null): array
     {
         $query = Project::accessibleBy($user)
-            ->whereNotNull('projects.start_date');
+            ->whereNotNull('projects.created_at');
 
         if (!empty($projectFlow) && in_array(strtolower($projectFlow), ['agile', 'linear'], true)) {
             $query->where('projects.project_flow', strtolower($projectFlow));
@@ -536,7 +585,7 @@ class DashboardServices
         }
 
         if ($month !== null && $month >= 1 && $month <= 12) {
-            $query->whereMonth('projects.start_date', $month);
+            $query->whereMonth('projects.created_at', $month);
         }
 
         if (!empty($statusIds)) {
@@ -544,9 +593,9 @@ class DashboardServices
         }
 
         $results = $query
-            ->selectRaw('YEAR(projects.start_date) as year, COUNT(projects.id) as count')
-            ->groupByRaw('YEAR(projects.start_date)')
-            ->orderByRaw('YEAR(projects.start_date) ASC')
+            ->selectRaw('YEAR(projects.created_at) as year, COUNT(projects.id) as count')
+            ->groupByRaw('YEAR(projects.created_at)')
+            ->orderByRaw('YEAR(projects.created_at) ASC')
             ->get();
 
         $labels = [];

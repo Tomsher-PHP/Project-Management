@@ -29,13 +29,9 @@ class LeaveRequestController extends Controller
     protected NotificationService $notificationService;
     protected UserService $userService;
 
-    public function __construct(
-        LeaveBalanceService $leaveBalanceService,
-        NotificationService $notificationService,
-        UserService $userService
-    ) {
+    public function __construct(LeaveBalanceService $leaveBalanceService, NotificationService $notificationService, UserService $userService)
+    {
         $this->pageTitle = 'Leave Management';
-
         $this->leaveBalanceService = $leaveBalanceService;
         $this->notificationService = $notificationService;
         $this->userService = $userService;
@@ -65,7 +61,38 @@ class LeaveRequestController extends Controller
             return $query->where(function (Builder $accessQuery) use ($loggedInUser) {
                 $accessQuery
                     ->where('leave_requests.user_id', $loggedInUser->id)
-                    ->orWhereJsonContains('leave_requests.assigned_to', $loggedInUser->id);
+                    ->orWhere(function (Builder $assignedQuery) use ($loggedInUser) {
+                        $assignedQuery->assignedToUser((int) $loggedInUser->id);
+                    });
+            });
+        };
+
+        $filters = $request->except(['user_id', 'search']);
+        $search = trim($request->input('search', ''));
+
+        // Apply employee filter locally because LeaveRequest uses user(), not users().
+        $applyEmployeeFilter = function (Builder $query) use ($request) {
+            if ($request->filled('user_id')) {
+                $userIds = (array) $request->input('user_id');
+
+                $query->whereIn('leave_requests.user_id', $userIds);
+            }
+        };
+
+        // Apply leave request search locally.
+        $applySearchFilter = function (Builder $query) use ($search) {
+            if ($search === '') {
+                return;
+            }
+
+            $query->where(function (Builder $searchQuery) use ($search) {
+                $searchQuery
+                    ->whereHas('user', function (Builder $userQuery) use ($search) {
+                        $userQuery->where('name', 'like', '%' . $search . '%');
+                    })
+                    ->orWhereHas('leaveType', function (Builder $leaveTypeQuery) use ($search) {
+                        $leaveTypeQuery->where('name', 'like', '%' . $search . '%');
+                    });
             });
         };
 
@@ -81,18 +108,30 @@ class LeaveRequestController extends Controller
             ->where(function (Builder $query) use ($applyLeaveAccessFilter) {
                 $applyLeaveAccessFilter($query);
             })
-            ->filter($request->all())
+            ->when(true, function (Builder $query) use ($applyEmployeeFilter) {
+                $applyEmployeeFilter($query);
+            })
+            ->when(true, function (Builder $query) use ($applySearchFilter) {
+                $applySearchFilter($query);
+            })
+            ->filter($filters)
             ->sort($request->all())
             ->orderBy('leave_requests.id', 'desc')
             ->paginate($perPage)
             ->withQueryString();
 
-        // Retrieve calendar leave requests using the same access restrictions.
+        // Retrieve calendar leave requests using the same access restrictions and filters.
         $calendarLeaveRequests = LeaveRequest::with(['user', 'leaveType'])
             ->where(function (Builder $query) use ($applyLeaveAccessFilter) {
                 $applyLeaveAccessFilter($query);
             })
-            ->filter($request->all())
+            ->when(true, function (Builder $query) use ($applyEmployeeFilter) {
+                $applyEmployeeFilter($query);
+            })
+            ->when(true, function (Builder $query) use ($applySearchFilter) {
+                $applySearchFilter($query);
+            })
+            ->filter($filters)
             ->sort($request->all())
             ->orderBy('leave_requests.id', 'desc')
             ->get();
@@ -111,7 +150,9 @@ class LeaveRequestController extends Controller
                 'id' => $leaveRequest->id,
                 'title' => ($leaveRequest->user?->name ?? 'Unknown') . ' - ' . ($leaveRequest->leaveType?->name ?? 'Leave'),
                 'start' => $calendarFromDate,
-                'end' => $calendarToDate ? Carbon::parse($calendarToDate)->addDay()->toDateString() : null,
+                'end' => $calendarToDate
+                    ? Carbon::parse($calendarToDate)->addDay()->toDateString()
+                    : null,
                 'url' => route('leave-requests.show', $leaveRequest->id),
                 'extendedProps' => [
                     'status' => $leaveRequest->status,
@@ -384,6 +425,8 @@ class LeaveRequestController extends Controller
                     // Update approval details.
                     $leaveRequest->status = 'approved';
                     $leaveRequest->approved_by = $loggedInUser->id;
+                    // Start a new acknowledgement cycle for this decision.
+                    $leaveRequest->notified_by = [(int) $loggedInUser->id];
                     $leaveRequest->approved_at = now();
                     $leaveRequest->approved_from_date = $fromDate->toDateString();
                     $leaveRequest->approved_to_date = $toDate->toDateString();
@@ -527,43 +570,20 @@ class LeaveRequestController extends Controller
         // Permission allowing editing of any leave request, separate from approval permission.
         $canEditAll = $isSuperAdmin || $authUser->can('leave_requests.edit_all');
 
-        $isApprover =
-            $leaveRequest->status === 'pending'
-            && (
-                $isSuperAdmin
-                || (
-                    $authUser->can('leave_request.approve')
-                    && in_array(
-                        (int) $authUser->id,
-                        array_map('intval', $leaveRequest->assigned_to ?? []),
-                        true
-                    )
-                )
-            );
+        $isApprover = $leaveRequest->status === 'pending' &&
+                                                ($isSuperAdmin || ($authUser->can('leave_request.approve') &&
+                                                in_array((int) $authUser->id, array_map('intval', $leaveRequest->assigned_to ?? []), true)));
 
         $isOwner = (int) $leaveRequest->user_id === (int) $authUser->id;
         $canEditOwnRequest = $isOwner && $authUser->can('leave_request.edit');
 
-        $fullEdit =
-            !$approvalMode
-            && $leaveRequest->status === 'pending'
-            && (
-                $canEditAll
-                || (
-                    $canEditOwnRequest
-                    && (
-                        $leaveRequest->added_by === null
-                        || (int) $leaveRequest->added_by === (int) $authUser->id
-                    )
-                )
-            );
+        $fullEdit = !$approvalMode &&
+                    $leaveRequest->status === 'pending' &&
+                    ($canEditAll || ($canEditOwnRequest &&
+                    ($leaveRequest->added_by === null || (int) $leaveRequest->added_by === (int) $authUser->id)));
 
-        $restrictedEdit =
-            !$approvalMode
-            && !$canEditAll
-            && $canEditOwnRequest
-            && !$fullEdit
-            && in_array($leaveRequest->status, ['pending', 'approved'], true);
+        $restrictedEdit = !$approvalMode && !$canEditAll && $canEditOwnRequest && !$fullEdit &&
+                            in_array($leaveRequest->status, ['pending', 'approved'], true);
 
         // Authorization.
         if ($approvalMode) {
@@ -575,10 +595,7 @@ class LeaveRequestController extends Controller
                 abort(403);
             }
 
-            if (
-                !in_array($leaveRequest->status, ['pending', 'approved'], true)
-                && !$isApprover
-            ) {
+            if (!in_array($leaveRequest->status, ['pending', 'approved'], true) && !$isApprover) {
                 return redirect()
                     ->route('leave-requests.show', $leaveRequest->id)
                     ->with('error', 'This leave request can no longer be edited.');
@@ -634,26 +651,18 @@ class LeaveRequestController extends Controller
      * @var LeaveRequest $leaveRequest
      * @return RedirectResponse|JsonResponse
      */
-    public function update(
-        LeaveRequestUpdateRequest $request,
-        LeaveRequest $leaveRequest
-    ): RedirectResponse|JsonResponse {
+    public function update(LeaveRequestUpdateRequest $request, LeaveRequest $leaveRequest): RedirectResponse|JsonResponse
+    {
         $authUser = auth()->user();
-
-        $approvalMode =
-            $request->boolean('approved_mode')
-            || in_array($request->action, ['approve', 'reject', 'update_and_approve'], true);
+        $approvalMode = $request->boolean('approved_mode') ||
+                        in_array($request->action, ['approve', 'reject', 'update_and_approve'], true);
 
         $isSuperAdmin = (bool) ($authUser?->is_super_admin);
         $canEditAll = $isSuperAdmin || $authUser->can('leave_requests.edit_all');
 
-        $isApprover =
-            $leaveRequest->status === 'pending'
-            && (
-                $isSuperAdmin
-                || (
-                    $authUser->can('leave_request.approve')
-                    && in_array(
+        $isApprover = $leaveRequest->status === 'pending' &&
+                    ($isSuperAdmin || ($authUser->can('leave_request.approve') &&
+                    in_array(
                         (int) $authUser->id,
                         array_map('intval', $leaveRequest->assigned_to ?? []),
                         true
@@ -922,6 +931,8 @@ class LeaveRequestController extends Controller
 
                         $leaveRequest->status = 'approved';
                         $leaveRequest->approved_by = $authUser->id;
+                        // Start a new acknowledgement cycle for this decision.
+                        $leaveRequest->notified_by = [(int) $authUser->id];
                         $leaveRequest->approved_at = now();
                         $leaveRequest->approved_from_date = $approvedFromDate->toDateString();
                         $leaveRequest->approved_to_date = $approvedToDate->toDateString();
@@ -1026,12 +1037,15 @@ class LeaveRequestController extends Controller
                 $oldFromDate = $leaveRequest->requested_from_date;
                 $oldToDate = $leaveRequest->requested_to_date;
 
-                $leaveRequest->update([
-                    'status' => 'rejected',
-                    'rejected_by' => $authUser->id,
-                    'rejected_at' => now(),
-                    'approver_comment' => $request->approver_comment,
-                ]);
+                $leaveRequest->status = 'rejected';
+                $leaveRequest->rejected_by = $authUser->id;
+                $leaveRequest->rejected_at = now();
+                $leaveRequest->approver_comment = $request->approver_comment;
+
+                // Start a new acknowledgement cycle for this decision.
+                $leaveRequest->notified_by = [(int) $authUser->id];
+
+                $leaveRequest->save();
 
                 $this->saveAttachment($request, $leaveRequest);
 
@@ -1305,14 +1319,15 @@ class LeaveRequestController extends Controller
     public function pending(Request $request): View
     {
         $user = auth()->user();
-        $userId = $user->id;
-        $isSuperAdmin = (bool) $user->is_super_admin;
 
         $perPage = $request->input(
             'per_page',
             config('constants.per_page_count')
         );
 
+        // Use the same eligibility scope as RequestMenuBadgeService.
+        // Includes pending requests and approved/rejected/cancelled decisions
+        // that the current user still needs to acknowledge.
         $query = LeaveRequest::query()
             ->with([
                 'user',
@@ -1322,15 +1337,7 @@ class LeaveRequestController extends Controller
                 'cancelledBy',
                 'addedBy',
             ])
-            ->where('status', 'pending');
-
-        // Access control.
-        if (!$isSuperAdmin) {
-            $query->where(function ($q) use ($userId) {
-                $q->whereJsonContains('assigned_to', $userId)
-                    ->orWhere('user_id', $userId);
-            });
-        }
+            ->pendingForUser($user);
 
         // Search.
         if ($request->filled('search')) {
@@ -1397,13 +1404,14 @@ class LeaveRequestController extends Controller
 
         return view('leave_requests.index', [
             'pageTitle' => 'Leave Requests Management',
-            'subTitle' => 'Leave requests awaiting your approval or rejection.',
+            'subTitle' => 'Pending leave requests and decisions awaiting your acknowledgement.',
             'leaveRequests' => $leaveRequests,
             'leaveTypes' => $leaveTypes,
             'perPage' => $perPage,
             'isPendingPage' => true,
         ]);
     }
+
 
     /**
      * Directly approve a leave request using its requested dates.
@@ -1522,6 +1530,8 @@ class LeaveRequestController extends Controller
                 // Update approval details.
                 $leaveRequest->status = 'approved';
                 $leaveRequest->approved_by = $authUser->id;
+                // Start a new acknowledgement cycle for this decision.
+                $leaveRequest->notified_by = [(int) $authUser->id];
                 $leaveRequest->approved_at = now();
                 $leaveRequest->approved_from_date = $approvedFromDate->toDateString();
                 $leaveRequest->approved_to_date = $approvedToDate->toDateString();
@@ -1587,6 +1597,106 @@ class LeaveRequestController extends Controller
     }
 
     /**
+     * Acknowledge an approved or rejected or cancelled leave request.
+     */
+    public function notify(LeaveRequest $leaveRequest): RedirectResponse
+    {
+        $userId = (int) auth()->id();
+
+        return DB::transaction(function () use ($leaveRequest, $userId) {
+
+            /*
+            |--------------------------------------------------------------------------
+            | Lock Leave Request
+            |--------------------------------------------------------------------------
+            */
+
+            $leaveRequest = LeaveRequest::query()
+                ->lockForUpdate()
+                ->findOrFail($leaveRequest->id);
+
+            /*
+            |--------------------------------------------------------------------------
+            | Validate Leave Status
+            |--------------------------------------------------------------------------
+            */
+
+            if (! in_array($leaveRequest->status, [
+                'approved',
+                'rejected',
+                'cancelled',
+            ], true)) {
+                return back()->with(
+                    'warning',
+                    'This leave request is not available for acknowledgement.'
+                );
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | Validate Acknowledgement Permission
+            |--------------------------------------------------------------------------
+            */
+
+            $canNotify = LeaveRequest::query()
+                ->whereKey($leaveRequest->id)
+                ->awaitingAcknowledgement($userId)
+                ->exists();
+
+            abort_unless(
+                $canNotify,
+                403,
+                'You are not authorized to acknowledge this leave request, or it has already been acknowledged.'
+            );
+
+            /*
+            |--------------------------------------------------------------------------
+            | Existing Acknowledged Users
+            |--------------------------------------------------------------------------
+            */
+
+            $notifiedBy = $leaveRequest->notified_by ?? [];
+
+            if (is_string($notifiedBy)) {
+                $notifiedBy = json_decode($notifiedBy, true) ?? [];
+            }
+
+            if (! is_array($notifiedBy)) {
+                $notifiedBy = [];
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | Add Current User
+            |--------------------------------------------------------------------------
+            */
+
+            $notifiedBy = collect($notifiedBy)
+                ->filter(fn ($id) => is_numeric($id))
+                ->map(fn ($id) => (int) $id)
+                ->push($userId)
+                ->unique()
+                ->values()
+                ->all();
+
+            /*
+            |--------------------------------------------------------------------------
+            | Save Acknowledgement
+            |--------------------------------------------------------------------------
+            */
+
+            $leaveRequest->notified_by = $notifiedBy;
+
+            $leaveRequest->save();
+
+            return back()->with(
+                'success',
+                'Leave decision acknowledged successfully.'
+            );
+        });
+    }
+
+    /**
      * Cancel a leave request.
      *
      * @var Request $request
@@ -1636,9 +1746,14 @@ class LeaveRequestController extends Controller
                 $oldFromDate,
                 $oldToDate
             ) {
-                $leaveRequest->refresh();
+                // Lock the leave before changing its status or restoring balance.
+                $lockedLeave = LeaveRequest::query()
+                    ->lockForUpdate()
+                    ->findOrFail($leaveRequest->id);
 
-                if (!in_array($leaveRequest->status, ['pending', 'approved'], true)) {
+                $leaveRequest->setRawAttributes($lockedLeave->getAttributes(), true);
+
+                if ($leaveRequest->status !== $oldStatus || !in_array($leaveRequest->status, ['pending', 'approved'], true)) {
                     throw new \RuntimeException('This leave request has already been processed.');
                 }
 
@@ -1718,6 +1833,10 @@ class LeaveRequestController extends Controller
                 $leaveRequest->cancelled_by = $authUser->id;
                 $leaveRequest->cancelled_at = now();
                 $leaveRequest->cancellation_reason = $validated['cancellation_reason'];
+
+                // A cancellation is a new decision. Discard approval/rejection acknowledgements.
+                $leaveRequest->notified_by = [(int) $authUser->id];
+
                 $leaveRequest->save();
 
                 // Log cancellation history.

@@ -46,8 +46,8 @@
                 @foreach ($note->attachments as $attachment)
                     @php
                         $ext = strtolower(pathinfo($attachment->original_name, PATHINFO_EXTENSION));
-                        $isImage = in_array($ext, ['jpg', 'jpeg', 'png']);
-                        $attachmentUrl = $attachment->file_path ? route('attachments.view', $attachment) : null;
+                        $isImage = in_array($ext, ['jpg', 'jpeg', 'png', 'webp']);
+                        $attachmentUrl = rescue(fn() => $attachment->url, null, false);
                     @endphp
 
                     <div class="rounded-lg border border-bgray-200 p-3 transition hover:border-success-300 hover:bg-success-50/40 dark:border-darkblack-400 dark:hover:bg-darkblack-400" data-note-attachment-id="{{ $attachment->id }}">

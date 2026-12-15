@@ -34,6 +34,9 @@ export function initProjectImports() {
             if (fileUploadBox) {
                 fileUploadBox.classList.add('border-success-400', 'bg-success-50/20', 'dark:bg-darkblack-500');
             }
+            if (startBtn && startBtn.hasAttribute('data-require-file')) {
+                startBtn.disabled = false;
+            }
         } else {
             if (fileNameDisplay) fileNameDisplay.textContent = '';
             if (filePrompt) filePrompt.classList.remove('hidden');
@@ -43,6 +46,9 @@ export function initProjectImports() {
             }
             if (fileUploadBox) {
                 fileUploadBox.classList.remove('border-success-400', 'bg-success-50/20', 'dark:bg-darkblack-500');
+            }
+            if (startBtn && startBtn.hasAttribute('data-require-file')) {
+                startBtn.disabled = true;
             }
         }
     }
@@ -222,6 +228,12 @@ export function initProjectImports() {
                 textColor: 'text-bgray-600 dark:text-bgray-300',
             };
         }
+        if (rowStatus === 'skipped') {
+            return {
+                badge: '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-bgray-100 text-bgray-700 ring-1 ring-inset ring-bgray-300 dark:bg-darkblack-500 dark:text-bgray-300"><span class="h-1.5 w-1.5 rounded-full bg-bgray-400"></span> Skipped</span>',
+                textColor: 'text-bgray-600 dark:text-bgray-300',
+            };
+        }
         if (rowStatus === 'success') {
             return {
                 badge: '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-success-50 text-success-600 ring-1 ring-inset ring-success-600/20 dark:bg-darkblack-500 dark:text-success-400"><span class="h-1.5 w-1.5 rounded-full bg-success-500"></span> Success</span>',
@@ -261,19 +273,43 @@ export function initProjectImports() {
 
         let html = '';
         if (pageRows.length === 0) {
-            html = '<tr><td colspan="5" class="py-6 text-center text-xs text-bgray-500">No rows matching current filter.</td></tr>';
+            const colSpan = importMode === 'customer_mapping' ? 8 : (importMode === 'customers' ? 7 : 5);
+            html = `<tr><td colspan="${colSpan}" class="py-6 text-center text-xs text-bgray-500">No rows matching current filter.</td></tr>`;
         } else {
             pageRows.forEach(item => {
                 const rowStatus = (item.status || 'unknown').toLowerCase();
                 const presentation = getRowStatusPresentation(rowStatus);
 
-                html += `<tr class="result-row hover:bg-bgray-50/50 dark:hover:bg-darkblack-500/50" data-row-status="${escapeHtml(rowStatus)}">
-                    <td class="py-2.5 px-4 font-mono font-bold text-bgray-800 dark:text-bgray-200">Row ${escapeHtml(item.excel_row || '-')}</td>
-                    <td class="py-2.5 px-4 font-mono text-bgray-900 dark:text-white">${escapeHtml(item.project_code || '-')}</td>
-                    <td class="py-2.5 px-4 text-bgray-900 dark:text-white font-medium">${escapeHtml(getSecondaryValue(item))}</td>
-                    <td class="py-2.5 px-4">${presentation.badge}</td>
-                    <td class="py-2.5 px-4 ${presentation.textColor}">${escapeHtml(item.message || '-')}</td>
-                </tr>`;
+                if (importMode === 'customer_mapping') {
+                    html += `<tr class="result-row hover:bg-bgray-50/50 dark:hover:bg-darkblack-500/50" data-row-status="${escapeHtml(rowStatus)}">
+                        <td class="py-2.5 px-4 font-mono font-bold text-bgray-800 dark:text-bgray-200">Row ${escapeHtml(item.excel_row || '-')}</td>
+                        <td class="py-2.5 px-4 font-mono text-bgray-900 dark:text-white">${escapeHtml(item.api_key_id || '-')}</td>
+                        <td class="py-2.5 px-4 font-mono text-bgray-900 dark:text-white">${escapeHtml(item.pms_customer_code || '-')}</td>
+                        <td class="py-2.5 px-4 text-bgray-900 dark:text-white font-medium">${escapeHtml(item.customer_name || '-')}</td>
+                        <td class="py-2.5 px-4 font-mono text-bgray-900 dark:text-white">${escapeHtml(item.external_code || '-')}</td>
+                        <td class="py-2.5 px-4 font-mono text-bgray-900 dark:text-white">${escapeHtml(item.external_id || '-')}</td>
+                        <td class="py-2.5 px-4">${presentation.badge}</td>
+                        <td class="py-2.5 px-4 ${presentation.textColor}">${escapeHtml(item.message || '-')}</td>
+                    </tr>`;
+                } else if (importMode === 'customers') {
+                    html += `<tr class="result-row hover:bg-bgray-50/50 dark:hover:bg-darkblack-500/50" data-row-status="${escapeHtml(rowStatus)}">
+                        <td class="py-2.5 px-4 font-mono font-bold text-bgray-800 dark:text-bgray-200">Row ${escapeHtml(item.excel_row || '-')}</td>
+                        <td class="py-2.5 px-4 font-mono text-bgray-900 dark:text-white">${escapeHtml(item.customer_code || '-')}</td>
+                        <td class="py-2.5 px-4 text-bgray-900 dark:text-white font-medium">${escapeHtml(item.customer_name || '-')}</td>
+                        <td class="py-2.5 px-4 text-bgray-900 dark:text-white">${escapeHtml(item.email || '-')}</td>
+                        <td class="py-2.5 px-4 text-bgray-900 dark:text-white">${escapeHtml(item.primary_contact_name || '-')}</td>
+                        <td class="py-2.5 px-4">${presentation.badge}</td>
+                        <td class="py-2.5 px-4 ${presentation.textColor}">${escapeHtml(item.message || '-')}</td>
+                    </tr>`;
+                } else {
+                    html += `<tr class="result-row hover:bg-bgray-50/50 dark:hover:bg-darkblack-500/50" data-row-status="${escapeHtml(rowStatus)}">
+                        <td class="py-2.5 px-4 font-mono font-bold text-bgray-800 dark:text-bgray-200">Row ${escapeHtml(item.excel_row || '-')}</td>
+                        <td class="py-2.5 px-4 font-mono text-bgray-900 dark:text-white">${escapeHtml(item.project_code || '-')}</td>
+                        <td class="py-2.5 px-4 text-bgray-900 dark:text-white font-medium">${escapeHtml(getSecondaryValue(item))}</td>
+                        <td class="py-2.5 px-4">${presentation.badge}</td>
+                        <td class="py-2.5 px-4 ${presentation.textColor}">${escapeHtml(item.message || '-')}</td>
+                    </tr>`;
+                }
             });
         }
 
@@ -374,6 +410,9 @@ export function initProjectImports() {
             const unchanged = d.unchanged_rows !== undefined
                 ? d.unchanged_rows
                 : rows.filter(r => (r.status || '').toLowerCase() === 'unchanged').length;
+            const skipped = d.skipped_rows !== undefined
+                ? d.skipped_rows
+                : rows.filter(r => (r.status || '').toLowerCase() === 'skipped').length;
 
             const totalEl = document.getElementById('metric-total-rows');
             const procEl = document.getElementById('metric-processed-rows');
@@ -381,6 +420,7 @@ export function initProjectImports() {
             const createdEl = document.getElementById('metric-created-rows');
             const updatedEl = document.getElementById('metric-updated-rows');
             const unchangedEl = document.getElementById('metric-unchanged-rows');
+            const skippedEl = document.getElementById('metric-skipped-rows');
             const failEl = document.getElementById('metric-failed-rows');
 
             if (totalEl) totalEl.textContent = total !== null ? total : '-';
@@ -389,6 +429,7 @@ export function initProjectImports() {
             if (createdEl) createdEl.textContent = created;
             if (updatedEl) updatedEl.textContent = updated;
             if (unchangedEl) unchangedEl.textContent = unchanged;
+            if (skippedEl) skippedEl.textContent = skipped;
             if (failEl) failEl.textContent = failed;
 
             renderStatusBadge(d.status);
@@ -411,7 +452,11 @@ export function initProjectImports() {
                 const summaryBanner = document.getElementById('import-summary-banner');
                 const summaryText = document.getElementById('import-summary-text');
                 if (summaryBanner && summaryText) {
-                    if (importMode === 'projects') {
+                    if (importMode === 'customer_mapping' || importMode === 'customers') {
+                        summaryText.textContent = d.status === 'interrupted'
+                            ? `Import interrupted: ${processed} rows processed, ${created} created, ${updated} updated, ${skipped} skipped, ${failed} failed.`
+                            : `Import completed: ${processed} rows processed, ${created} created, ${updated} updated, ${skipped} skipped, ${failed} failed.`;
+                    } else if (importMode === 'projects') {
                         summaryText.textContent = d.status === 'interrupted'
                             ? `Import interrupted: ${processed} rows processed, ${created} created, ${updated} updated, ${unchanged} unchanged, ${failed} failed.`
                             : `Import completed: ${processed} rows processed, ${created} created, ${updated} updated, ${unchanged} unchanged, ${failed} failed.`;
@@ -453,6 +498,7 @@ export function initProjectImports() {
                     const countCreated = document.getElementById('filter-count-created');
                     const countUpdated = document.getElementById('filter-count-updated');
                     const countUnchanged = document.getElementById('filter-count-unchanged');
+                    const countSkipped = document.getElementById('filter-count-skipped');
 
                     if (countAll) countAll.textContent = cachedRowResults.length;
                     if (countFailed) countFailed.textContent = failed;
@@ -460,6 +506,7 @@ export function initProjectImports() {
                     if (countCreated) countCreated.textContent = created;
                     if (countUpdated) countUpdated.textContent = updated;
                     if (countUnchanged) countUnchanged.textContent = unchanged;
+                    if (countSkipped) countSkipped.textContent = skipped;
 
                     renderRowResultsTable();
                 }
@@ -491,6 +538,28 @@ export function initProjectImports() {
             cachedRowResults = Array.from(existingRows).map(tr => {
                 const cols = tr.querySelectorAll('td');
                 const rowText = cols[0] ? cols[0].textContent.replace('Row ', '').trim() : '';
+                if (importMode === 'customer_mapping') {
+                    return {
+                        excel_row: rowText,
+                        api_key_id: cols[1] ? cols[1].textContent.trim() : '',
+                        pms_customer_code: cols[2] ? cols[2].textContent.trim() : '',
+                        customer_name: cols[3] ? cols[3].textContent.trim() : '',
+                        external_code: cols[4] ? cols[4].textContent.trim() : '',
+                        external_id: cols[5] ? cols[5].textContent.trim() : '',
+                        status: tr.getAttribute('data-row-status') || 'unknown',
+                        message: cols[7] ? cols[7].textContent.trim() : '',
+                    };
+                } else if (importMode === 'customers') {
+                    return {
+                        excel_row: rowText,
+                        customer_code: cols[1] ? cols[1].textContent.trim() : '',
+                        customer_name: cols[2] ? cols[2].textContent.trim() : '',
+                        email: cols[3] ? cols[3].textContent.trim() : '',
+                        primary_contact_name: cols[4] ? cols[4].textContent.trim() : '',
+                        status: tr.getAttribute('data-row-status') || 'unknown',
+                        message: cols[6] ? cols[6].textContent.trim() : '',
+                    };
+                }
                 const secondaryValue = cols[2] ? cols[2].textContent.trim() : '';
                 const item = {
                     excel_row: rowText,

@@ -6,7 +6,6 @@ use App\Models\Project;
 use App\Models\ProjectMilestone;
 use App\Models\ProjectSprint;
 use App\Models\Team;
-use App\Models\Task;
 use App\Models\TaskMode;
 use App\Models\TaskStatus;
 use App\Models\TaskType;
@@ -437,16 +436,18 @@ class TaskReportExport implements FromCollection, WithCustomStartCell, WithEvent
             $summary['Created Date Range'] = $dateSummary;
         }
 
-        foreach ([
-            'Project' => [Project::class, 'project_id', true],
-            'Milestone' => [ProjectMilestone::class, 'project_milestone_id', true],
-            'Sprint' => [ProjectSprint::class, 'project_sprint_id', true],
-            'Teams' => [Team::class, ['teams', 'team_id'], true],
-            'Assignee' => [User::class, ['current_assignee_id', 'assignees'], true],
-            'Status' => [TaskStatus::class, 'status_id', true],
-            'Task Type' => [TaskType::class, 'task_type_id', true],
-            'Task Mode' => [TaskMode::class, 'task_mode_id', true],
-        ] as $label => [$modelClass, $requestKey, $useTrashed]) {
+        foreach (
+            [
+                'Project' => [Project::class, 'project_id', true],
+                'Milestone' => [ProjectMilestone::class, 'project_milestone_id', true],
+                'Sprint' => [ProjectSprint::class, 'project_sprint_id', true],
+                'Teams' => [Team::class, ['teams', 'team_id'], true],
+                'Assignee' => [User::class, ['current_assignee_id', 'assignees'], true],
+                'Status' => [TaskStatus::class, 'status_id', true],
+                'Task Type' => [TaskType::class, 'task_type_id', true],
+                'Task Mode' => [TaskMode::class, 'task_mode_id', true],
+            ] as $label => [$modelClass, $requestKey, $useTrashed]
+        ) {
             $names = $this->resolveFilterNames($modelClass, $requestKey, $useTrashed);
 
             if ($names !== []) {
@@ -625,7 +626,7 @@ class TaskReportExport implements FromCollection, WithCustomStartCell, WithEvent
         $progressPercentage = ($actualSeconds / $estimatedSeconds) * 100;
 
         return match (true) {
-            $progressPercentage <= 50 => ['fill' => 'DCFCE7', 'text' => '16A34A'],
+            $progressPercentage <= 90 => ['fill' => 'DCFCE7', 'text' => '16A34A'],
             $progressPercentage <= 100 => ['fill' => 'FFEDD5', 'text' => 'EA580C'],
             default => ['fill' => 'FEE2E2', 'text' => 'DC2626'],
         };

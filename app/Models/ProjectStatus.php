@@ -82,4 +82,9 @@ class ProjectStatus extends Model
     {
         return $query->where('is_active', true);
     }
+
+    public function isCompleted(): bool
+    {
+        return (bool) $this->is_completed || $this->type === self::TYPE_COMPLETED;
+    }
 }

@@ -6,8 +6,8 @@ use App\Models\HostingServiceStatus;
 use App\Models\Project;
 use App\Models\ProjectHostingRecord;
 use App\Models\ProjectNotificationDefault;
-use App\Models\ProjectNotificationPreference;
 use App\Models\ProjectNotificationSetting;
+use App\Models\ProjectNotificationSettingUser;
 use App\Models\ProjectNotificationLog;
 use App\Models\ProjectTimeline;
 use App\Notifications\ProjectNotification;
@@ -60,13 +60,13 @@ class ProjectNotificationService
             ->whereNotNull('end_date')
             ->whereHas('project', function ($query) {
                 // Respect project scoping & soft deletion
-                $query->whereNull('deleted_at');
+                $query->whereNull('projects.deleted_at');
             })
             ->get();
 
         foreach ($timelines as $timeline) {
             $project = $timeline->project;
-            if (!$project) {
+            if (!$project || $project->trashed()) {
                 continue;
             }
 
@@ -171,13 +171,13 @@ class ProjectNotificationService
                 $query->whereNotIn('hosting_service_status_id', $ineligibleStatusIds);
             })
             ->whereHas('project', function ($query) {
-                $query->whereNull('deleted_at');
+                $query->whereNull('projects.deleted_at');
             })
             ->get();
 
         foreach ($hostingRecords as $record) {
             $project = $record->project;
-            if (!$project) {
+            if (!$project || $project->trashed()) {
                 continue;
             }
 
@@ -452,7 +452,7 @@ class ProjectNotificationService
             ->where('users.is_active', true)
             ->where(function ($q) {
                 $q->where('users.delete_status', false)
-                  ->orWhereNull('users.delete_status');
+                    ->orWhereNull('users.delete_status');
             })
             ->get();
 
@@ -601,5 +601,131 @@ class ProjectNotificationService
                 new ProjectNotification($title, $message, $url, $channels, $record->project_id, $emailDetails, $logId)
             );
         }
+    }
+
+    /**
+     * Send a single email notification when a new project is created, using TO and CC recipients from settings
+     * plus any additional CC emails supplied in the payload.
+     *
+     * @param  array<int, string>  $extraCcEmails
+     */
+    public function sendProjectCreatedNotification(Project $project, array $extraCcEmails = []): void
+    {
+        if ($project->is_system) {
+            return;
+        }
+
+        $setting = ProjectNotificationSetting::where('notification_type', ProjectNotificationSetting::NOTIFICATION_TYPE_PROJECT_CREATED)->first();
+
+        if (!$setting || !$setting->is_enabled) {
+            return;
+        }
+
+        $toEmails = $this->getTypedRecipientEmails($setting, ProjectNotificationSettingUser::RECIPIENT_TYPE_TO);
+        $ccEmails = $this->getTypedRecipientEmails($setting, ProjectNotificationSettingUser::RECIPIENT_TYPE_CC);
+
+        foreach ($extraCcEmails as $rawEmail) {
+            $normalized = strtolower(trim((string) $rawEmail));
+            if ($normalized !== '' && filter_var($normalized, FILTER_VALIDATE_EMAIL) && !in_array($normalized, $ccEmails, true)) {
+                $ccEmails[] = $normalized;
+            }
+        }
+
+        // Ensure an address present in TO is not duplicated in CC
+        if (!empty($toEmails) && !empty($ccEmails)) {
+            $toLookup = array_flip($toEmails);
+            $ccEmails = array_values(array_filter($ccEmails, fn(string $email) => !isset($toLookup[$email])));
+        }
+
+        if (empty($toEmails) && empty($ccEmails)) {
+            return;
+        }
+
+        // If only CC recipients are configured, promote them to TO so the mail has a valid To header
+        if (empty($toEmails)) {
+            $toEmails = $ccEmails;
+            $ccEmails = [];
+        }
+
+        $project->loadMissing(['customer', 'addedBy']);
+
+        $title = "New Project Created: {$project->name}";
+        $message = "A new project '{$project->name}' ({$project->project_code}) has been created.";
+        $url = url('projects/' . $project->id . '/edit');
+
+        $emailDetails = [
+            ['label' => 'Project Name', 'value' => $project->name],
+            ['label' => 'Project Code', 'value' => $project->project_code],
+        ];
+
+        if ($project->customer) {
+            $emailDetails[] = ['label' => 'Customer', 'value' => $project->customer->name];
+        }
+
+        $emailDetails[] = ['label' => 'Project Flow', 'value' => ucfirst((string) $project->project_flow)];
+        $emailDetails[] = ['label' => 'Priority', 'value' => ucfirst((string) $project->priority)];
+
+        $createdDate = ($project->created_at ? Carbon::parse($project->created_at) : Carbon::now())
+            ->timezone(config('app.timezone'))
+            ->format('Y-m-d');
+
+        $createdValue = $project->addedBy
+            ? "{$project->addedBy->name} at {$createdDate}"
+            : $createdDate;
+
+        $emailDetails[] = ['label' => 'Created', 'value' => $createdValue];
+
+        $todayDateStr = Carbon::now(config('app.timezone'))->toDateString();
+
+        $log = ProjectNotificationLog::create([
+            'project_notification_setting_id' => $setting->id,
+            'link_type' => Project::class,
+            'link_id' => $project->id,
+            'scheduled_for' => $todayDateStr,
+            'reminder_occasion' => ProjectNotificationSetting::NOTIFICATION_TYPE_PROJECT_CREATED,
+            'status' => ProjectNotificationLog::STATUS_QUEUED,
+        ]);
+
+        Notification::route('mail', $toEmails)->notify(
+            new ProjectNotification($title, $message, $url, ['mail'], $project->id, $emailDetails, $log->id, $ccEmails)
+        );
+    }
+
+    /**
+     * Collect deduplicated valid email addresses for a setting and recipient type ('to' or 'cc').
+     *
+     * @return array<int, string>
+     */
+    protected function getTypedRecipientEmails(ProjectNotificationSetting $setting, string $recipientType): array
+    {
+        $rows = ProjectNotificationSettingUser::with('user')
+            ->where('project_notification_setting_id', $setting->id)
+            ->where('recipient_type', $recipientType)
+            ->get();
+
+        $emails = [];
+        $seen = [];
+
+        foreach ($rows as $row) {
+            $candidate = null;
+
+            if ($row->user_id !== null) {
+                $user = $row->user;
+                if (!$user || !$user->is_active || (bool) $user->delete_status) {
+                    continue;
+                }
+                $candidate = $user->email;
+            } elseif ($row->email !== null) {
+                $candidate = $row->email;
+            }
+
+            $normalized = strtolower(trim((string) $candidate));
+            if ($normalized !== '' && filter_var($normalized, FILTER_VALIDATE_EMAIL) && !isset($seen[$normalized])) {
+                $seen[$normalized] = true;
+                $emails[] = $normalized;
+            }
+        }
+
+        return $emails;
     }
 }

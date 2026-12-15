@@ -95,19 +95,8 @@ class RequestMenuBadgeService
 
     private function leaveRequestCount(User $user): int
     {
-        $query = LeaveRequest::query()
-            ->where('status', LeaveRequest::STATUS_PENDING);
-
-        if ($user->is_super_admin) {
-            return $query->count();
-        }
-
-        return $query
-            ->where(function (Builder $query) use ($user) {
-                $query->where('user_id', $user->id)
-                    ->orWhereJsonContains('assigned_to', $user->id)
-                    ->orWhereJsonContains('assigned_to', (string) $user->id);
-            })
+        return LeaveRequest::query()
+            ->pendingForUser($user)
             ->count();
     }
 

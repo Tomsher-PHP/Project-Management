@@ -793,6 +793,10 @@ class TaskController extends Controller
             'updatedBy:id,name',
             'currentAssignmentLog.user:id,name',
             'activeTimeLog.user:id,name',
+            'tickets' => fn($query) => $query
+                ->whereNull('tickets.deleted_at')
+                ->select('tickets.id', 'tickets.ticket_number', 'tickets.subject', 'tickets.project_id')
+                ->orderByDesc('ticket_tasks.created_at'),
         ])->loadCount(['comments', 'taskNotes', 'taskNoteAttachments']);
 
         return $task;
