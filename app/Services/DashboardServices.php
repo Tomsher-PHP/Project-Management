@@ -13,6 +13,8 @@ use App\Models\TaskTimeLogChangeRequest;
 use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Carbon;
 
 class DashboardServices
@@ -200,9 +202,11 @@ class DashboardServices
      *
      * @param User $user
      * @param string $date
-     * @return array
+     * @param int $perPage
+     * @param int|null $page
+     * @return LengthAwarePaginator
      */
-    public function getUsersTaskWorkedTime(User $user, string $date): array
+    public function getUsersTaskWorkedTime(User $user, string $date, int $perPage = 5, ?int $page = null): LengthAwarePaginator
     {
         $accessibleUserIds = User::query()
             ->accessibleBy($user)
@@ -384,8 +388,18 @@ class DashboardServices
             return $bTime <=> $aTime;
         });
 
-        // -------- limit dashboard load --------
-        return array_slice($result, 0, 5);
+        // -------- Paginate dashboard load --------
+        $currentPage = max(1, $page ?? Paginator::resolveCurrentPage());
+        $total = count($result);
+        $items = array_slice($result, ($currentPage - 1) * $perPage, $perPage);
+
+        return new LengthAwarePaginator(
+            $items,
+            $total,
+            $perPage,
+            $currentPage,
+            ['path' => Paginator::resolveCurrentPath()]
+        );
     }
 
     /**

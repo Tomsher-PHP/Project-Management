@@ -51,12 +51,17 @@ class DashboardController extends Controller
         $user = $request->user();
         $timezone = config('constants.timezone', 'UTC');
         $date = $request->query('date', now($timezone)->toDateString());
+        $page = max(1, (int) $request->query('page', 1));
 
-        $workedTimeData = $dashboardServices->getUsersTaskWorkedTime($user, $date);
+        $workedTimeData = $dashboardServices->getUsersTaskWorkedTime($user, $date, 5, $page);
 
         return response()->json([
             'success' => true,
-            'data' => $workedTimeData,
+            'data' => $workedTimeData->items(),
+            'current_page' => $workedTimeData->currentPage(),
+            'has_more_pages' => $workedTimeData->hasMorePages(),
+            'next_page' => $workedTimeData->hasMorePages() ? $workedTimeData->currentPage() + 1 : null,
+            'total' => $workedTimeData->total(),
         ]);
     }
 
