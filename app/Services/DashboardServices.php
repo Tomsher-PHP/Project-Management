@@ -163,15 +163,13 @@ class DashboardServices
         /*
         * Pending Leave Requests
         *
-        * Only count pending leave requests where the logged-in
-        * user is one of the assigned approvers.
+        * Use the same eligibility scope as RequestMenuBadgeService and
+        * LeaveRequestController::pending() (pending requests & acknowledgements).
         */
         $leaveRequests = 0;
-
-        if ($user->can('leave_request.approve_reject')) {
+        if ($user->can('leave_change_request.view')) {
             $leaveRequests = LeaveRequest::query()
-                ->where('status', 'pending')
-                ->whereJsonContains('assigned_to', $user->id)
+                ->pendingForUser($user)
                 ->count();
         }
 
