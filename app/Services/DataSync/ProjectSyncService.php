@@ -268,7 +268,7 @@ class ProjectSyncService
 
                     $salesPersonId = $project['resolved']['sales_person_id'] ?? $customer->sales_person_id;
 
-                    $createdProject = Project::create([
+                    $projectAttributes = [
                         'project_code' => $projectCode,
                         'name' => (string) ($project['name'] ?? ''),
                         'customer_id' => $customer->id,
@@ -288,7 +288,13 @@ class ProjectSyncService
                         'parent_project_id' => $project['resolved']['parent_project_id'] ?? null,
                         'default_billable' => isset($project['default_billable']) ? (bool) $project['default_billable'] : true,
                         'is_active' => isset($project['is_active']) ? (bool) $project['is_active'] : true,
-                    ]);
+                    ];
+
+                    if (isset($project['external_comment']) && trim((string) $project['external_comment']) !== '') {
+                        $projectAttributes['external_comment'] = (string) $project['external_comment'];
+                    }
+
+                    $createdProject = Project::create($projectAttributes);
 
                     // Attach Technologies
                     if (! empty($project['resolved']['technology_ids']) && is_array($project['resolved']['technology_ids'])) {
@@ -753,6 +759,9 @@ class ProjectSyncService
         }
         if (array_key_exists('is_active', $raw) && $raw['is_active'] !== null) {
             $payload['is_active'] = (bool) $raw['is_active'];
+        }
+        if (isset($raw['comment']) && trim((string) $raw['comment']) !== '') {
+            $payload['comment'] = (string) $raw['comment'];
         }
 
         return $payload;

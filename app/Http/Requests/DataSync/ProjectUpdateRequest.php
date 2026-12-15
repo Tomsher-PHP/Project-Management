@@ -62,6 +62,8 @@ class ProjectUpdateRequest extends FormRequest
             'external_id' => ['sometimes', 'nullable', 'string', 'max:255'],
             'external_scope_file_urls' => ['sometimes', 'nullable', 'array'],
             'external_scope_file_urls.*' => ['required', 'string', 'max:2048'],
+            'comment' => ['sometimes', 'nullable', 'string'],
+            'external_comment' => ['sometimes', 'nullable', 'string'],
         ];
     }
 
