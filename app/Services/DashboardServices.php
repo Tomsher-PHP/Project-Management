@@ -68,6 +68,52 @@ class DashboardServices
     }
 
     /**
+     * Get all leave requests covering today for accessible users.
+     *
+     * @return array{canViewTodayLeaves: bool, todayLeavesCount: int, todayLeaves: \Illuminate\Support\Collection<int, LeaveRequest>}
+     */
+    public function getTodayLeaves(User $user): array
+    {
+        if (! $user->is_super_admin && ! $user->can('leave_request.view')) {
+            return [
+                'canViewTodayLeaves' => false,
+                'todayLeavesCount' => 0,
+                'todayLeaves' => collect(),
+            ];
+        }
+
+        $timezone = config('constants.timezone', 'UTC');
+        $todayStr = now($timezone)->toDateString();
+
+        $accessibleUserIds = User::query()
+            ->accessibleBy($user)
+            ->pluck('users.id')
+            ->push($user->id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $todayLeaves = LeaveRequest::query()
+            ->whereIn('user_id', $accessibleUserIds)
+            ->whereRaw('DATE(COALESCE(approved_from_date, requested_from_date)) <= ?', [$todayStr])
+            ->whereRaw('DATE(COALESCE(approved_to_date, requested_to_date)) >= ?', [$todayStr])
+            ->with([
+                'user' => function ($q) {
+                    $q->select('id', 'name')->with('primaryAttachment');
+                },
+                'leaveType:id,name',
+            ])
+            ->orderByDesc('created_at')
+            ->get();
+
+        return [
+            'canViewTodayLeaves' => true,
+            'todayLeavesCount' => $todayLeaves->count(),
+            'todayLeaves' => $todayLeaves,
+        ];
+    }
+
+    /**
      * Get summary counts for dashboard
      *
      * @param User $user

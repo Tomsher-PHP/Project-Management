@@ -20,11 +20,12 @@ class DashboardController extends Controller
         $workedTimeData = $dashboardServices->getUsersTaskWorkedTime($user, $todayStr);
         $runningTasksData = $dashboardServices->getRunningTasks($user);
         $openTicketsData = $dashboardServices->getOpenTickets($user, 5);
+        $todayLeavesData = $dashboardServices->getTodayLeaves($user);
         $projectStatuses = ProjectStatus::active()->orderBy('sort_order')->get();
         $projectCategories = ProjectCategory::active()->orderBy('sort_order')->get();
         $customers = Customer::active()->orderBy('name')->get();
 
-        $viewData = array_merge($notificationCounts, $openTicketsData, [
+        $viewData = array_merge($notificationCounts, $openTicketsData, $todayLeavesData, [
             'workedTimeData' => $workedTimeData,
             'runningTasksData' => $runningTasksData,
             'projectStatuses' => $projectStatuses,
