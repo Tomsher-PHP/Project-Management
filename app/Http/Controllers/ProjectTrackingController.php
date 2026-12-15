@@ -233,7 +233,9 @@ class ProjectTrackingController extends Controller
                                     $attachment->file_name,
 
                                     'url' =>
-                                    $attachment->url,
+                                    $attachment->file_path
+                                        ? route('attachments.view', $attachment)
+                                        : null,
                                 ];
                             }
                         )

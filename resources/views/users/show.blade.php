@@ -2,7 +2,7 @@
 @section('page-content')
     <!-- layout start -->
     <div x-data="{ openEdit: false }" x-on:close-edit-modal.window="openEdit = false" x-cloak>
-
+        @include('users.partials.leave-summary-tiles')
 
         <div class="grid grid-cols-1 rounded-xl border border-bgray-200 bg-white shadow-sm dark:border-darkblack-400 dark:bg-darkblack-600 xl:grid-cols-12">
             <!-- Sidebar -->

@@ -36,7 +36,7 @@
                         <ul class="max-h-72 overflow-y-auto py-1">
                             @foreach ($statusOptions as $statusOption)
                                 <li>
-                                    <button type="button" class="flex w-full items-center justify-between px-4 py-2 text-left text-sm font-semibold text-bgray-900 transition hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600" data-ticket-header-status-option data-status-id="{{ $statusOption['id'] }}" data-status-name="{{ $statusOption['name'] }}" data-requires-reason="{{ $statusOption['requires_reason'] ? '1' : '0' }}" data-requires-confirmation="{{ $statusOption['requires_confirmation'] ? '1' : '0' }}" data-confirmation-message="{{ $statusOption['confirmation_message'] ?? '' }}">
+                                    <button type="button" class="flex w-full items-center justify-between px-4 py-2 text-left text-sm font-semibold text-bgray-900 transition hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600" data-ticket-header-status-option data-status-id="{{ $statusOption['id'] }}" data-status-name="{{ $statusOption['name'] }}" data-status-type="{{ $statusOption['type'] ?? '' }}" data-requires-reason="{{ $statusOption['requires_reason'] ? '1' : '0' }}" data-requires-confirmation="{{ $statusOption['requires_confirmation'] ? '1' : '0' }}" data-confirmation-message="{{ $statusOption['confirmation_message'] ?? '' }}">
                                         <span class="flex items-center gap-2">
                                             <span class="inline-flex h-3 w-3 shrink-0 rounded-md" style="background-color: {{ $statusOption['color'] }}"></span>
                                             <span>{{ $statusOption['name'] }}</span>

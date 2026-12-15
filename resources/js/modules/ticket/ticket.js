@@ -1,5 +1,4 @@
 import Alert from '../../alert';
-import Swal from 'sweetalert2';
 
 function getCsrfToken() {
     return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
@@ -834,11 +833,51 @@ function initAdministratorTicketDetailPage() {
     }
 
     let isSubmittingStatus = false;
+    let pendingReasonStatusId = null;
+
+    const reasonModal = root.querySelector('[data-ticket-status-reason-modal]');
+    const reasonForm = root.querySelector('[data-ticket-status-reason-form]');
+    const reasonTitle = root.querySelector('[data-ticket-status-reason-title]');
+    const reasonDescription = root.querySelector('[data-ticket-status-reason-description]');
+    const reasonInput = root.querySelector('[data-ticket-status-reason-input]');
+    const reasonError = root.querySelector('[data-ticket-status-reason-error]');
+    const reasonSubmitBtn = root.querySelector('[data-ticket-status-reason-submit]');
 
     const closeHeaderDropdowns = () => {
         root.querySelectorAll('[data-ticket-header-menu]').forEach((menu) => {
             menu.classList.add('hidden');
         });
+    };
+
+    const closeStatusReasonModal = () => {
+        if (!reasonModal) return;
+        reasonModal.classList.add('hidden');
+        reasonModal.setAttribute('aria-hidden', 'true');
+        pendingReasonStatusId = null;
+        if (reasonForm) {
+            reasonForm.reset();
+        }
+        if (reasonError) {
+            reasonError.classList.add('hidden');
+        }
+    };
+
+    const openStatusReasonModal = ({ statusId, statusName, confirmationMessage }) => {
+        if (!reasonModal || !reasonForm) return;
+        pendingReasonStatusId = statusId;
+        reasonForm.reset();
+        if (reasonError) {
+            reasonError.classList.add('hidden');
+        }
+        if (reasonTitle) {
+            reasonTitle.textContent = `Change status to ${statusName}`;
+        }
+        if (reasonDescription) {
+            reasonDescription.textContent = confirmationMessage || 'Please provide an internal reason for this status change.';
+        }
+        reasonModal.classList.remove('hidden');
+        reasonModal.setAttribute('aria-hidden', 'false');
+        reasonInput?.focus();
     };
 
     const submitDirectStatusChange = async (statusId, reason = null) => {
@@ -886,9 +925,50 @@ function initAdministratorTicketDetailPage() {
     document.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;
         closeHeaderDropdowns();
+        if (!isSubmittingStatus && reasonModal && !reasonModal.classList.contains('hidden')) {
+            closeStatusReasonModal();
+        }
+    });
+
+    reasonInput?.addEventListener('input', () => {
+        if (reasonError && reasonInput.value.trim()) {
+            reasonError.classList.add('hidden');
+        }
+    });
+
+    reasonForm?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!pendingReasonStatusId || isSubmittingStatus) return;
+
+        const reason = (reasonInput?.value || '').trim();
+        if (!reason) {
+            reasonError?.classList.remove('hidden');
+            reasonInput?.focus();
+            return;
+        }
+
+        if (reasonSubmitBtn) {
+            reasonSubmitBtn.disabled = true;
+        }
+
+        try {
+            await submitDirectStatusChange(pendingReasonStatusId, reason);
+            closeStatusReasonModal();
+        } finally {
+            if (reasonSubmitBtn) {
+                reasonSubmitBtn.disabled = false;
+            }
+        }
     });
 
     root.addEventListener('click', async (event) => {
+        if (event.target.closest('[data-ticket-status-reason-close]')) {
+            if (!isSubmittingStatus) {
+                closeStatusReasonModal();
+            }
+            return;
+        }
+
         const headerTrigger = event.target.closest('[data-ticket-header-trigger]');
         if (headerTrigger) {
             const dropdown = headerTrigger.closest('[data-ticket-header-dropdown]');
@@ -909,31 +989,13 @@ function initAdministratorTicketDetailPage() {
 
             if (!statusId) return;
 
-            let reason = null;
             if (requiresReason) {
                 const statusName = headerStatusOption.getAttribute('data-status-name') || 'this status';
-                const promptResult = await Swal.fire({
-                    title: `Change status to ${statusName}`,
-                    text: confirmationMessage || 'Please provide an internal reason for this status change.',
-                    input: 'textarea',
-                    inputPlaceholder: 'Enter internal reason for reopening or cancelling...',
-                    inputAttributes: { maxlength: '2000' },
-                    icon: 'warning',
-                    showCancelButton: true,
-                    confirmButtonText: 'Update Status',
-                    cancelButtonText: 'Cancel',
-                    confirmButtonColor: '#22c55e',
-                    cancelButtonColor: '#ef4444',
-                    inputValidator: (value) => {
-                        if (!value || !value.trim()) {
-                            return 'Please enter a reason.';
-                        }
-                        return undefined;
-                    },
-                });
-                if (!promptResult.isConfirmed) return;
-                reason = promptResult.value.trim();
-            } else if (requiresConfirmation && confirmationMessage) {
+                openStatusReasonModal({ statusId, statusName, confirmationMessage });
+                return;
+            }
+
+            if (requiresConfirmation && confirmationMessage) {
                 const decision = await Alert.confirm({
                     title: 'Confirm Status Change',
                     text: confirmationMessage,
@@ -944,7 +1006,7 @@ function initAdministratorTicketDetailPage() {
                 if (!decision.isConfirmed) return;
             }
 
-            await submitDirectStatusChange(statusId, reason);
+            await submitDirectStatusChange(statusId, null);
             return;
         }
 

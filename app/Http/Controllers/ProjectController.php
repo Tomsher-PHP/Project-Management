@@ -405,7 +405,7 @@ class ProjectController extends Controller
                         'file_size' => $attachment->file_size,
                         'file_type' => $attachment->file_type,
                         'is_image' => $isImage,
-                        'url' => rescue(fn() => $attachment->url, null, false),
+                        'url' => $attachment->file_path ? route('attachments.view', $attachment) : null,
                     ];
                 })->values(),
             ],

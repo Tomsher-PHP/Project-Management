@@ -5,6 +5,7 @@ use App\Http\Controllers\AgileMilestoneController;
 use App\Http\Controllers\AgileSprintController;
 use App\Http\Controllers\AppraisalCategoryController;
 use App\Http\Controllers\AppraisalController;
+use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BreakRequestController;
@@ -553,6 +554,9 @@ Route::middleware([
     Route::get('/countries/search', [CommonController::class, 'search'])->name('countries.search');
     Route::get('/timezones/search', [CommonController::class, 'searchTimezones'])->name('timezones.search');
     Route::get('/currencies/search', [CommonController::class, 'searchCurrencies'])->name('currencies.search');
+
+    // Attachment Access Routes
+    Route::get('/attachments/{attachment}/view', [AttachmentController::class, 'view'])->whereNumber('attachment')->name('attachments.view');
 
     // Project Routes
     Route::get('projects/export', [ProjectController::class, 'export'])->middleware(['permission.type:project.view', 'permission.type:project.export'])->name('projects.export');

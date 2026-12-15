@@ -218,7 +218,7 @@
     "isEntry": true
   },
   "resources/js/dashboard.js": {
-    "file": "assets/dashboard-BqQpnhbB.js",
+    "file": "assets/dashboard-DwqdcVel.js",
     "name": "dashboard",
     "src": "resources/js/dashboard.js",
     "isEntry": true,
@@ -443,7 +443,7 @@
     ]
   },
   "resources/js/modules/projects/project-detail.js": {
-    "file": "assets/project-detail-CdlfOiiL.js",
+    "file": "assets/project-detail-DEoHUHxv.js",
     "name": "project-detail",
     "src": "resources/js/modules/projects/project-detail.js",
     "isEntry": true,
@@ -702,7 +702,7 @@
     "isEntry": true
   },
   "resources/js/modules/ticket/ticket.js": {
-    "file": "assets/ticket-ATiFjXpu.js",
+    "file": "assets/ticket-CI__5nss.js",
     "name": "ticket",
     "src": "resources/js/modules/ticket/ticket.js",
     "isEntry": true,

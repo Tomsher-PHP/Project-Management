@@ -39,6 +39,10 @@
 
                 @include('dashboard.partials.requests')
 
+                @if ($canViewTodayLeaves ?? false)
+                    @include('dashboard.partials.today-leaves')
+                @endif
+
             </div>
 
         </div>

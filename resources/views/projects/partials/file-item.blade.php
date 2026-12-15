@@ -7,7 +7,7 @@
     <div class="flex w-full justify-center">
         @php
             $ext = strtolower(pathinfo($file->original_name, PATHINFO_EXTENSION));
-            $fileUrl = rescue(fn() => $file->url, null, false);
+            $fileUrl = $file->file_path ? route('attachments.view', $file) : null;
         @endphp
 
         @if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp']))
@@ -56,7 +56,7 @@
     <div class="flex gap-2 mt-1">
         <!-- Download -->
         @if ($fileUrl)
-            <a href="{{ $fileUrl }}" target="_blank" class="text-xs text-blue-500 hover:underline">
+            <a href="{{ $fileUrl }}" target="_blank" rel="noopener noreferrer" class="text-xs text-blue-500 hover:underline">
                 View
             </a>
         @endif

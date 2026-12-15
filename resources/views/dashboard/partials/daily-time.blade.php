@@ -1,5 +1,5 @@
 <!-- Daily Time Card -->
-<div class="rounded-xl border border-bgray-100 bg-white p-6 shadow-sm dark:border-darkblack-500 dark:bg-darkblack-600" data-worked-time-section data-worked-time-url="{{ route('dashboard.worked-time') }}">
+<div class="rounded-xl border border-bgray-100 bg-white p-6 shadow-sm dark:border-darkblack-500 dark:bg-darkblack-600" data-worked-time-section data-worked-time-url="{{ route('dashboard.worked-time') }}" data-worked-time-date="{{ today()->toDateString() }}" data-worked-time-has-more="{{ $workedTimeData->hasMorePages() ? 'true' : 'false' }}" data-worked-time-next-page="{{ $workedTimeData->hasMorePages() ? 2 : '' }}">
     <!-- Card Header -->
     <div class="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-bgray-100 pb-4 dark:border-darkblack-500">
         <div class="flex items-center gap-3">
@@ -40,7 +40,7 @@
     </div>
 
     <!-- Worked Time Table -->
-    <div class="w-full overflow-x-auto">
+    <div class="w-full overflow-x-auto max-h-[380px] overflow-y-auto">
         <table class="w-full text-left border-collapse">
             <thead>
                 <tr class="border-b border-bgray-200 dark:border-darkblack-400">
@@ -86,5 +86,12 @@
                 @endforelse
             </tbody>
         </table>
+    </div>
+
+    <!-- Load More Button -->
+    <div class="mt-6 flex justify-center {{ $workedTimeData->hasMorePages() ? '' : 'hidden' }}" data-worked-time-load-more-container>
+        <button type="button" data-worked-time-load-more-btn class="rounded-lg px-5 py-2 font-semibold text-success-300 hover:text-success-400 disabled:opacity-50 disabled:cursor-not-allowed">
+            Load More
+        </button>
     </div>
 </div>

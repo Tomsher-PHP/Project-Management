@@ -13,6 +13,8 @@ use App\Models\TaskTimeLogChangeRequest;
 use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Carbon;
 
 class DashboardServices
@@ -62,6 +64,52 @@ class DashboardServices
             'canViewTickets' => true,
             'openTicketsCount' => $openTicketsCount,
             'openTickets' => $openTickets,
+        ];
+    }
+
+    /**
+     * Get all leave requests covering today for accessible users.
+     *
+     * @return array{canViewTodayLeaves: bool, todayLeavesCount: int, todayLeaves: \Illuminate\Support\Collection<int, LeaveRequest>}
+     */
+    public function getTodayLeaves(User $user): array
+    {
+        if (! $user->is_super_admin && ! $user->can('leave_request.view')) {
+            return [
+                'canViewTodayLeaves' => false,
+                'todayLeavesCount' => 0,
+                'todayLeaves' => collect(),
+            ];
+        }
+
+        $timezone = config('constants.timezone', 'UTC');
+        $todayStr = now($timezone)->toDateString();
+
+        $accessibleUserIds = User::query()
+            ->accessibleBy($user)
+            ->pluck('users.id')
+            ->push($user->id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $todayLeaves = LeaveRequest::query()
+            ->whereIn('user_id', $accessibleUserIds)
+            ->whereRaw('DATE(COALESCE(approved_from_date, requested_from_date)) <= ?', [$todayStr])
+            ->whereRaw('DATE(COALESCE(approved_to_date, requested_to_date)) >= ?', [$todayStr])
+            ->with([
+                'user' => function ($q) {
+                    $q->select('id', 'name')->with('primaryAttachment');
+                },
+                'leaveType:id,name',
+            ])
+            ->orderByDesc('created_at')
+            ->get();
+
+        return [
+            'canViewTodayLeaves' => true,
+            'todayLeavesCount' => $todayLeaves->count(),
+            'todayLeaves' => $todayLeaves,
         ];
     }
 
@@ -163,15 +211,13 @@ class DashboardServices
         /*
         * Pending Leave Requests
         *
-        * Only count pending leave requests where the logged-in
-        * user is one of the assigned approvers.
+        * Use the same eligibility scope as RequestMenuBadgeService and
+        * LeaveRequestController::pending() (pending requests & acknowledgements).
         */
         $leaveRequests = 0;
-
-        if ($user->can('leave_request.approve_reject')) {
+        if ($user->can('leave_change_request.view')) {
             $leaveRequests = LeaveRequest::query()
-                ->where('status', 'pending')
-                ->whereJsonContains('assigned_to', $user->id)
+                ->pendingForUser($user)
                 ->count();
         }
 
@@ -202,9 +248,11 @@ class DashboardServices
      *
      * @param User $user
      * @param string $date
-     * @return array
+     * @param int $perPage
+     * @param int|null $page
+     * @return LengthAwarePaginator
      */
-    public function getUsersTaskWorkedTime(User $user, string $date): array
+    public function getUsersTaskWorkedTime(User $user, string $date, int $perPage = 5, ?int $page = null): LengthAwarePaginator
     {
         $accessibleUserIds = User::query()
             ->accessibleBy($user)
@@ -386,8 +434,18 @@ class DashboardServices
             return $bTime <=> $aTime;
         });
 
-        // -------- limit dashboard load --------
-        return array_slice($result, 0, 5);
+        // -------- Paginate dashboard load --------
+        $currentPage = max(1, $page ?? Paginator::resolveCurrentPage());
+        $total = count($result);
+        $items = array_slice($result, ($currentPage - 1) * $perPage, $perPage);
+
+        return new LengthAwarePaginator(
+            $items,
+            $total,
+            $perPage,
+            $currentPage,
+            ['path' => Paginator::resolveCurrentPath()]
+        );
     }
 
     /**
