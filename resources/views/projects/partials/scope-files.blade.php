@@ -27,13 +27,29 @@
     @endforelse
 </div>
 
-@if ($showExternalScope && auth()->user()?->can('project.external_scope') && $project->externalScopeFiles->isNotEmpty())
+@php
+    $hasExternalScopeFiles = $project->externalScopeFiles->isNotEmpty();
+    $hasExternalComment = filled($project->external_comment);
+@endphp
+
+@if ($showExternalScope && auth()->user()?->can('project.external_scope') && ($hasExternalScopeFiles || $hasExternalComment))
     <div id="external-scope-files-section" class="mt-8 border-t border-bgray-200 pt-6 dark:border-darkblack-400">
         <h3 class="text-lg font-bold text-bgray-900 dark:text-white">External Scope Files</h3>
-        <div id="external-scope-file-list" class="flex flex-wrap gap-4 mt-6">
-            @foreach ($project->externalScopeFiles as $file)
-                @include('projects.partials.file-item', ['file' => $file, 'showDelete' => false])
-            @endforeach
-        </div>
+
+        @if ($hasExternalComment)
+            <div id="external-scope-comment" class="mt-4 max-h-64 overflow-y-auto rounded-xl border border-bgray-200 bg-bgray-50 p-4 dark:border-darkblack-400 dark:bg-darkblack-500">
+                <div class="prose prose-sm max-w-none text-bgray-700 dark:prose-invert dark:text-bgray-300">
+                    {!! $project->external_comment !!}
+                </div>
+            </div>
+        @endif
+
+        @if ($hasExternalScopeFiles)
+            <div id="external-scope-file-list" class="flex flex-wrap gap-4 mt-6">
+                @foreach ($project->externalScopeFiles as $file)
+                    @include('projects.partials.file-item', ['file' => $file, 'showDelete' => false])
+                @endforeach
+            </div>
+        @endif
     </div>
 @endif
