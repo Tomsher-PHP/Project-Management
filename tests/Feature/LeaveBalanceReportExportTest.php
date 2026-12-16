@@ -127,10 +127,18 @@ class LeaveBalanceReportExportTest extends TestCase
 
         $filePath = $response->getFile()->getPathname();
         $spreadsheet = IOFactory::load($filePath);
-        $rows = $spreadsheet->getActiveSheet()->toArray();
+        $sheet = $spreadsheet->getActiveSheet();
+        $rows = $sheet->toArray();
 
-        // 1 heading row + 6 Sales Rep rows (all matching records, ignoring per_page=5 & page=2)
-        $this->assertCount(7, $rows);
+        // Row 1: Title; Row 2: Leave Period; Row 3: Departments; Row 4: Generated At; Row 5: Spacer; Row 6: Headings; Rows 7-12: 6 Sales Rep rows
+        $this->assertSame('Leave Balance Report', $rows[0][0]);
+        $this->assertSame('Leave Period:', $rows[1][0]);
+        $this->assertSame('Current Leave Period', $rows[1][1]);
+        $this->assertSame('Departments:', $rows[2][0]);
+        $this->assertSame('Sales', $rows[2][1]);
+        $this->assertSame('Generated At:', $rows[3][0]);
+
+        $this->assertCount(12, $rows);
         $this->assertSame([
             'Users',
             'Employee Code',
@@ -143,18 +151,21 @@ class LeaveBalanceReportExportTest extends TestCase
             'Used Unpaid Days',
             'Pending Days',
             'Available Balance',
-        ], $rows[0]);
+        ], $rows[5]);
 
-        $this->assertSame('Sales Rep 1', $rows[1][0]);
-        $this->assertSame('SAL-01', $rows[1][1]);
-        $this->assertSame('N/A', $rows[1][2]);
-        $this->assertSame('Sales', $rows[1][3]);
-        $this->assertSame('Annual Leave', $rows[1][4]);
-        $this->assertSame('01 Jan 2026 - 31 Dec 2026', $rows[1][5]);
-        $this->assertEquals(20, $rows[1][6]);
-        $this->assertEquals(1.5, $rows[1][7]);
-        $this->assertEquals(0, $rows[1][8]);
-        $this->assertEquals(0, $rows[1][9]);
-        $this->assertEquals(18.5, $rows[1][10]);
+        $this->assertSame('E8EEF9', $sheet->getStyle('A6')->getFill()->getStartColor()->getRGB());
+        $this->assertGreaterThanOrEqual(13.25, $sheet->getColumnDimension('A')->getWidth());
+
+        $this->assertSame('Sales Rep 1', $rows[6][0]);
+        $this->assertSame('SAL-01', $rows[6][1]);
+        $this->assertSame('N/A', $rows[6][2]);
+        $this->assertSame('Sales', $rows[6][3]);
+        $this->assertSame('Annual Leave', $rows[6][4]);
+        $this->assertSame('01 Jan 2026 - 31 Dec 2026', $rows[6][5]);
+        $this->assertEquals(20, $rows[6][6]);
+        $this->assertEquals(1.5, $rows[6][7]);
+        $this->assertEquals(0, $rows[6][8]);
+        $this->assertEquals(0, $rows[6][9]);
+        $this->assertEquals(18.5, $rows[6][10]);
     }
 }
