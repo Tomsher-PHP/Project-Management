@@ -132,7 +132,7 @@ class LeaveBalanceReportExportTest extends TestCase
         // 1 heading row + 6 Sales Rep rows (all matching records, ignoring per_page=5 & page=2)
         $this->assertCount(7, $rows);
         $this->assertSame([
-            'Employee',
+            'Users',
             'Employee Code',
             'Team',
             'Department',

@@ -104,6 +104,8 @@ class LeaveReportController extends Controller
             'department_id' => ['nullable'],
             'leave_type_id' => ['nullable'],
             'per_page' => ['nullable', 'integer'],
+            'sort_by' => ['nullable', 'string'],
+            'sort_dir' => ['nullable', Rule::in(['asc', 'desc'])],
         ]);
 
         return [
@@ -115,6 +117,8 @@ class LeaveReportController extends Controller
             'department_id' => $request->input('department_id'),
             'leave_type_id' => $request->input('leave_type_id'),
             'per_page' => $validated['per_page'] ?? config('constants.per_page_count', 20),
+            'sort_by' => $validated['sort_by'] ?? null,
+            'sort_dir' => $validated['sort_dir'] ?? 'asc',
         ];
     }
 }

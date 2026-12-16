@@ -15,7 +15,7 @@
                         #
                     </th>
                     <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-bgray-600 dark:text-bgray-50">
-                        Employee
+                        <x-sorting.sortable-column column="user" label="Users" />
                     </th>
                     <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-bgray-600 dark:text-bgray-50">
                         Employee Code

@@ -26,12 +26,10 @@ class LeaveBalanceReportService
     {
         $perPage = $this->resolvePerPage($filters);
 
-        $paginator = $this->buildReportQuery($filters)
-            ->orderBy('users.name')
-            ->orderBy('users.id')
-            ->orderBy('leave_types.sort_order')
-            ->orderBy('leave_types.name')
-            ->paginate($perPage);
+        $query = $this->buildReportQuery($filters);
+        $this->applySorting($query, $filters);
+
+        $paginator = $query->paginate($perPage);
 
         $paginator->setCollection(
             $paginator->getCollection()->map(fn (object $row) => $this->formatReportRow($row))
@@ -70,8 +68,30 @@ class LeaveBalanceReportService
      */
     public function getExportQuery(array $filters = []): Builder
     {
-        return $this->buildReportQuery($filters)
-            ->orderBy('users.name')
+        $query = $this->buildReportQuery($filters);
+        $this->applySorting($query, $filters);
+
+        return $query;
+    }
+
+    /**
+     * Apply sorting to the report query.
+     */
+    protected function applySorting(Builder $query, array $filters): void
+    {
+        $sortBy = $filters['sort_by'] ?? null;
+        $sortDir = strtolower((string) ($filters['sort_dir'] ?? 'asc')) === 'desc' ? 'desc' : 'asc';
+
+        if ($sortBy === 'user') {
+            $query->orderBy('users.name', $sortDir)
+                ->orderBy('users.id', $sortDir)
+                ->orderBy('leave_types.sort_order')
+                ->orderBy('leave_types.name');
+
+            return;
+        }
+
+        $query->orderBy('users.name')
             ->orderBy('users.id')
             ->orderBy('leave_types.sort_order')
             ->orderBy('leave_types.name');

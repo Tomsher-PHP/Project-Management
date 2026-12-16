@@ -52,10 +52,10 @@
         </div>
     </div>
 
-    <!-- EMPLOYEE -->
+    <!-- USERS -->
     <x-filters.multi-select
         name="employee_id"
-        label="Employee"
+        label="Users"
         :options="$filterOptions['employees'] ?? collect()"
         id="leave-balance-employee-filter"
     />

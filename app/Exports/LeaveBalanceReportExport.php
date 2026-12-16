@@ -27,7 +27,7 @@ class LeaveBalanceReportExport implements FromQuery, WithHeadings, WithMapping, 
     public function headings(): array
     {
         return [
-            'Employee',
+            'Users',
             'Employee Code',
             'Team',
             'Department',

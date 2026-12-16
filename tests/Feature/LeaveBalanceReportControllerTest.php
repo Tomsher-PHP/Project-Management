@@ -123,6 +123,8 @@ class LeaveBalanceReportControllerTest extends TestCase
             ->assertViewIs('leave-reports.leave-balance')
             ->assertViewHasAll(['reports', 'summaryStats', 'filterOptions', 'filters', 'perPage', 'canExport'])
             ->assertSee('Leave Balance Report')
+            ->assertSee('Users')
+            ->assertDontSee('Allocated Days</div>')
             ->assertSee('Jane Doe')
             ->assertSee('EMP-100')
             ->assertSee('Core Team')
