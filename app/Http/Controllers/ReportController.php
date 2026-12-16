@@ -510,11 +510,8 @@ class ReportController extends Controller
      * Default the date range filter to the current month on initial page load
      * without overriding explicit empty or custom filter submissions.
      */
-    protected function applyDefaultThisMonthDateFilter(
-        Request $request,
-        string $startKey = 'start_date',
-        string $endKey = 'end_date'
-    ): void {
+    protected function applyDefaultThisMonthDateFilter(Request $request, string $startKey = 'start_date', string $endKey = 'end_date'): void
+    {
         if ($request->hasAny([$startKey, $endKey])) {
             return;
         }
