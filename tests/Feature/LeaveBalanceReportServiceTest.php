@@ -388,6 +388,61 @@ class LeaveBalanceReportServiceTest extends TestCase
         $this->assertSame(1, $summary['total_partial_overlap_requests']);
     }
 
+    public function test_custom_date_range_returns_matching_future_year_balance_period(): void
+    {
+        $annual = LeaveType::create([
+            'name' => 'Annual Leave',
+            'code' => 'AL',
+            'is_paid' => true,
+            'is_active' => true,
+            'status' => true,
+        ]);
+
+        $user = User::factory()->create(['name' => 'Future User', 'is_active' => true, 'delete_status' => false]);
+
+        UserLeaveBalance::create([
+            'user_id' => $user->id,
+            'leave_type_id' => $annual->id,
+            'year' => 2027,
+            'valid_from' => '2027-01-01',
+            'valid_to' => '2027-12-31',
+            'yearly_entitlement' => 22,
+            'monthly_entitlement' => 5,
+            'opening_balance' => 20,
+            'carry_forward_balance' => 2,
+            'current_balance' => 19,
+            'status' => true,
+        ]);
+
+        LeaveRequest::create([
+            'user_id' => $user->id,
+            'leave_type_id' => $annual->id,
+            'type' => 'full_day',
+            'requested_from_date' => '2027-02-10',
+            'requested_to_date' => '2027-02-12',
+            'duration' => 3,
+            'approved_from_date' => '2027-02-10',
+            'approved_to_date' => '2027-02-12',
+            'approved_duration' => 3,
+            'paid_days' => 3,
+            'unpaid_days' => 0,
+            'status' => 'approved',
+        ]);
+
+        $report = $this->service->getReportData([
+            'period_type' => 'custom',
+            'date_from' => '2027-01-01',
+            'date_to' => '2027-12-31',
+        ]);
+
+        $row = $report->getCollection()->first();
+        $this->assertTrue($row->has_balance_record);
+        $this->assertSame('01 Jan 2027 - 31 Dec 2027', $row->leave_period_label);
+        $this->assertSame(22.0, $row->allocated_days);
+        $this->assertSame(3.0, $row->used_paid_days);
+        $this->assertSame(19.0, $row->available_balance);
+    }
+
     public function test_custom_date_range_validates_date_order(): void
     {
         $this->expectException(ValidationException::class);

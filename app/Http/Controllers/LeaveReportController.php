@@ -38,9 +38,7 @@ class LeaveReportController extends Controller
 
         $filters = $this->validateAndBuildFilters($request);
 
-        $reports = $this->leaveBalanceReportService
-            ->getReportData($filters)
-            ->withQueryString();
+        $reports = $this->leaveBalanceReportService->getReportData($filters)->withQueryString();
 
         $summaryStats = $this->leaveBalanceReportService->getSummaryStats($filters);
         $filterOptions = $this->leaveBalanceReportService->getFilterOptions();

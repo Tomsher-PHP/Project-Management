@@ -187,13 +187,35 @@ class LeaveBalanceReportService
             ->leftJoinSub($teamSubquery, 'user_teams', function ($join) {
                 $join->on('user_teams.user_id', '=', 'users.id');
             })
-            ->leftJoin('user_leave_balances as ulb', function ($join) use ($today) {
-                $join->on('ulb.user_id', '=', 'users.id')
-                    ->on('ulb.leave_type_id', '=', 'leave_types.id')
-                    ->where('ulb.status', '=', 1)
-                    ->whereNull('ulb.deleted_at')
-                    ->whereDate('ulb.valid_from', '<=', $today)
-                    ->whereDate('ulb.valid_to', '>=', $today);
+            ->leftJoin('user_leave_balances as ulb', function ($join) use ($period, $today) {
+                if ($period['type'] === self::PERIOD_CUSTOM) {
+                    $dateFrom = $period['date_from'];
+                    $dateTo = $period['date_to'];
+
+                    $join->on('ulb.id', '=', DB::raw('(
+                        SELECT ulb_match.id
+                        FROM user_leave_balances AS ulb_match
+                        WHERE ulb_match.user_id = users.id
+                          AND ulb_match.leave_type_id = leave_types.id
+                          AND ulb_match.status = 1
+                          AND ulb_match.deleted_at IS NULL
+                          AND DATE(ulb_match.valid_from) <= ?
+                          AND DATE(ulb_match.valid_to) >= ?
+                        ORDER BY
+                          CASE WHEN DATE(ulb_match.valid_from) <= ? AND DATE(ulb_match.valid_to) >= ? THEN 0 ELSE 1 END ASC,
+                          ulb_match.valid_to DESC,
+                          ulb_match.id DESC
+                        LIMIT 1
+                    )'));
+                    $join->addBinding([$dateTo, $dateFrom, $today, $today], 'where');
+                } else {
+                    $join->on('ulb.user_id', '=', 'users.id')
+                        ->on('ulb.leave_type_id', '=', 'leave_types.id')
+                        ->where('ulb.status', '=', 1)
+                        ->whereNull('ulb.deleted_at')
+                        ->whereDate('ulb.valid_from', '<=', $today)
+                        ->whereDate('ulb.valid_to', '>=', $today);
+                }
             })
             ->leftJoinSub($usageSubquery, 'leave_usage', function ($join) {
                 $join->on('leave_usage.user_id', '=', 'users.id')
@@ -319,11 +341,19 @@ class LeaveBalanceReportService
             ->map(fn ($id) => (int) $id)
             ->all();
 
-        $balanceTypeIds = DB::table('user_leave_balances')
+        $balanceTypeQuery = DB::table('user_leave_balances')
             ->where('status', 1)
-            ->whereNull('deleted_at')
-            ->whereDate('valid_from', '<=', $today)
-            ->whereDate('valid_to', '>=', $today)
+            ->whereNull('deleted_at');
+
+        if ($period['type'] === self::PERIOD_CUSTOM) {
+            $balanceTypeQuery->whereDate('valid_from', '<=', $period['date_to'])
+                ->whereDate('valid_to', '>=', $period['date_from']);
+        } else {
+            $balanceTypeQuery->whereDate('valid_from', '<=', $today)
+                ->whereDate('valid_to', '>=', $today);
+        }
+
+        $balanceTypeIds = $balanceTypeQuery
             ->distinct()
             ->pluck('leave_type_id')
             ->map(fn ($id) => (int) $id)
