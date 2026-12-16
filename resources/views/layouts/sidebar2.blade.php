@@ -44,6 +44,7 @@
     $canViewSprintReports = $authUser?->can('reports.sprint_view');
     $canViewMilestoneReports = $authUser?->can('reports.milestone_view');
     $canViewLeaveReports = $authUser?->can('reports.leave_view');
+    $canViewLeaveBalanceReports = $authUser?->can('reports.leave_balance_view');
 
     $canViewAppraisal = $authUser?->can('appraisal.view');
     $canViewBroadcasts = $authUser?->can('broadcast.view');
@@ -69,7 +70,7 @@
     $hasManagementLinks = $canViewUsers || $canViewTeams || $canViewCustomers;
     $hasWorkspaceLinks = $canViewProjects || $canViewTasks || $canViewMeetings || $canViewTickets || $canViewTaskRequests || $canViewTaskTimeLogChangeRequests || $canViewBreakRequests || $canViewLeaveRequests || $canViewAttendance || $canViewAppraisal || $canViewBroadcasts || $canViewHolidays || $canViewExpenses;
     $hasConfigurationLinks = $canViewScheduleShift || $canViewSettings || $canViewActivityLog;
-    $canViewReports = $canViewProductivityReports || $canViewTimeTrackingReports || $canViewBreakWorkReports || $canViewDailyReports || $canViewAttendanceReports || $canViewLeaveReports || $canViewShiftScheduleReports || $canViewProjectReports || $canViewMilestoneReports || $canViewSprintReports || $canViewTaskReports;
+    $canViewReports = $canViewProductivityReports || $canViewTimeTrackingReports || $canViewBreakWorkReports || $canViewDailyReports || $canViewAttendanceReports || $canViewLeaveReports || $canViewLeaveBalanceReports || $canViewShiftScheduleReports || $canViewProjectReports || $canViewMilestoneReports || $canViewSprintReports || $canViewTaskReports;
 
     $isDashboardActive = request()->routeIs('dashboard');
     $isWorkspaceActive = request()->routeIs('user.workspace');
@@ -113,6 +114,7 @@
     $isSprintReportActive = request()->routeIs('reports.sprints', 'reports.sprint.export');
     $isTaskReportActive = request()->routeIs('reports.tasks', 'reports.task.export');
     $isProjectsReportsMenuActive = $isProjectReportActive || $isMilestoneReportActive || $isSprintReportActive || $isTaskReportActive;
+    $isLeaveBalanceReportActive = request()->routeIs('reports.leave_balance', 'reports.leave_balance.*');
 
     $isScheduleShiftActive = request()->routeIs('schedule.shift.*');
     $isSettingsActive = request()->routeIs('settings.*');
@@ -588,6 +590,23 @@
                                                 </li>
                                             @endif
                                         </ul>
+                                    </li>
+                                @endif
+
+                                @if ($canViewLeaveBalanceReports)
+                                    <li class="item px-[43px] py-[11px] {{ $isLeaveBalanceReportActive ? $sidebarItemActiveClass : $sidebarItemInactiveClass }}">
+                                        <a href="{{ route('reports.leave_balance') }}">
+                                            <span class="item-ico">
+                                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                                                    <line x1="16" y1="2" x2="16" y2="6" />
+                                                    <line x1="8" y1="2" x2="8" y2="6" />
+                                                    <line x1="3" y1="10" x2="21" y2="10" />
+                                                    <path d="M9 16l2 2 4-4" />
+                                                </svg>
+                                            </span>
+                                        </a>
+                                        <span class="sidebar-tooltip">Leave Balance</span>
                                     </li>
                                 @endif
                             </ul>

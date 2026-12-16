@@ -43,6 +43,7 @@
     $canViewBreakWorkReports = $authUser?->can('reports.break_work_view');
     $canViewDailyReports = $authUser?->can('reports.daily_time_view');
     $canViewProductivityReports = $authUser?->can('reports.productivity_view');
+    $canViewLeaveBalanceReports = $authUser?->can('reports.leave_balance_view');
 
     $canViewAppraisal = $authUser?->can('appraisal.view');
     $canViewBroadcasts = $authUser?->can('broadcast.view');
@@ -70,7 +71,7 @@
     $hasManagementLinks = $canViewUsers || $canViewTeams || $canViewCustomers;
     $hasWorkspaceLinks = $canViewProjects || $canViewTasks || $canViewMeetings || $canViewTickets || $canViewTaskRequests || $canViewTaskTimeLogChangeRequests || $canViewBreakRequests || $canViewLeaveRequests || $canViewAppraisal || $canViewBroadcasts || $canViewAttendance || $canViewHolidays || $canViewExpenses || $canViewLeaveChangeRequests || $canViewLeaveCancelRequests;
     $hasConfigurationLinks = $canViewScheduleShift || $canViewSettings || $canViewActivityLog;
-    $canViewReports = $canViewProjectReports || $canViewMilestoneReports || $canViewSprintReports || $canViewTaskReports || $canViewProductivityReports || $canViewTimeTrackingReports || $canViewBreakWorkReports || $canViewDailyReports;
+    $canViewReports = $canViewProjectReports || $canViewMilestoneReports || $canViewSprintReports || $canViewTaskReports || $canViewProductivityReports || $canViewTimeTrackingReports || $canViewBreakWorkReports || $canViewDailyReports || $canViewLeaveBalanceReports;
 
     $isDashboardActive = request()->routeIs('dashboard');
     $isWorkspaceActive = request()->routeIs('user.workspace');
@@ -112,6 +113,7 @@
     $isDailyReportActive = request()->routeIs('reports.daily_time', 'reports.daily_time.export');
     $isProductivityReportActive = request()->routeIs('reports.productivity', 'reports.productivity.*');
     $isPerformanceReportsMenuActive = $isProductivityReportActive || $isTimeTrackingReportActive || $isBreakWorkReportActive || $isDailyReportActive;
+    $isLeaveBalanceReportActive = request()->routeIs('reports.leave_balance', 'reports.leave_balance.*');
 
     $isScheduleShiftActive = request()->routeIs('schedule.shift.*');
     $isSettingsActive = request()->routeIs('settings.*');
@@ -771,6 +773,28 @@
                                         </li>
                                     @endif
                                 </ul>
+                            </li>
+                        @endif
+
+                        @if ($canViewLeaveBalanceReports)
+                            <!-- Leave Balance Report -->
+                            <li class="item py-[8px] {{ $isLeaveBalanceReportActive ? $sidebarItemActiveClass : $sidebarItemInactiveClass }}">
+                                <a href="{{ route('reports.leave_balance') }}">
+                                    <div class="flex items-center justify-between">
+                                        <div class="flex items-center">
+                                            <span class="item-ico mr-3 scale-90 inline-flex items-center justify-center">
+                                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                                                    <line x1="16" y1="2" x2="16" y2="6" />
+                                                    <line x1="8" y1="2" x2="8" y2="6" />
+                                                    <line x1="3" y1="10" x2="21" y2="10" />
+                                                    <path d="M9 16l2 2 4-4" />
+                                                </svg>
+                                            </span>
+                                            <span class="item-text text-base font-medium leading-none {{ $isLeaveBalanceReportActive ? $sidebarItemActiveClass : '' }}">Leave Balance</span>
+                                        </div>
+                                    </div>
+                                </a>
                             </li>
                         @endif
 
