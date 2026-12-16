@@ -244,6 +244,10 @@ return [
     ['name' => 'reports.task_view',   'label' => 'Reports - Task', 'sort_order' => 36000, 'default_checked' => false],
     ['name' => 'reports.task_export', 'label' => 'Reports - Task', 'sort_order' => 36020, 'default_checked' => false],
 
+    // Leave Reports
+    ['name' => 'reports.leave_balance_view',   'label' => 'Reports - Leave Balance', 'sort_order' => 37000, 'default_checked' => false],
+    ['name' => 'reports.leave_balance_export', 'label' => 'Reports - Leave Balance', 'sort_order' => 37020, 'default_checked' => false],
+
     //======================================================================
     // Settings Modules Start
     //======================================================================

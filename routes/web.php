@@ -65,6 +65,7 @@ use App\Http\Controllers\ProjectTimelineController;
 use App\Http\Controllers\ProjectTrackingController;
 use App\Http\Controllers\QuickNoteController;
 use App\Http\Controllers\ReimbursementController;
+use App\Http\Controllers\LeaveReportController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RolePermissionController;
 use App\Http\Controllers\ScheduleShiftController;
@@ -847,6 +848,10 @@ Route::middleware([
         // PRODUCTIVITY::PERFORMANCE REPORT
         Route::get('/productivity-report', [ReportController::class, 'productivity'])->middleware('permission.type:reports.productivity_view')->name('productivity');
         Route::get('/productivity/export', [ReportController::class, 'productivityExport'])->middleware('permission.type:reports.productivity_export')->name('productivity.export');
+
+        // LEAVE BALANCE::LEAVE REPORT
+        Route::get('/leave-balance', [LeaveReportController::class, 'leaveBalance'])->middleware('permission.type:reports.leave_balance_view')->name('leave_balance');
+        Route::get('/leave-balance/export', [LeaveReportController::class, 'leaveBalanceExport'])->middleware('permission.type:reports.leave_balance_export')->name('leave_balance.export');
     });
 
     // User login activity routes
