@@ -247,18 +247,27 @@ class DataSyncProjectValidationTest extends TestCase
             ->assertJsonValidationErrors(['customer.name']);
     }
 
-    public function test_8_missing_contacts_for_new_customer_fails_validation(): void
+    public function test_8_blank_or_omitted_contacts_for_new_customer_is_accepted(): void
     {
         $payload = $this->validPayload();
         $payload['customer']['contacts'] = [];
 
         $this->withHeader('Authorization', 'Bearer ' . $this->authorizedKey)
             ->postJson('/api/data-sync/projects', $payload)
-            ->assertStatus(422)
-            ->assertJsonValidationErrors(['customer.contacts']);
+            ->assertStatus(201);
+
+        unset($payload['customer']['contacts']);
+        $payload['customer']['external_code'] = 'CRM-CUS-1026';
+        $payload['customer']['external_id'] = '126';
+        $payload['projects'][0]['external_code'] = 'CRM-PRJ-1002';
+        $payload['projects'][0]['external_id'] = '202';
+
+        $this->withHeader('Authorization', 'Bearer ' . $this->authorizedKey)
+            ->postJson('/api/data-sync/projects', $payload)
+            ->assertStatus(201);
     }
 
-    public function test_9_missing_primary_contact_fails_validation(): void
+    public function test_9_contacts_without_primary_or_omitted_is_primary_is_accepted(): void
     {
         $payload = $this->validPayload([
             'customer' => [
@@ -268,17 +277,17 @@ class DataSyncProjectValidationTest extends TestCase
                         'email' => 'john@test.com',
                         'is_primary' => false,
                     ],
+                    [
+                        'name' => 'Jane No Flag',
+                        'email' => 'jane@test.com',
+                    ],
                 ],
             ],
         ]);
 
         $this->withHeader('Authorization', 'Bearer ' . $this->authorizedKey)
             ->postJson('/api/data-sync/projects', $payload)
-            ->assertStatus(422)
-            ->assertJsonValidationErrors(['customer.contacts'])
-            ->assertJsonFragment([
-                'customer.contacts' => ['A primary contact is required.'],
-            ]);
+            ->assertStatus(201);
     }
 
     public function test_10_multiple_primary_contacts_fails_validation(): void
