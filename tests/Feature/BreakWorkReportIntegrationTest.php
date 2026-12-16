@@ -61,8 +61,18 @@ class BreakWorkReportIntegrationTest extends TestCase
         ]);
         $user->givePermissionTo(['reports.break_work_view', 'reports.break_work_export']);
 
-        // Without date range: export button hidden
-        $withoutDates = $this->actingAs($user)->get(route('reports.break_work'));
+        // Initial load defaults to this month (eligible <= 31 days): export button visible
+        $initialLoad = $this->actingAs($user)->get(route('reports.break_work'));
+        $initialLoad->assertOk();
+        $initialLoad->assertSee('Break work');
+        $initialLoad->assertSee('break-work-report-export-form', false);
+        $initialLoad->assertSee(route('reports.break_work.export'), false);
+
+        // Explicitly cleared date range: export button hidden
+        $withoutDates = $this->actingAs($user)->get(route('reports.break_work', [
+            'start_date' => '',
+            'end_date' => '',
+        ]));
         $withoutDates->assertOk();
         $withoutDates->assertSee('Break work');
         $withoutDates->assertDontSee('<form method="GET" action="' . route('reports.break_work.export') . '"', false);

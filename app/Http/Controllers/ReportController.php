@@ -326,6 +326,8 @@ class ReportController extends Controller
             'pageTitle' => $this->pageTitle,
         ]);
 
+        $this->applyDefaultThisMonthDateFilter($request, 'start_date', 'end_date');
+
         $perPage = $request->input('per_page', config('constants.per_page_count'));
 
         $reportService = app(TimeTrackingReportService::class);
@@ -413,6 +415,8 @@ class ReportController extends Controller
             'pageTitle' => $this->pageTitle,
         ]);
 
+        $this->applyDefaultThisMonthDateFilter($request, 'start_date', 'end_date');
+
         $reportService = app(BreakWorkReportService::class);
 
         $perPage = $reportService->resolvePerPage($request);
@@ -453,6 +457,8 @@ class ReportController extends Controller
             'pageTitle' => $this->pageTitle,
         ]);
 
+        $this->applyDefaultThisMonthDateFilter($request, 'from_date', 'to_date');
+
         $perPage = (int) $request->input('per_page', config('constants.per_page_count'));
         $reportService = app(DailyTimeReportService::class);
         $reportService->normalizeRequestFilters($request);
@@ -481,6 +487,8 @@ class ReportController extends Controller
             'pageTitle' => $this->pageTitle,
         ]);
 
+        $this->applyDefaultThisMonthDateFilter($request, 'from_date', 'to_date');
+
         $perPage = (int) $request->input('per_page', config('constants.per_page_count'));
         $reportService = app(ProductivityReportService::class);
         $reportService->normalizeRequestFilters($request);
@@ -496,5 +504,27 @@ class ReportController extends Controller
     {
         $reportService = app(ProductivityReportService::class);
         return $reportService->export($request);
+    }
+
+    /**
+     * Default the date range filter to the current month on initial page load
+     * without overriding explicit empty or custom filter submissions.
+     */
+    protected function applyDefaultThisMonthDateFilter(
+        Request $request,
+        string $startKey = 'start_date',
+        string $endKey = 'end_date'
+    ): void {
+        if ($request->hasAny([$startKey, $endKey])) {
+            return;
+        }
+
+        $timezone = (string) config('constants.timezone', config('app.timezone', 'UTC'));
+        $now = now($timezone);
+
+        $request->merge([
+            $startKey => $now->copy()->startOfMonth()->toDateString(),
+            $endKey => $now->copy()->endOfMonth()->toDateString(),
+        ]);
     }
 }
