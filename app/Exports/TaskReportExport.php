@@ -49,7 +49,7 @@ class TaskReportExport implements FromCollection, WithCustomStartCell, WithEvent
         $this->filterSummary = $this->buildFilterSummary();
     }
 
-    public function collection()
+    public function collection(): Collection
     {
         return $this->tasks->map(function ($task) {
             return collect($this->columns)

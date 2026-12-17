@@ -40,7 +40,7 @@ class TimeTrackingReportExport implements FromCollection, WithCustomStartCell, W
         $this->filterSummary = $this->buildFilterSummary();
     }
 
-    public function collection()
+    public function collection(): Collection
     {
         return $this->reports->values()->map(function ($report) {
             return collect($this->columns)

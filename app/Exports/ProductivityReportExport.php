@@ -39,7 +39,7 @@ class ProductivityReportExport implements FromCollection, WithCustomStartCell, W
         $this->filterSummary = $this->buildFilterSummary();
     }
 
-    public function collection()
+    public function collection(): Collection
     {
         return $this->rows->map(function (array $row) {
             return collect($this->columns)

@@ -40,7 +40,7 @@ class DailyTimeReportExport implements FromCollection, WithCustomStartCell, With
         $this->filterSummary = $this->buildFilterSummary();
     }
 
-    public function collection()
+    public function collection(): Collection
     {
         return $this->rows->map(function (array $row) {
             return collect($this->columns)
