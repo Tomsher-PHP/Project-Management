@@ -628,7 +628,7 @@ class TaskController extends Controller
                         'file_size' => $attachment->file_size,
                         'file_type' => $attachment->file_type,
                         'is_image' => $isImage,
-                        'url' => rescue(fn () => $attachment->url, null, false),
+                        'url' => rescue(fn() => $attachment->url, null, false),
                     ];
                 })->values(),
             ],
@@ -1031,17 +1031,6 @@ class TaskController extends Controller
             ->values();
     }
 
-    private function getDefaultTaskPriorityValue(): string
-    {
-        $priorities = config('project_constants.task_priorities', []);
-
-        if (array_key_exists('medium', $priorities)) {
-            return 'medium';
-        }
-
-        return (string) (array_key_first($priorities) ?? 'medium');
-    }
-
     /**
      * Remove the specified resource from storage.
      */
@@ -1193,12 +1182,8 @@ class TaskController extends Controller
         }
     }
 
-
-    public function transitionStatus(
-        Request $request,
-        TaskServices $taskServices,
-        RunningTaskNavbarService $runningTaskNavbarService
-    ): JsonResponse {
+    public function transitionStatus(Request $request, TaskServices $taskServices, RunningTaskNavbarService $runningTaskNavbarService): JsonResponse
+    {
         $validator = validator($request->all(), [
             'status_id' => ['required', 'integer'],
             'moved_task_id' => ['required', 'integer'],
@@ -1359,7 +1344,6 @@ class TaskController extends Controller
             ], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
     }
-
 
     /** Task helper methods */
     public function dropdownOptions(Request $request, TaskServices $taskServices)
