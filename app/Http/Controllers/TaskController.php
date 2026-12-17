@@ -1188,7 +1188,7 @@ class TaskController extends Controller
             'status_id' => ['required', 'integer'],
             'moved_task_id' => ['required', 'integer'],
             'task_ids' => ['required', 'array', 'min:1'],
-            'task_ids.*' => ['integer'],
+            'task_ids.*' => ['required', 'integer'],
             'include_task_detail' => ['nullable', 'boolean'],
             'remarks' => ['nullable', 'string', 'max:2000'],
         ]);
@@ -1245,6 +1245,8 @@ class TaskController extends Controller
                 $taskId,
                 collect($validated['task_ids'])
                     ->map(fn($id) => (int) $id)
+                    ->unique()
+                    ->values()
                     ->all(),
                 $statusId
             );
