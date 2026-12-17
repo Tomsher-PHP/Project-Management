@@ -52,6 +52,30 @@ class SetPermissionSeeder extends Seeder
             'daily_work_report.generate',
             'daily_work_report.send_test',
             'daily_work_report.retry',
+
+            'expense.view_all',
+            'expense.view',
+            'expense.create',
+            'expense.edit',
+            'expense.delete',
+
+            'check_expense.view_all',
+            'check_expense.view',
+            'check_expense.create',
+            'check_expense.edit',
+            'check_expense.delete',
+
+            'reimbursement.view_all',
+            'reimbursement.view',
+            'reimbursement.create',
+            'reimbursement.edit',
+            'reimbursement.status_change',
+            'reimbursement.delete',
+
+            'company_expenses.view',
+            'company_expenses.create',
+            'company_expenses.edit',
+            'company_expenses.delete'
         ];
         foreach ($permissionsToRemove as $permissionName) {
             Permission::where('name', $permissionName)

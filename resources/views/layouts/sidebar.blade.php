@@ -55,21 +55,9 @@
     $canViewMeetings = $authUser?->canAny(['meeting.view', 'meeting.view_all', 'meeting.create']);
     $canViewTickets = $isSuperAdmin || ($authUser?->canAny(['ticket.view', 'ticket.view_all']) ?? false);
     $internalTicketUnreadCount = (int) ($internalTicketUnreadCount ?? 0);
-    $canViewCompanyExpenses = $authUser?->canAny(['expense.view', 'expense.view_all']) ?? false;
-    $canViewChequeExpenses = $authUser?->canAny(['check_expense.view', 'check_expense.view_all']) ?? false;
-    $canViewReimbursements = $authUser?->canAny(['reimbursement.view', 'reimbursement.view_all']) ?? false;
-
-    $canViewExpenses = $canViewCompanyExpenses || $canViewChequeExpenses || $canViewReimbursements;
-
-    $expensesRoute = match (true) {
-        $canViewCompanyExpenses => route('expenses.index'),
-        $canViewChequeExpenses => route('cheques.index'),
-        $canViewReimbursements => route('reimbursements.index'),
-        default => route('expenses.index'),
-    };
 
     $hasManagementLinks = $canViewUsers || $canViewTeams || $canViewCustomers;
-    $hasWorkspaceLinks = $canViewProjects || $canViewTasks || $canViewMeetings || $canViewTickets || $canViewTaskRequests || $canViewTaskTimeLogChangeRequests || $canViewBreakRequests || $canViewLeaveRequests || $canViewAppraisal || $canViewBroadcasts || $canViewAttendance || $canViewHolidays || $canViewExpenses || $canViewLeaveChangeRequests || $canViewLeaveCancelRequests;
+    $hasWorkspaceLinks = $canViewProjects || $canViewTasks || $canViewMeetings || $canViewTickets || $canViewTaskRequests || $canViewTaskTimeLogChangeRequests || $canViewBreakRequests || $canViewLeaveRequests || $canViewAppraisal || $canViewBroadcasts || $canViewAttendance || $canViewHolidays || $canViewLeaveChangeRequests || $canViewLeaveCancelRequests;
     $hasConfigurationLinks = $canViewScheduleShift || $canViewSettings || $canViewActivityLog;
     $canViewReports = $canViewProjectReports || $canViewMilestoneReports || $canViewSprintReports || $canViewTaskReports || $canViewProductivityReports || $canViewTimeTrackingReports || $canViewBreakWorkReports || $canViewDailyReports || $canViewLeaveBalanceReports;
 
@@ -83,7 +71,6 @@
     $isProjectsActive = request()->routeIs('projects.*');
     $isMeetingsActive = request()->routeIs('meetings.*');
     $isTicketsActive = request()->routeIs('tickets.*');
-    $isExpensesActive = request()->routeIs('expenses.*', 'cheques.*', 'reimbursements.*');
     $isKanbanActive = request()->routeIs('tasks.kanban.view', 'tasks.kanbanMode');
     $isScheduleTasksActive = request()->routeIs('schedule-tasks.*');
 
@@ -624,24 +611,6 @@
                                 </a>
                             </li>
                         @endif
-
-                        {{-- @if ($canViewExpenses)
-                            <!-- Company Expenses -->
-                            <li class="item py-[8px] {{ $isExpensesActive ? $sidebarItemActiveClass : $sidebarItemInactiveClass }}">
-                                <a href="{{ $expensesRoute }}">
-                                    <div class="flex items-center justify-between">
-                                        <div class="flex items-center">
-                                            <span class="item-ico mr-3 scale-90 inline-flex items-center justify-center">
-                                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                                                    <path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" />
-                                                </svg>
-                                            </span>
-                                            <span class="item-text text-base font-medium leading-none {{ $isExpensesActive ? $sidebarItemActiveClass : '' }}">Expenses</span>
-                                        </div>
-                                    </div>
-                                </a>
-                            </li>
-                        @endif --}}
                     </ul>
                 </div>
             @endif
