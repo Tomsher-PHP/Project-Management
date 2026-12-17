@@ -416,8 +416,7 @@ class TaskServices
         array $validated,
         ?callable $codeResolver = null,
         bool $dispatchNotifications = true
-    ): \Illuminate\Support\Collection
-    {
+    ): \Illuminate\Support\Collection {
         $requestType = ($validated['request_type'] ?? 'assigned') === 'self' ? 'self' : 'assigned';
 
         $assigneeIds = [];
@@ -1407,9 +1406,18 @@ class TaskServices
 
     public function transitionStatus(User $user, int $movedTaskId, array $taskIds, int $statusId): array
     {
+        // Ensure the moved task is included in the submitted task list.
+        if (! in_array($movedTaskId, $taskIds, true)) {
+            throw new \Symfony\Component\HttpKernel\Exception\HttpException(
+                Response::HTTP_UNPROCESSABLE_ENTITY,
+                'The moved task must be included in the task list.'
+            );
+        }
+
         return DB::transaction(function () use ($user, $movedTaskId, $taskIds, $statusId) {
             $movedTask = Task::query()
                 ->accessibleBy($user)
+                ->lockForUpdate()
                 ->find($movedTaskId);
 
             if (! $movedTask) {
@@ -1453,37 +1461,57 @@ class TaskServices
             $timerStoppedPayload = null;
 
             foreach ($taskIds as $index => $taskId) {
-
                 $task = $tasks[$taskId] ?? null;
-                if (! $task) continue;
 
-                $previousStatusId = $task->status_id;
-
-                $task->update([
-                    'status_id' => $newStatus->id,
-                    'sort_order' => $index
-                ]);
-
-                if ($task->id === $movedTask->id && $previousStatusId !== $newStatus->id) {
-                    $this->recordStatusHistoryIfChanged(
-                        $task,
-                        $previousStatusId,
-                        $newStatus->id
-                    );
-                    $timerStoppedPayload = $this->stopRunningTimersIfStatusInactive(
-                        $task,
-                        $previousStatusId,
-                        $newStatus,
-                        $user
-                    ) ?: $timerStoppedPayload;
-
-                    app(NotificationService::class)->notifyTaskStatusChanged(
-                        $task,
-                        $user,
-                        $this->getStatusName($previousStatusId),
-                        $newStatus->name
-                    );
+                if (! $task) {
+                    continue;
                 }
+
+                // Only the moved task can change its status.
+                if ((int) $task->id === $movedTaskId) {
+
+                    $previousStatusId = (int) $task->status_id;
+
+                    $task->update([
+                        'status_id' => $newStatus->id,
+                        'sort_order' => $index,
+                    ]);
+
+                    if ($previousStatusId !== (int) $newStatus->id) {
+
+                        $this->recordStatusHistoryIfChanged(
+                            $task,
+                            $previousStatusId,
+                            $newStatus->id
+                        );
+
+                        $timerStoppedPayload = $this->stopRunningTimersIfStatusInactive(
+                            $task,
+                            $previousStatusId,
+                            $newStatus,
+                            $user
+                        ) ?: $timerStoppedPayload;
+
+                        app(NotificationService::class)->notifyTaskStatusChanged(
+                            $task,
+                            $user,
+                            $this->getStatusName($previousStatusId),
+                            $newStatus->name
+                        );
+                    }
+
+                    continue;
+                }
+
+                // Other tasks are only eligible for sorting
+                if ((int) $task->status_id !== (int) $newStatus->id) {
+                    continue;
+                }
+
+                // Never change the status of other tasks.
+                $task->update([
+                    'sort_order' => $index,
+                ]);
             }
 
             return [
