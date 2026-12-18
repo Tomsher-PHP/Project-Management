@@ -95,14 +95,7 @@ class ReportController extends Controller
         $serviceTypes = ServiceType::active()->orderBy('sort_order', 'asc')->get();
         $projectCategories = ProjectCategory::orderBy('name', 'asc')->get();
 
-        // Project dropdown filter
-        $projectsFilter = Project::select('id', 'name')
-            ->accessibleBy(auth()->user())
-            ->when(!empty($selectedFlows), function ($query) use ($selectedFlows) {
-                $query->whereIn('project_flow', $selectedFlows);
-            })
-            ->orderBy('name')
-            ->get();
+        $selectedProjects = $this->projectReportService->getSelectedFilterProjects($request);
 
         $columns = $this->projectReportService->getColumnLabels();
         $columns['actions'] = 'Actions';
@@ -119,11 +112,23 @@ class ReportController extends Controller
             'types',
             'serviceTypes',
             'projectCategories',
-            'projectsFilter',
+            'selectedProjects',
             'columns',
             'canViewCustomerColumns',
             'projectStats'
         ));
+    }
+
+    public function projectFilterProjects(Request $request)
+    {
+        $projects = $this->projectReportService->getFilterProjects($request);
+
+        return response()->json($projects->map(fn($project) => [
+            'id' => $project->id,
+            'value' => (string) $project->id,
+            'name' => $project->name,
+            'text' => $project->name,
+        ])->values());
     }
 
     // PROJECT REPORT EXPORT
@@ -158,7 +163,7 @@ class ReportController extends Controller
         $perPage = (int) $request->input('per_page', config('constants.per_page_count'));
 
         $milestones = $this->milestoneReportService->getMilestones($request, $perPage);
-        $projects = $this->milestoneReportService->getProjects($request);
+        $selectedProjects = $this->milestoneReportService->getSelectedProjects($request);
         $owners = $this->milestoneReportService->getOwners($request);
         $statuses = $this->milestoneReportService->getStatuses();
         $columns = $this->milestoneReportService->getColumnLabels();
@@ -167,7 +172,7 @@ class ReportController extends Controller
         return view('reports.milestone', compact(
             'milestones',
             'perPage',
-            'projects',
+            'selectedProjects',
             'owners',
             'statuses',
             'columns',
@@ -175,9 +180,22 @@ class ReportController extends Controller
         ));
     }
 
+    public function milestoneFilterProjects(Request $request)
+    {
+        $projects = $this->milestoneReportService->getProjects($request);
+
+        return response()->json($projects->map(fn($project) => [
+            'id' => $project->id,
+            'value' => (string) $project->id,
+            'name' => $project->name,
+            'text' => $project->name,
+        ])->values());
+    }
+
     // MILESTONE REPORT EXPORT
     public function milestoneExport(Request $request)
     {
+        $this->milestoneReportService->normalizeRequestFilters($request);
         $milestones = $this->milestoneReportService->exportMilestones($request);
         $columns = $this->milestoneReportService->resolveExportColumns($request);
         $generatedAt = now((string) config('constants.timezone', config('app.timezone')));
@@ -207,7 +225,7 @@ class ReportController extends Controller
         $perPage = (int) $request->input('per_page', config('constants.per_page_count'));
 
         $sprints = $this->sprintReportService->getSprints($request, $perPage);
-        $projects = $this->sprintReportService->getProjects($request);
+        $selectedProjects = $this->sprintReportService->getSelectedProjects($request);
         $milestones = $this->sprintReportService->getMilestones($request);
         $statuses = $this->sprintReportService->getStatuses();
         $columns = $this->sprintReportService->getColumnLabels();
@@ -216,7 +234,7 @@ class ReportController extends Controller
         return view('reports.sprint', compact(
             'sprints',
             'perPage',
-            'projects',
+            'selectedProjects',
             'milestones',
             'statuses',
             'columns',
@@ -224,9 +242,22 @@ class ReportController extends Controller
         ));
     }
 
+    public function sprintFilterProjects(Request $request)
+    {
+        $projects = $this->sprintReportService->getProjects($request);
+
+        return response()->json($projects->map(fn($project) => [
+            'id' => $project->id,
+            'value' => (string) $project->id,
+            'name' => $project->name,
+            'text' => $project->name,
+        ])->values());
+    }
+
     // SPRINT REPORT EXPORT
     public function sprintExport(Request $request)
     {
+        $this->sprintReportService->normalizeRequestFilters($request);
         $sprints = $this->sprintReportService->exportSprints($request);
         $columns = $this->sprintReportService->resolveExportColumns($request);
         $generatedAt = now((string) config('constants.timezone', config('app.timezone')));
@@ -336,6 +367,8 @@ class ReportController extends Controller
         if ($reportType === 'task') {
             $this->taskReportService->normalizeRequestFilters($request);
             $milestones = $this->taskReportService->getMilestones($request);
+        } elseif ($reportType === 'sprint') {
+            $milestones = $this->sprintReportService->getMilestones($request);
         } else {
             $this->applyDefaultThisMonthDateFilter($request, 'start_date', 'end_date');
             $milestones = app(TimeTrackingReportService::class)->getFilterMilestones($request);

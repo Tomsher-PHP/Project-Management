@@ -257,7 +257,26 @@
     </div>
 
     <x-filters.drawer>
-        <x-filters.multi-select name="project_id" label="Project" :options="$projects" />
+        <div class="flex flex-col gap-2">
+            <label for="milestone-report-project-filter" class="text-sm font-medium text-bgray-700 dark:text-bgray-50">
+                Project
+            </label>
+            <select
+                name="project_ids[]"
+                id="milestone-report-project-filter"
+                class="tom-select-lazy w-full"
+                multiple
+                data-route="{{ route('reports.milestone.filter_projects') }}"
+                data-placeholder="Search projects..."
+                data-sort="0"
+            >
+                @foreach ($selectedProjects as $project)
+                    <option value="{{ $project->id }}" selected>
+                        {{ $project->name }}
+                    </option>
+                @endforeach
+            </select>
+        </div>
         <x-filters.multi-select name="owner_id" label="Owner" :options="$owners" />
         <x-filters.multi-select name="status_id" label="Status" :options="$statuses" />
         <x-filters.date-range label="Milestone Date Range" startName="start_date" endName="end_date" />

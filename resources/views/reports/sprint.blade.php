@@ -249,8 +249,27 @@
     </div>
 
     <x-filters.drawer>
-        <x-filters.multi-select name="project_id" label="Project" :options="$projects" />
-        <x-filters.multi-select name="project_milestone_id" label="Milestone" :options="$milestones" />
+        <div class="flex flex-col gap-2">
+            <label for="sprint-report-project-filter" class="text-sm font-medium text-bgray-700 dark:text-bgray-50">
+                Project
+            </label>
+            <select
+                name="project_ids[]"
+                id="sprint-report-project-filter"
+                class="tom-select-lazy w-full"
+                multiple
+                data-route="{{ route('reports.sprint.filter_projects') }}"
+                data-placeholder="Search projects..."
+                data-sort="0"
+            >
+                @foreach ($selectedProjects as $project)
+                    <option value="{{ $project->id }}" selected>
+                        {{ $project->name }}
+                    </option>
+                @endforeach
+            </select>
+        </div>
+        <x-filters.multi-select name="project_milestone_id" label="Milestone" :options="$milestones" id="sprint-report-milestone-filter" />
         <x-filters.multi-select name="status_id" label="Status" :options="$statuses" />
         <x-filters.date-range label="Sprint Date Range" startName="start_date" endName="end_date" />
     </x-filters.drawer>
@@ -373,6 +392,151 @@
             enforceMinimumColumns();
             syncVisibleColumns();
             exportForm.addEventListener('submit', syncVisibleColumns);
+        });
+    </script>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const projectSelect = document.getElementById('sprint-report-project-filter');
+            const milestoneSelect = document.getElementById('sprint-report-milestone-filter');
+            const milestonesUrl = @json(route('reports.filters.milestones', ['report' => 'sprint']));
+
+            if (!projectSelect || !milestoneSelect) {
+                return;
+            }
+
+            const normalizeValues = (value) => {
+                if (Array.isArray(value)) {
+                    return value.map((item) => String(item)).filter(Boolean);
+                }
+
+                if (value === null || value === undefined || value === '') {
+                    return [];
+                }
+
+                return [String(value)];
+            };
+
+            const getSelectedValues = (select) => {
+                if (select.tomselect) {
+                    return normalizeValues(select.tomselect.getValue());
+                }
+
+                return Array.from(select.selectedOptions)
+                    .map((option) => String(option.value))
+                    .filter(Boolean);
+            };
+
+            const rebuildSelectOptions = (select, options, selectedValues = []) => {
+                const normalizedOptions = options.map((option) => ({
+                    value: String(option.id),
+                    text: option.name,
+                }));
+                const allowedValues = new Set(normalizedOptions.map((option) => option.value));
+                const nextSelectedValues = normalizeValues(selectedValues).filter((value) => allowedValues.has(value));
+
+                if (select.tomselect) {
+                    select.tomselect.clear(true);
+                    select.tomselect.clearOptions();
+                    select.tomselect.addOption(normalizedOptions);
+                    select.tomselect.refreshOptions(false);
+
+                    if (nextSelectedValues.length) {
+                        select.tomselect.setValue(nextSelectedValues, true);
+                    }
+
+                    if (normalizedOptions.length) {
+                        select.tomselect.enable();
+                    } else {
+                        select.tomselect.disable();
+                    }
+                }
+
+                select.innerHTML = '';
+
+                normalizedOptions.forEach((option) => {
+                    const optionElement = document.createElement('option');
+                    optionElement.value = option.value;
+                    optionElement.textContent = option.text;
+                    optionElement.selected = nextSelectedValues.includes(option.value);
+                    select.appendChild(optionElement);
+                });
+
+                select.disabled = normalizedOptions.length === 0;
+            };
+
+            const syncMilestoneState = () => {
+                const hasProjects = getSelectedValues(projectSelect).length > 0;
+
+                if (!hasProjects) {
+                    rebuildSelectOptions(milestoneSelect, [], []);
+                    return;
+                }
+
+                const optionCount = Array.from(milestoneSelect.options).filter((option) => String(option.value) !== '').length;
+                const shouldDisable = optionCount === 0;
+
+                milestoneSelect.disabled = shouldDisable;
+
+                if (milestoneSelect.tomselect) {
+                    if (shouldDisable) {
+                        milestoneSelect.tomselect.disable();
+                    } else {
+                        milestoneSelect.tomselect.enable();
+                    }
+                }
+            };
+
+            let abortController = null;
+
+            const loadMilestones = async () => {
+                if (abortController) {
+                    abortController.abort();
+                    abortController = null;
+                }
+
+                const selectedProjectIds = getSelectedValues(projectSelect);
+
+                if (!selectedProjectIds.length) {
+                    rebuildSelectOptions(milestoneSelect, [], []);
+                    return;
+                }
+
+                const currentMilestoneIds = getSelectedValues(milestoneSelect);
+                const url = new URL(milestonesUrl, window.location.origin);
+
+                selectedProjectIds.forEach((projectId) => {
+                    url.searchParams.append('project_ids[]', projectId);
+                });
+
+                abortController = new AbortController();
+
+                try {
+                    const response = await fetch(url.toString(), {
+                        headers: {
+                            Accept: 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                        signal: abortController.signal,
+                    });
+
+                    if (!response.ok) {
+                        return;
+                    }
+
+                    const payload = await response.json();
+                    const milestones = Array.isArray(payload.milestones) ? payload.milestones : [];
+                    rebuildSelectOptions(milestoneSelect, milestones, currentMilestoneIds);
+                } catch (error) {
+                    if (error?.name !== 'AbortError') {
+                        rebuildSelectOptions(milestoneSelect, [], []);
+                    }
+                }
+            };
+
+            projectSelect.addEventListener('change', loadMilestones);
+            document.addEventListener('tomselect:ready', syncMilestoneState, { once: true });
+            window.requestAnimationFrame(syncMilestoneState);
         });
     </script>
 @endsection

@@ -424,7 +424,27 @@
         {{-- <x-filters.input-search name="name" label="Name" /> --}}
         <x-filters.multi-select name="customer_id" label="Customer" :options="$customers" />
         <x-filters.multi-select id="project-flow-filter" name="project_flow" label="Project Flow" :options="$typesFilter" />
-        <x-filters.multi-select id="project-filter" name="id" label="Project" :options="$projectsFilter" />
+        <div class="flex flex-col gap-2">
+            <label for="project-filter" class="text-sm font-medium text-bgray-700 dark:text-bgray-50">
+                Project
+            </label>
+            <select
+                name="id[]"
+                id="project-filter"
+                class="tom-select-lazy w-full"
+                multiple
+                data-route="{{ route('reports.project.filter_projects') }}"
+                data-base-route="{{ route('reports.project.filter_projects') }}"
+                data-placeholder="Search projects..."
+                data-sort="0"
+            >
+                @foreach ($selectedProjects as $project)
+                    <option value="{{ $project->id }}" selected>
+                        {{ $project->name }}
+                    </option>
+                @endforeach
+            </select>
+        </div>
         <x-filters.multi-select name="service_type_ids" label="Service Type" :options="$serviceTypes" />
         <x-filters.multi-select name="project_category_ids" label="Project Category" :options="$categoriesFilter" />
         <x-filters.multi-select name="priority" label="Priority" :options="$prioritiesFilter" />
