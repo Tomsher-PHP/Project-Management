@@ -829,6 +829,12 @@
     "src": "resources/js/reports/break-work.js",
     "isEntry": true
   },
+  "resources/js/reports/time-tracking.js": {
+    "file": "assets/time-tracking-DmvDfZzq.js",
+    "name": "time-tracking",
+    "src": "resources/js/reports/time-tracking.js",
+    "isEntry": true
+  },
   "resources/js/settings/data-sync/api-explorer-tab.js": {
     "file": "assets/api-explorer-tab-BjcCWnru.js",
     "name": "api-explorer-tab",

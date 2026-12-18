@@ -89,6 +89,7 @@ export default defineConfig({
                 'resources/js/modules/analytics/project-analytics-dashboard.js',
                 'resources/js/modules/tasks/developer-notes.js',
                 'resources/js/reports/break-work.js',
+                'resources/js/reports/time-tracking.js',
 
                 'resources/css/modules/user-timeline.css',
                 'resources/css/modules/kanban.css',
