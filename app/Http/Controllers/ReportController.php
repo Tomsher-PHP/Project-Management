@@ -335,7 +335,7 @@ class ReportController extends Controller
         $reports = $reportService->getReports($request, $perPage);
         $displayRows = $reportService->buildDisplayRows($reports, $request);
 
-        $projects = $reportService->getFilterProjects($request);
+        $selectedProjects = $reportService->getSelectedFilterProjects($request);
         $projectMilestones = $reportService->getFilterMilestones($request);
         $projectSprints = $reportService->getFilterSprints($request);
         $users = $reportService->getFilterUsers($request);
@@ -383,7 +383,7 @@ class ReportController extends Controller
 
         return view('reports.time-tracking', compact(
             'reports',
-            'projects',
+            'selectedProjects',
             'projectMilestones',
             'projectSprints',
             'users',
@@ -402,6 +402,20 @@ class ReportController extends Controller
     public function timeTrackingExport(Request $request)
     {
         return app(TimeTrackingReportService::class)->export($request);
+    }
+
+    public function timeTrackingFilterProjects(Request $request)
+    {
+        $this->applyDefaultThisMonthDateFilter($request, 'start_date', 'end_date');
+
+        $projects = app(TimeTrackingReportService::class)->getFilterProjects($request);
+
+        return response()->json($projects->map(fn($project) => [
+            'id' => $project->id,
+            'value' => (string) $project->id,
+            'name' => $project->name,
+            'text' => $project->name,
+        ])->values());
     }
 
     public function timeTrackingFilterMilestones(Request $request)

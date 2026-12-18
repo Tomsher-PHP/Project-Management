@@ -835,6 +835,7 @@ Route::middleware([
 
         // TIME TRACKING::PERFORMANCE REPORT
         Route::get('/time-tracking-report', [ReportController::class, 'timeTracking'])->middleware('permission.type:reports.time_tracking_view')->name('time_tracking');
+        Route::get('/time-tracking/filter-projects', [ReportController::class, 'timeTrackingFilterProjects'])->middleware('permission.type:reports.time_tracking_view')->name('time_tracking.filter_projects');
         Route::get('/time-tracking/filter-milestones', [ReportController::class, 'timeTrackingFilterMilestones'])->middleware('permission.type:reports.time_tracking_view')->name('time_tracking.filter_milestones');
         Route::get('/time-tracking/filter-sprints', [ReportController::class, 'timeTrackingFilterSprints'])->middleware('permission.type:reports.time_tracking_view')->name('time_tracking.filter_sprints');
         Route::get('/time-tracking/export', [ReportController::class, 'timeTrackingExport'])->middleware('permission.type:reports.time_tracking_export')->name('time_tracking.export');

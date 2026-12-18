@@ -318,7 +318,18 @@
     <!-- FILTER DRAWER -->
     <x-filters.drawer>
         <x-filters.date-range label="Date Range" startName="start_date" endName="end_date" />
-        <x-filters.multi-select name="project_id" label="Project" :options="$projects" id="time-tracking-project-filter" />
+        <div class="flex flex-col gap-2">
+            <label for="time-tracking-project-filter" class="text-sm font-medium text-bgray-700 dark:text-bgray-50">
+                Project
+            </label>
+            <select name="project_ids[]" id="time-tracking-project-filter" class="tom-select-lazy w-full" multiple data-route="{{ route('reports.time_tracking.filter_projects') }}" data-placeholder="Search projects..." data-sort="0">
+                @foreach ($selectedProjects as $project)
+                    <option value="{{ $project->id }}" selected>
+                        {{ $project->name }}
+                    </option>
+                @endforeach
+            </select>
+        </div>
         <x-filters.multi-select name="project_milestone_id" label="Milestone" :options="$projectMilestones" id="time-tracking-milestone-filter" />
         <x-filters.multi-select name="project_sprint_id" label="Sprint" :options="$projectSprints" id="time-tracking-sprint-filter" />
         <x-filters.multi-select name="teams" label="Teams" :options="$teams" id="time-tracking-team-filter" />
@@ -329,16 +340,25 @@
 
     @php
         $timeTrackingFilterDependencies = [
+            'projectsBaseUrl' => route('reports.time_tracking.filter_projects'),
             'milestonesUrl' => route('reports.time_tracking.filter_milestones'),
             'sprintsUrl' => route('reports.time_tracking.filter_sprints'),
-            'teams' => $teams->map(fn($team) => [
-                'id' => $team->id,
-                'name' => $team->name,
-                'users' => $team->users->map(fn($user) => [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                ])->values(),
-            ])->values(),
+            'teams' => $teams
+                ->map(
+                    fn($team) => [
+                        'id' => $team->id,
+                        'name' => $team->name,
+                        'users' => $team->users
+                            ->map(
+                                fn($user) => [
+                                    'id' => $user->id,
+                                    'name' => $user->name,
+                                ],
+                            )
+                            ->values(),
+                    ],
+                )
+                ->values(),
             'hasExplicitUserFilter' => $isUserFilterApplied,
             'hasUserFilterAppliedParameter' => request()->has('user_filter_applied'),
         ];

@@ -142,6 +142,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     const teams = Array.isArray(dependencies.teams) ? dependencies.teams : [];
+    const projectsBaseUrl = typeof dependencies.projectsBaseUrl === 'string' ? dependencies.projectsBaseUrl : '';
     const milestonesUrl = typeof dependencies.milestonesUrl === 'string' ? dependencies.milestonesUrl : '';
     const sprintsUrl = typeof dependencies.sprintsUrl === 'string' ? dependencies.sprintsUrl : '';
     const hasExplicitUserFilter = dependencies.hasExplicitUserFilter === true;
@@ -247,13 +248,18 @@ document.addEventListener('DOMContentLoaded', function () {
         let milestoneAbortController = null;
         let sprintAbortController = null;
 
-        const buildFilterQueryParams = () => {
+        const buildFilterQueryParams = (excludedKeys = []) => {
             const params = new URLSearchParams();
+            const excludedSet = new Set(excludedKeys);
 
             if (filterForm) {
                 const formData = new FormData(filterForm);
 
                 for (const [key, value] of formData.entries()) {
+                    if (excludedSet.has(key)) {
+                        continue;
+                    }
+
                     if (typeof value === 'string' && value !== '') {
                         params.append(key, value);
                     }
@@ -261,6 +267,21 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             return params;
+        };
+
+        const syncProjectSearchRoute = () => {
+            if (!projectsBaseUrl) {
+                return;
+            }
+
+            const params = buildFilterQueryParams([
+                'project_ids[]',
+                'project_id[]',
+                'project_milestone_id[]',
+                'project_sprint_id[]',
+            ]);
+            const queryString = params.toString();
+            projectSelect.dataset.route = queryString ? `${projectsBaseUrl}?${queryString}` : projectsBaseUrl;
         };
 
         const loadSprints = async () => {
@@ -364,11 +385,18 @@ document.addEventListener('DOMContentLoaded', function () {
 
         projectSelect.addEventListener('change', loadMilestones);
         milestoneSelect.addEventListener('change', loadSprints);
+        filterForm?.addEventListener('change', syncProjectSearchRoute);
 
-        document.addEventListener('tomselect:ready', initializeProjectCascade, {
+        document.addEventListener('tomselect:ready', () => {
+            syncProjectSearchRoute();
+            initializeProjectCascade();
+        }, {
             once: true,
         });
-        window.requestAnimationFrame(initializeProjectCascade);
+        window.requestAnimationFrame(() => {
+            syncProjectSearchRoute();
+            initializeProjectCascade();
+        });
     }
 
     const setSelectedValues = (select, values) => {
