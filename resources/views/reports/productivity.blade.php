@@ -165,6 +165,15 @@
                 </thead>
 
                 <tbody class="divide-y divide-gray-200 dark:divide-darkblack-400">
+                    @php
+                        $canViewTaskReports = auth()->user()?->can('reports.task_view');
+                        $taskReportBaseParams = array_filter([
+                            'status_id' => $completedStatusIds ?? [],
+                            'completed_start_date' => request('from_date'),
+                            'completed_end_date' => request('to_date'),
+                            'project_ids' => $selectedProjects->pluck('id')->all(),
+                        ], fn($value) => ! empty($value));
+                    @endphp
                     @forelse($reports as $row)
                         @php
                             $reportNumber++;
@@ -180,7 +189,13 @@
                             </td>
 
                             <td class="col-completed_tasks_count px-2 py-2 text-sm text-bgray-700 dark:text-bgray-300">
-                                {{ $row['completed_tasks_count'] }}
+                                @if ($canViewTaskReports && (int) $row['completed_tasks_count'] > 0)
+                                    <a href="{{ route('reports.tasks', array_merge($taskReportBaseParams, ['current_assignee_id' => [$row['user_id']]])) }}" class="font-medium text-blue-600 underline decoration-blue-600/40 underline-offset-2 transition hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
+                                        {{ $row['completed_tasks_count'] }}
+                                    </a>
+                                @else
+                                    {{ $row['completed_tasks_count'] }}
+                                @endif
                             </td>
 
                             <td class="col-estimated_hours px-2 py-2 text-sm text-bgray-700 dark:text-bgray-300">
@@ -260,15 +275,7 @@
             <label for="productivity-project-filter" class="text-sm font-medium text-bgray-700 dark:text-bgray-50">
                 Project
             </label>
-            <select
-                name="project_ids[]"
-                id="productivity-project-filter"
-                class="tom-select-lazy w-full"
-                multiple
-                data-route="{{ route('reports.productivity.filter_projects') }}"
-                data-placeholder="Search projects..."
-                data-sort="0"
-            >
+            <select name="project_ids[]" id="productivity-project-filter" class="tom-select-lazy w-full" multiple data-route="{{ route('reports.productivity.filter_projects') }}" data-placeholder="Search projects..." data-sort="0">
                 @foreach ($selectedProjects as $project)
                     <option value="{{ $project->id }}" selected>
                         {{ $project->name }}

@@ -444,6 +444,7 @@
         <x-filters.multi-select name="task_mode_id" label="Task Mode" :options="$taskModeOptions" />
         <x-filters.date-range label="Created Date Range" startName="start_date" endName="end_date" />
         <x-filters.date-range label="Due Date Range" startName="due_date_start" endName="due_date_end" />
+        <x-filters.date-range label="Completed Date Range" startName="completed_start_date" endName="completed_end_date" />
     </x-filters.drawer>
 
     <script id="task-report-filter-dependencies" type="application/json">

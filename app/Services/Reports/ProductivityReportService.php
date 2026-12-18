@@ -5,6 +5,7 @@ namespace App\Services\Reports;
 use App\Exports\ProductivityReportExport;
 use App\Models\Project;
 use App\Models\Task;
+use App\Models\TaskStatus;
 use App\Models\TaskTimeLog;
 use App\Models\User;
 use App\Services\Reports\Concerns\ResolvesTeamUserFilters;
@@ -79,6 +80,7 @@ class ProductivityReportService
             'teams' => $this->getFilterTeams($request),
             'columns' => $this->getColumnLabels(),
             'summaryStats' => $summaryStats,
+            'completedStatusIds' => TaskStatus::query()->where('is_completed', true)->pluck('id')->all(),
             'canExport' => true,
         ];
     }

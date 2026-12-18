@@ -494,6 +494,22 @@ class TaskReportService
             );
         }
 
+        if (filled($filters['completed_start_date'] ?? null)) {
+            $query->whereDate(
+                'tasks.completed_at',
+                '>=',
+                $filters['completed_start_date']
+            );
+        }
+
+        if (filled($filters['completed_end_date'] ?? null)) {
+            $query->whereDate(
+                'tasks.completed_at',
+                '<=',
+                $filters['completed_end_date']
+            );
+        }
+
         /**
          * Added for redirection from daily report
          *
