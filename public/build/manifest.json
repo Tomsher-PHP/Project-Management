@@ -829,6 +829,12 @@
     "src": "resources/js/reports/break-work.js",
     "isEntry": true
   },
+  "resources/js/reports/milestones.js": {
+    "file": "assets/milestones-3bfaza63.js",
+    "name": "milestones",
+    "src": "resources/js/reports/milestones.js",
+    "isEntry": true
+  },
   "resources/js/reports/productivity.js": {
     "file": "assets/productivity-54ykOMOZ.js",
     "name": "productivity",
@@ -839,6 +845,12 @@
     "file": "assets/projects-DzA9qpuO.js",
     "name": "projects",
     "src": "resources/js/reports/projects.js",
+    "isEntry": true
+  },
+  "resources/js/reports/sprints.js": {
+    "file": "assets/sprints-Fz8VHRaj.js",
+    "name": "sprints",
+    "src": "resources/js/reports/sprints.js",
     "isEntry": true
   },
   "resources/js/reports/tasks.js": {
