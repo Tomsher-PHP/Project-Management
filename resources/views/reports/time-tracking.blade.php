@@ -341,8 +341,8 @@
     @php
         $timeTrackingFilterDependencies = [
             'projectsBaseUrl' => route('reports.time_tracking.filter_projects'),
-            'milestonesUrl' => route('reports.time_tracking.filter_milestones'),
-            'sprintsUrl' => route('reports.time_tracking.filter_sprints'),
+            'milestonesUrl' => route('reports.filters.milestones'),
+            'sprintsUrl' => route('reports.filters.sprints'),
             'teams' => $teams
                 ->map(
                     fn($team) => [

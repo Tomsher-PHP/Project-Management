@@ -831,13 +831,16 @@ Route::middleware([
 
         // TASK:: PROJECT REPORT
         Route::get('/tasks-report', [ReportController::class, 'taskReport'])->middleware('permission.type:reports.task_view')->name('tasks');
+        Route::get('/tasks/filter-projects', [ReportController::class, 'taskFilterProjects'])->middleware('permission.type:reports.task_view')->name('task.filter_projects');
         Route::get('/tasks/export', [ReportController::class, 'taskReportExport'])->middleware('permission.type:reports.task_export')->name('task.export');
+
+        // COMMON REPORT FILTER OPTIONS
+        Route::get('/filters/milestones', [ReportController::class, 'filterMilestones'])->middleware('permission.type:reports.time_tracking_view|reports.task_view')->name('filters.milestones');
+        Route::get('/filters/sprints', [ReportController::class, 'filterSprints'])->middleware('permission.type:reports.time_tracking_view|reports.task_view')->name('filters.sprints');
 
         // TIME TRACKING::PERFORMANCE REPORT
         Route::get('/time-tracking-report', [ReportController::class, 'timeTracking'])->middleware('permission.type:reports.time_tracking_view')->name('time_tracking');
         Route::get('/time-tracking/filter-projects', [ReportController::class, 'timeTrackingFilterProjects'])->middleware('permission.type:reports.time_tracking_view')->name('time_tracking.filter_projects');
-        Route::get('/time-tracking/filter-milestones', [ReportController::class, 'timeTrackingFilterMilestones'])->middleware('permission.type:reports.time_tracking_view')->name('time_tracking.filter_milestones');
-        Route::get('/time-tracking/filter-sprints', [ReportController::class, 'timeTrackingFilterSprints'])->middleware('permission.type:reports.time_tracking_view')->name('time_tracking.filter_sprints');
         Route::get('/time-tracking/export', [ReportController::class, 'timeTrackingExport'])->middleware('permission.type:reports.time_tracking_export')->name('time_tracking.export');
 
         // BREAK WORK::PERFORMANCE REPORT

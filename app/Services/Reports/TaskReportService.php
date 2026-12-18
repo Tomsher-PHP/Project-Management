@@ -22,6 +22,12 @@ class TaskReportService
 
     public function normalizeRequestFilters(Request $request): void
     {
+        $projectIds = $this->resolveSelectedProjectIds($request);
+
+        if ($projectIds !== [] && ! $request->has('project_id')) {
+            $request->merge(['project_id' => $projectIds]);
+        }
+
         if ($this->hasExplicitUserFilter($request)) {
             $request->merge([
                 'current_assignee_id' => $this->getSelectedUserIds($request),
@@ -170,6 +176,9 @@ class TaskReportService
 
     public function getProjects(Request $request): Collection
     {
+        $search = trim((string) $request->input('q', ''));
+        $escapedSearch = addcslashes($search, '%_\\');
+
         $projectIds = $this->baseVisibleQuery($request)
             ->distinct()
             ->pluck('project_id')
@@ -183,6 +192,26 @@ class TaskReportService
         return Project::query()
             ->withTrashed()
             ->whereIn('id', $projectIds)
+            ->when($search !== '', function ($query) use ($escapedSearch) {
+                $query->where('name', 'like', "%{$escapedSearch}%");
+            })
+            ->select('id', 'name')
+            ->orderBy('name')
+            ->limit(50)
+            ->get();
+    }
+
+    public function getSelectedProjects(Request $request): Collection
+    {
+        $projectIds = $this->resolveSelectedProjectIds($request);
+
+        if ($projectIds === []) {
+            return collect();
+        }
+
+        return Project::query()
+            ->withTrashed()
+            ->whereIn('id', $projectIds)
             ->select('id', 'name')
             ->orderBy('name')
             ->get();
@@ -190,6 +219,10 @@ class TaskReportService
 
     public function getMilestones(Request $request): Collection
     {
+        if ($this->resolveSelectedProjectIds($request) === []) {
+            return collect();
+        }
+
         $milestoneIds = $this->filterOptionsTaskQuery($request)
             ->whereNotNull('project_milestone_id')
             ->distinct()
@@ -219,6 +252,13 @@ class TaskReportService
 
     public function getSprints(Request $request): Collection
     {
+        if (
+            $this->resolveSelectedProjectIds($request) === [] ||
+            $this->normalizeIds($request->input('project_milestone_id', [])) === []
+        ) {
+            return collect();
+        }
+
         $sprintIds = $this->filterOptionsTaskQuery($request)
             ->whereNotNull('project_sprint_id')
             ->distinct()
@@ -379,12 +419,21 @@ class TaskReportService
         return $columns !== [] ? $columns : $allowedColumns;
     }
 
+    protected function resolveSelectedProjectIds(Request $request): array
+    {
+        return collect(['project_id', 'project_ids'])
+            ->flatMap(fn(string $key) => $this->normalizeIds($request->input($key, [])))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
     protected function filterOptionsTaskQuery(Request $request): Builder
     {
         $query = $this->baseVisibleQuery($request);
         $filters = $request->all();
 
-        $projectIds = $this->normalizeIds($filters['project_id'] ?? []);
+        $projectIds = $this->resolveSelectedProjectIds($request);
 
         if ($projectIds !== []) {
             $query->whereIn('tasks.project_id', $projectIds);

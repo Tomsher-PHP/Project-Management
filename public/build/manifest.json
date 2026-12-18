@@ -835,6 +835,12 @@
     "src": "resources/js/reports/productivity.js",
     "isEntry": true
   },
+  "resources/js/reports/tasks.js": {
+    "file": "assets/tasks-C2G3LnDP.js",
+    "name": "tasks",
+    "src": "resources/js/reports/tasks.js",
+    "isEntry": true
+  },
   "resources/js/reports/time-tracking.js": {
     "file": "assets/time-tracking-B1Y2q6YG.js",
     "name": "time-tracking",

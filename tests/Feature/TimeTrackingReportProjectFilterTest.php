@@ -192,7 +192,7 @@ class TimeTrackingReportProjectFilterTest extends TestCase
 
         // Milestones load only when projects are selected
         $this->actingAs($this->user)
-            ->getJson(route('reports.time_tracking.filter_milestones', [
+            ->getJson(route('reports.filters.milestones', [
                 'start_date' => '2026-12-01',
                 'end_date' => '2026-12-31',
             ]))
@@ -200,7 +200,7 @@ class TimeTrackingReportProjectFilterTest extends TestCase
             ->assertJson(['milestones' => []]);
 
         $milestoneResponse = $this->actingAs($this->user)
-            ->getJson(route('reports.time_tracking.filter_milestones', [
+            ->getJson(route('reports.filters.milestones', [
                 'start_date' => '2026-12-01',
                 'end_date' => '2026-12-31',
                 'project_ids' => $selectedIds,
@@ -211,7 +211,7 @@ class TimeTrackingReportProjectFilterTest extends TestCase
 
         // Sprints load only when both project_ids and project_milestone_id are selected
         $this->actingAs($this->user)
-            ->getJson(route('reports.time_tracking.filter_sprints', [
+            ->getJson(route('reports.filters.sprints', [
                 'start_date' => '2026-12-01',
                 'end_date' => '2026-12-31',
                 'project_ids' => $selectedIds,
@@ -220,7 +220,7 @@ class TimeTrackingReportProjectFilterTest extends TestCase
             ->assertJson(['sprints' => []]);
 
         $sprintResponse = $this->actingAs($this->user)
-            ->getJson(route('reports.time_tracking.filter_sprints', [
+            ->getJson(route('reports.filters.sprints', [
                 'start_date' => '2026-12-01',
                 'end_date' => '2026-12-31',
                 'project_ids' => $selectedIds,
