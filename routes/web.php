@@ -838,8 +838,9 @@ Route::middleware([
         Route::get('/tasks/export', [ReportController::class, 'taskReportExport'])->middleware('permission.type:reports.task_export')->name('task.export');
 
         // COMMON REPORT FILTER OPTIONS
-        Route::get('/filters/milestones', [ReportController::class, 'filterMilestones'])->middleware('permission.type:reports.time_tracking_view|reports.task_view|reports.sprint_view')->name('filters.milestones');
-        Route::get('/filters/sprints', [ReportController::class, 'filterSprints'])->middleware('permission.type:reports.time_tracking_view|reports.task_view')->name('filters.sprints');
+        Route::get('/filters/projects', [ReportController::class, 'filterProjects'])->name('filters.projects');
+        Route::get('/filters/milestones', [ReportController::class, 'filterMilestones'])->name('filters.milestones');
+        Route::get('/filters/sprints', [ReportController::class, 'filterSprints'])->name('filters.sprints');
 
         // TIME TRACKING::PERFORMANCE REPORT
         Route::get('/time-tracking-report', [ReportController::class, 'timeTracking'])->middleware('permission.type:reports.time_tracking_view')->name('time_tracking');

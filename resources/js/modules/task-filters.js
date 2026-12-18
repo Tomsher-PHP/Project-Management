@@ -68,6 +68,30 @@ const rebuildSelectOptions = (select, options, selectedValues = []) => {
     return nextSelectedValues;
 };
 
+const syncCascadingSelectState = (select, hasParentSelection) => {
+    if (!select) {
+        return;
+    }
+
+    if (!hasParentSelection) {
+        rebuildSelectOptions(select, [], []);
+        return;
+    }
+
+    const optionCount = Array.from(select.options).filter((option) => String(option.value) !== '').length;
+    const shouldDisable = optionCount === 0;
+
+    select.disabled = shouldDisable;
+
+    if (select.tomselect) {
+        if (shouldDisable) {
+            select.tomselect.disable();
+        } else {
+            select.tomselect.enable();
+        }
+    }
+};
+
 const initializeTaskFilters = () => {
     const dataNode = document.getElementById(TASK_FILTER_SCRIPT_ID);
 
@@ -75,7 +99,7 @@ const initializeTaskFilters = () => {
         return;
     }
 
-    const projectSelect = document.querySelector('select[name="project_id[]"]');
+    const projectSelect = document.querySelector('select[name="project_ids[]"]') || document.querySelector('select[name="project_id[]"]');
     const milestoneSelect = document.querySelector('select[name="project_milestone_id[]"]');
     const sprintSelect = document.querySelector('select[name="project_sprint_id[]"]');
 
@@ -88,6 +112,131 @@ const initializeTaskFilters = () => {
     try {
         dependencies = JSON.parse(dataNode.textContent || '{}');
     } catch (error) {
+        return;
+    }
+
+    const milestonesUrl = typeof dependencies.milestonesUrl === 'string' ? dependencies.milestonesUrl : '';
+    const sprintsUrl = typeof dependencies.sprintsUrl === 'string' ? dependencies.sprintsUrl : '';
+
+    if (milestonesUrl && sprintsUrl) {
+        let milestoneAbortController = null;
+        let sprintAbortController = null;
+
+        const buildUrl = (baseUrl, projectIds, milestoneIds = []) => {
+            const url = new URL(baseUrl, window.location.origin);
+
+            projectIds.forEach((id) => url.searchParams.append('project_ids[]', id));
+            milestoneIds.forEach((id) => url.searchParams.append('project_milestone_id[]', id));
+
+            return url.toString();
+        };
+
+        const loadSprints = async () => {
+            if (sprintAbortController) {
+                sprintAbortController.abort();
+                sprintAbortController = null;
+            }
+
+            const selectedProjectIds = getSelectedValues(projectSelect);
+            const selectedMilestoneIds = getSelectedValues(milestoneSelect);
+
+            if (!selectedProjectIds.length || !selectedMilestoneIds.length) {
+                rebuildSelectOptions(sprintSelect, [], []);
+                return;
+            }
+
+            const currentSprintIds = getSelectedValues(sprintSelect);
+            sprintAbortController = new AbortController();
+
+            try {
+                const response = await fetch(buildUrl(sprintsUrl, selectedProjectIds, selectedMilestoneIds), {
+                    headers: {
+                        Accept: 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    signal: sprintAbortController.signal,
+                });
+
+                if (!response.ok) {
+                    return;
+                }
+
+                const payload = await response.json();
+                const sprints = Array.isArray(payload.sprints) ? payload.sprints : [];
+                rebuildSelectOptions(sprintSelect, sprints, currentSprintIds);
+            } catch (error) {
+                if (error?.name !== 'AbortError') {
+                    rebuildSelectOptions(sprintSelect, [], []);
+                }
+            }
+        };
+
+        const loadMilestones = async () => {
+            if (milestoneAbortController) {
+                milestoneAbortController.abort();
+                milestoneAbortController = null;
+            }
+
+            if (sprintAbortController) {
+                sprintAbortController.abort();
+                sprintAbortController = null;
+            }
+
+            const selectedProjectIds = getSelectedValues(projectSelect);
+
+            if (!selectedProjectIds.length) {
+                rebuildSelectOptions(milestoneSelect, [], []);
+                rebuildSelectOptions(sprintSelect, [], []);
+                return;
+            }
+
+            const currentMilestoneIds = getSelectedValues(milestoneSelect);
+            milestoneAbortController = new AbortController();
+
+            try {
+                const response = await fetch(buildUrl(milestonesUrl, selectedProjectIds), {
+                    headers: {
+                        Accept: 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    signal: milestoneAbortController.signal,
+                });
+
+                if (!response.ok) {
+                    return;
+                }
+
+                const payload = await response.json();
+                const milestones = Array.isArray(payload.milestones) ? payload.milestones : [];
+                const nextMilestoneIds = rebuildSelectOptions(milestoneSelect, milestones, currentMilestoneIds);
+
+                if (nextMilestoneIds.length) {
+                    await loadSprints();
+                } else {
+                    rebuildSelectOptions(sprintSelect, [], []);
+                }
+            } catch (error) {
+                if (error?.name !== 'AbortError') {
+                    rebuildSelectOptions(milestoneSelect, [], []);
+                    rebuildSelectOptions(sprintSelect, [], []);
+                }
+            }
+        };
+
+        const syncInitialCascade = () => {
+            const hasProjects = getSelectedValues(projectSelect).length > 0;
+            syncCascadingSelectState(milestoneSelect, hasProjects);
+            const hasMilestones = hasProjects && getSelectedValues(milestoneSelect).length > 0;
+            syncCascadingSelectState(sprintSelect, hasMilestones);
+        };
+
+        projectSelect.addEventListener('change', loadMilestones);
+        milestoneSelect.addEventListener('change', loadSprints);
+
+        dataNode.dataset.initialized = 'true';
+        syncInitialCascade();
+        document.addEventListener('tomselect:ready', syncInitialCascade, { once: true });
+        window.requestAnimationFrame(syncInitialCascade);
         return;
     }
 

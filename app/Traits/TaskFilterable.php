@@ -21,6 +21,10 @@ trait TaskFilterable
         foreach ($this->taskFilterableColumns() as $column) {
             $values = $this->normalizeTaskFilterValues($filters[$column] ?? null);
 
+            if ($column === 'project_id' && $values === [] && isset($filters['project_ids'])) {
+                $values = $this->normalizeTaskFilterValues($filters['project_ids']);
+            }
+
             if ($values === []) {
                 continue;
             }
