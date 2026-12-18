@@ -425,15 +425,7 @@
             <label for="task-report-project-filter" class="text-sm font-medium text-bgray-700 dark:text-bgray-50">
                 Project
             </label>
-            <select
-                name="project_ids[]"
-                id="task-report-project-filter"
-                class="tom-select-lazy w-full"
-                multiple
-                data-route="{{ route('reports.task.filter_projects') }}"
-                data-placeholder="Search projects..."
-                data-sort="0"
-            >
+            <select name="project_ids[]" id="task-report-project-filter" class="tom-select-lazy w-full" multiple data-route="{{ route('reports.task.filter_projects') }}" data-placeholder="Search projects..." data-sort="0">
                 @foreach ($selectedProjects as $project)
                     <option value="{{ $project->id }}" selected>
                         {{ $project->name }}
