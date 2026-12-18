@@ -64,7 +64,7 @@ class TaskController extends Controller
             $perPage
         );
 
-        $filters = $filterService->getFilters($user, $baseQuery);
+        $filters = $filterService->getFilters($user, $baseQuery, $request);
 
         $formData = $taskFormService->getCreateData($user);
         $taskCreateDependencies = $taskFormService->getInitialDependencies();
@@ -102,7 +102,7 @@ class TaskController extends Controller
 
         $baseQuery = app(TaskQueryService::class)->baseQuery($user);
 
-        $filters = $filterService->getFilters($user, $baseQuery);
+        $filters = $filterService->getFilters($user, $baseQuery, $request);
 
         $formData = $taskFormService->getCreateData($user);
 

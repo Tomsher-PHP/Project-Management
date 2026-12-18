@@ -1,49 +1,41 @@
 document.addEventListener('DOMContentLoaded', function () {
-
     const flowSelect = document.getElementById('project-flow-filter');
     const projectSelect = document.getElementById('project-filter');
 
-    if (!flowSelect || !projectSelect) return;
+    if (!flowSelect || !projectSelect) {
+        return;
+    }
 
-    flowSelect.addEventListener('change', function () {
+    const baseRoute = projectSelect.dataset.baseRoute || projectSelect.dataset.route || '';
 
-        let selectedFlows = Array.from(flowSelect.selectedOptions)
-            .map(option => option.value);
+    const syncProjectRoute = () => {
+        if (!baseRoute) {
+            return;
+        }
 
-        const params = new URLSearchParams();
+        const selectedFlows = flowSelect.tomselect
+            ? [].concat(flowSelect.tomselect.getValue()).filter(Boolean)
+            : Array.from(flowSelect.selectedOptions).map((option) => option.value).filter(Boolean);
 
-        selectedFlows.forEach(flow => {
-            params.append('project_flow[]', flow);
+        const url = new URL(baseRoute, window.location.origin);
+
+        selectedFlows.forEach((flow) => {
+            url.searchParams.append('project_flow[]', flow);
         });
 
-        const url = window.reportConfig.projectsByFlowUrl;
-        
+        projectSelect.dataset.route = url.toString();
+    };
 
-        fetch(`${url}?${params.toString()}`)
-            .then(response => response.json())
-            .then(data => {
+    flowSelect.addEventListener('change', function () {
+        syncProjectRoute();
 
-                projectSelect.innerHTML = '';
-
-                data.projects.forEach(project => {
-                    const option = document.createElement('option');
-                    option.value = project.id;
-                    option.textContent = project.name;
-                    projectSelect.appendChild(option);
-                });
-
-                if (projectSelect.tomselect) {
-                    projectSelect.tomselect.clearOptions();
-
-                    data.projects.forEach(project => {
-                        projectSelect.tomselect.addOption({
-                            value: project.id,
-                            text: project.name
-                        });
-                    });
-
-                    projectSelect.tomselect.refreshOptions(false);
-                }
-            });
+        if (projectSelect.tomselect) {
+            projectSelect.tomselect.clear(true);
+            projectSelect.tomselect.clearOptions();
+            projectSelect.tomselect.refreshOptions(false);
+        }
     });
+
+    document.addEventListener('tomselect:ready', syncProjectRoute, { once: true });
+    window.requestAnimationFrame(syncProjectRoute);
 });

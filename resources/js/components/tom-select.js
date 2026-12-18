@@ -1203,7 +1203,7 @@ export function initTomSelect(root = document) {
             create: false,
             persist: false,
             hideDropdownArrow: false,
-            allowEmptyOption: el.dataset.allowEmptyOption === 'true' || el.querySelector('option[value=""]') !== null,
+            allowEmptyOption: el.dataset.allowEmptyOption === 'true' || (!el.multiple && el.querySelector('option[value=""]') !== null),
             placeholder: el.dataset.placeholder || el.getAttribute('placeholder') || undefined,
 
             plugins: [
@@ -1353,6 +1353,17 @@ export function initTomSelect(root = document) {
             instance,
             el
         );
+
+        if (el.multiple) {
+            restoreSelectedValues(
+                instance,
+                el
+            );
+
+            enableCompactMultipleDisplay(
+                instance
+            );
+        }
 
         applyDisabledStyles(
             instance,
