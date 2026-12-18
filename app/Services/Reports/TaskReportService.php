@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Reports\Concerns\ResolvesTeamUserFilters;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -76,6 +77,7 @@ class TaskReportService
         return $query->where(function (Builder $taskQuery) use ($user) {
             $taskQuery
                 ->where('tasks.current_assignee_id', $user->id)
+                ->orWhere('tasks.added_by', $user->id)
                 ->orWhereHas('project.teamLeader', function (Builder $teamLeaderQuery) use ($user) {
                     $teamLeaderQuery->whereKey($user->id);
                 })
@@ -494,20 +496,38 @@ class TaskReportService
             );
         }
 
+        $appTimezone = (string) config('constants.timezone', config('app.timezone', 'UTC'));
+        $dbTimezone = (string) config('app.timezone', 'UTC');
+
         if (filled($filters['completed_start_date'] ?? null)) {
-            $query->whereDate(
-                'tasks.completed_at',
-                '>=',
-                $filters['completed_start_date']
-            );
+            $completedStart = $this->parseFilterDate($filters['completed_start_date'], $appTimezone);
+
+            if ($completedStart) {
+                $query->where('tasks.completed_at', '>=', $completedStart->startOfDay()->timezone($dbTimezone));
+            }
         }
 
         if (filled($filters['completed_end_date'] ?? null)) {
-            $query->whereDate(
-                'tasks.completed_at',
-                '<=',
-                $filters['completed_end_date']
-            );
+            $completedEnd = $this->parseFilterDate($filters['completed_end_date'], $appTimezone);
+
+            if ($completedEnd) {
+                $query->where('tasks.completed_at', '<=', $completedEnd->endOfDay()->timezone($dbTimezone));
+            }
+        }
+
+        $productivityUserIds = $this->normalizeIds($filters['productivity_user_id'] ?? []);
+
+        if ($productivityUserIds !== []) {
+            $query->whereExists(function ($subQuery) use ($productivityUserIds) {
+                $subQuery->selectRaw('1')
+                    ->from('task_time_logs')
+                    ->whereColumn('task_time_logs.task_id', 'tasks.id')
+                    ->whereIn('task_time_logs.user_id', $productivityUserIds)
+                    ->where('task_time_logs.is_approved', true)
+                    ->where('task_time_logs.is_running', false)
+                    ->groupBy('task_time_logs.task_id', 'task_time_logs.user_id')
+                    ->havingRaw('COALESCE(SUM(task_time_logs.duration_seconds), 0) > 0');
+            });
         }
 
         /**
@@ -703,5 +723,37 @@ class TaskReportService
             $this->getVisibleAssigneeIds($request),
             $teamUserIds
         ));
+    }
+
+    protected function parseFilterDate(mixed $value, string $timezone): ?Carbon
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        $rawValue = trim($value);
+        $formats = collect([
+            'Y-m-d',
+            (string) config('constants.date_format', 'Y-m-d'),
+            'd-M-Y',
+        ])
+            ->merge(config('constants.date_formats', []))
+            ->filter(fn($format) => is_string($format) && $format !== '')
+            ->unique()
+            ->values();
+
+        foreach ($formats as $format) {
+            try {
+                $date = Carbon::createFromFormat($format, $rawValue, $timezone);
+            } catch (\Throwable) {
+                continue;
+            }
+
+            if ($date && $date->format($format) === $rawValue) {
+                return $date->startOfDay();
+            }
+        }
+
+        return null;
     }
 }

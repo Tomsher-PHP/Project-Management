@@ -190,7 +190,7 @@
 
                             <td class="col-completed_tasks_count px-2 py-2 text-sm text-bgray-700 dark:text-bgray-300">
                                 @if ($canViewTaskReports && (int) $row['completed_tasks_count'] > 0)
-                                    <a href="{{ route('reports.tasks', array_merge($taskReportBaseParams, ['current_assignee_id' => [$row['user_id']]])) }}" class="font-medium text-blue-600 underline decoration-blue-600/40 underline-offset-2 transition hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
+                                    <a href="{{ route('reports.tasks', array_merge($taskReportBaseParams, ['productivity_user_id' => [$row['user_id']]])) }}" class="font-medium text-blue-600 underline decoration-blue-600/40 underline-offset-2 transition hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
                                         {{ $row['completed_tasks_count'] }}
                                     </a>
                                 @else

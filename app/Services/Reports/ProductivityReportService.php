@@ -9,6 +9,7 @@ use App\Models\TaskStatus;
 use App\Models\TaskTimeLog;
 use App\Models\User;
 use App\Services\Reports\Concerns\ResolvesTeamUserFilters;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
@@ -128,18 +129,7 @@ class ProductivityReportService
         $search = trim((string) $request->input('q', ''));
         $escapedSearch = addcslashes($search, '%_\\');
 
-        $projectIds = Task::query()
-            ->accessibleBy($request->user())
-            ->whereNull('tasks.deleted_at')
-            ->whereNull('tasks.break_work_request_id')
-            ->where(function ($query) {
-                $query
-                    ->whereNull('tasks.request_status')
-                    ->orWhere('tasks.request_status', '!=', Task::REQUEST_REJECTED);
-            })
-            ->whereHas('status', function ($query) {
-                $query->where('is_completed', true);
-            })
+        $projectIds = $this->baseEligibleCompletedTasksQuery($request->user())
             ->distinct()
             ->pluck('tasks.project_id')
             ->filter()
@@ -227,27 +217,18 @@ class ProductivityReportService
             return collect();
         }
 
-        $completedTasksQuery = Task::query()
-            ->accessibleBy($request->user())
-            ->whereNull('tasks.deleted_at')
-            ->whereNull('tasks.break_work_request_id')
-            ->where(function ($query) {
-                $query
-                    ->whereNull('tasks.request_status')
-                    ->orWhere('tasks.request_status', '!=', Task::REQUEST_REJECTED);
-            })
-            ->whereHas('status', function ($query) {
-                $query->where('is_completed', true);
-            })
+        $completedTasksQuery = $this->baseEligibleCompletedTasksQuery($request->user())
             ->when($projectIds !== [], function ($query) use ($projectIds) {
                 $query->whereIn('tasks.project_id', $projectIds);
             })
             ->select('tasks.id', 'tasks.estimated_time_seconds', 'tasks.completed_at');
 
         if ($dateRange['start'] && $dateRange['end']) {
+            $dbTimezone = (string) config('app.timezone', 'UTC');
+
             $completedTasksQuery->whereBetween('tasks.completed_at', [
-                $dateRange['start']->copy()->startOfDay(),
-                $dateRange['end']->copy()->endOfDay(),
+                $dateRange['start']->copy()->startOfDay()->timezone($dbTimezone),
+                $dateRange['end']->copy()->endOfDay()->timezone($dbTimezone),
             ]);
         }
 
@@ -637,6 +618,7 @@ class ProductivityReportService
             return null;
         }
 
+        $timezone = (string) config('constants.timezone', config('app.timezone', 'UTC'));
         $rawValue = trim($value);
         $formats = collect([
             (string) config('constants.date_format', 'Y-m-d'),
@@ -650,7 +632,7 @@ class ProductivityReportService
 
         foreach ($formats as $format) {
             try {
-                $date = Carbon::createFromFormat($format, $rawValue);
+                $date = Carbon::createFromFormat($format, $rawValue, $timezone);
             } catch (\Throwable) {
                 continue;
             }
@@ -661,5 +643,31 @@ class ProductivityReportService
         }
 
         return null;
+    }
+
+    protected function baseEligibleCompletedTasksQuery(User $user): Builder
+    {
+        return Task::query()
+            ->accessibleBy($user)
+            ->whereNull('tasks.deleted_at')
+            ->whereNull('tasks.break_work_request_id')
+            ->where(function ($query) {
+                $query
+                    ->whereNull('tasks.request_type')
+                    ->orWhere('tasks.request_type', '!=', Task::REQUEST_TYPE_BREAK);
+            })
+            ->where(function ($query) {
+                $query
+                    ->whereNull('tasks.request_status')
+                    ->orWhere('tasks.request_status', '!=', Task::REQUEST_REJECTED);
+            })
+            ->whereHas('project', function ($projectQuery) {
+                $projectQuery
+                    ->whereNull('projects.deleted_at')
+                    ->where('projects.is_system', false);
+            })
+            ->whereHas('status', function ($query) {
+                $query->where('is_completed', true);
+            });
     }
 }
