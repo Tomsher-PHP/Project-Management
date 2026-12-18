@@ -829,6 +829,12 @@
     "src": "resources/js/reports/break-work.js",
     "isEntry": true
   },
+  "resources/js/reports/productivity.js": {
+    "file": "assets/productivity-54ykOMOZ.js",
+    "name": "productivity",
+    "src": "resources/js/reports/productivity.js",
+    "isEntry": true
+  },
   "resources/js/reports/time-tracking.js": {
     "file": "assets/time-tracking-B1Y2q6YG.js",
     "name": "time-tracking",

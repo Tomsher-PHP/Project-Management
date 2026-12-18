@@ -542,6 +542,20 @@ class ReportController extends Controller
         return $reportService->export($request);
     }
 
+    public function productivityFilterProjects(Request $request)
+    {
+        $this->applyDefaultThisMonthDateFilter($request, 'from_date', 'to_date');
+
+        $projects = app(ProductivityReportService::class)->getFilterProjects($request);
+
+        return response()->json($projects->map(fn($project) => [
+            'id' => $project->id,
+            'value' => (string) $project->id,
+            'name' => $project->name,
+            'text' => $project->name,
+        ])->values());
+    }
+
     /**
      * Default the date range filter to the current month on initial page load
      * without overriding explicit empty or custom filter submissions.

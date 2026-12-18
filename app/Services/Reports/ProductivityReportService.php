@@ -74,7 +74,7 @@ class ProductivityReportService
 
         return [
             'reports' => $this->paginateRows($rows, (int) $perPage, $request),
-            'projects' => $this->getFilterProjects($request),
+            'selectedProjects' => $this->getSelectedFilterProjects($request),
             'users' => $this->getFilterUsers($request),
             'teams' => $this->getFilterTeams($request),
             'columns' => $this->getColumnLabels(),
@@ -88,12 +88,18 @@ class ProductivityReportService
         $this->normalizeRequestFilters($request);
 
         $generatedAt = now((string) config('constants.timezone', config('app.timezone')));
+        $filters = $request->all();
+        $selectedProjectIds = $this->resolveSelectedProjectIds($request);
+
+        if ($selectedProjectIds !== []) {
+            $filters['project_id'] = $selectedProjectIds;
+        }
 
         return Excel::download(
             new ProductivityReportExport(
                 $this->buildRows($request),
                 $this->resolveExportColumns($request),
-                $request->all(),
+                $filters,
                 $generatedAt
             ),
             $this->buildExportFilename($generatedAt)
@@ -117,6 +123,9 @@ class ProductivityReportService
 
     public function getFilterProjects(Request $request): Collection
     {
+        $search = trim((string) $request->input('q', ''));
+        $escapedSearch = addcslashes($search, '%_\\');
+
         $projectIds = Task::query()
             ->accessibleBy($request->user())
             ->whereNull('tasks.deleted_at')
@@ -135,6 +144,25 @@ class ProductivityReportService
             ->values();
 
         if ($projectIds->isEmpty()) {
+            return collect();
+        }
+
+        return Project::query()
+            ->whereIn('id', $projectIds)
+            ->when($search !== '', function ($query) use ($escapedSearch) {
+                $query->where('name', 'like', "%{$escapedSearch}%");
+            })
+            ->select('id', 'name')
+            ->orderBy('name')
+            ->limit(50)
+            ->get();
+    }
+
+    public function getSelectedFilterProjects(Request $request): Collection
+    {
+        $projectIds = $this->resolveSelectedProjectIds($request);
+
+        if ($projectIds === []) {
             return collect();
         }
 
@@ -544,19 +572,7 @@ class ProductivityReportService
 
     protected function resolveSelectedProjectIds(Request $request): array
     {
-        $value = $request->input('project_id', []);
-
-        if (! is_array($value)) {
-            $value = [$value];
-        }
-
-        return collect($value)
-            ->filter(fn($item) => filled($item))
-            ->map(fn($item) => (int) $item)
-            ->filter(fn(int $id) => $id > 0)
-            ->unique()
-            ->values()
-            ->all();
+        return $this->resolveFilterIds($request, ['project_id', 'project_ids']);
     }
 
     protected function resolveDateRange(Request $request): array

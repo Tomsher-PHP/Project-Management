@@ -850,6 +850,7 @@ Route::middleware([
 
         // PRODUCTIVITY::PERFORMANCE REPORT
         Route::get('/productivity-report', [ReportController::class, 'productivity'])->middleware('permission.type:reports.productivity_view')->name('productivity');
+        Route::get('/productivity/filter-projects', [ReportController::class, 'productivityFilterProjects'])->middleware('permission.type:reports.productivity_view')->name('productivity.filter_projects');
         Route::get('/productivity/export', [ReportController::class, 'productivityExport'])->middleware('permission.type:reports.productivity_export')->name('productivity.export');
 
         // LEAVE BALANCE::LEAVE REPORT
