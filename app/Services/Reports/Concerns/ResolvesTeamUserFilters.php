@@ -8,6 +8,9 @@ use Illuminate\Support\Collection;
 
 trait ResolvesTeamUserFilters
 {
+    /** @var array<string, array<int, int>> */
+    protected array $selectedTeamUserIdsCache = [];
+
     public function getSelectedUserIds(Request $request): array
     {
         return $this->resolveFilterIds($request, [
@@ -119,7 +122,14 @@ trait ResolvesTeamUserFilters
             return [];
         }
 
-        return Team::query()
+        sort($teamIds);
+        $cacheKey = implode(',', $teamIds);
+
+        if (isset($this->selectedTeamUserIdsCache[$cacheKey])) {
+            return $this->selectedTeamUserIdsCache[$cacheKey];
+        }
+
+        return $this->selectedTeamUserIdsCache[$cacheKey] = Team::query()
             ->whereIn('id', $teamIds)
             ->with('users:id')
             ->get(['id'])

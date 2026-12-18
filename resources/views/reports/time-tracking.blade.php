@@ -318,9 +318,9 @@
     <!-- FILTER DRAWER -->
     <x-filters.drawer>
         <x-filters.date-range label="Date Range" startName="start_date" endName="end_date" />
-        <x-filters.multi-select name="project_id" label="Project" :options="$projects" />
-        <x-filters.multi-select name="project_milestone_id" label="Milestone" :options="$projectMilestones" />
-        <x-filters.multi-select name="project_sprint_id" label="Sprint" :options="$projectSprints" />
+        <x-filters.multi-select name="project_id" label="Project" :options="$projects" id="time-tracking-project-filter" />
+        <x-filters.multi-select name="project_milestone_id" label="Milestone" :options="$projectMilestones" id="time-tracking-milestone-filter" />
+        <x-filters.multi-select name="project_sprint_id" label="Sprint" :options="$projectSprints" id="time-tracking-sprint-filter" />
         <x-filters.multi-select name="teams" label="Teams" :options="$teams" id="time-tracking-team-filter" />
         <input type="hidden" name="user_filter_applied" id="time-tracking-user-filter-applied" value="{{ $isUserFilterApplied ? '1' : '0' }}">
         <x-filters.multi-select name="user_id" label="Users" :options="$users" id="time-tracking-user-filter" />
@@ -328,9 +328,9 @@
     </x-filters.drawer>
 
     @php
-        $taskFilterDependencies = [
-            'milestones' => $projectMilestones->values(),
-            'sprints' => $projectSprints->values(),
+        $timeTrackingFilterDependencies = [
+            'milestonesUrl' => route('reports.time_tracking.filter_milestones'),
+            'sprintsUrl' => route('reports.time_tracking.filter_sprints'),
             'teams' => $teams->map(fn($team) => [
                 'id' => $team->id,
                 'name' => $team->name,
@@ -344,8 +344,8 @@
         ];
     @endphp
 
-    <script id="task-filter-dependencies" type="application/json">
-        @json($taskFilterDependencies)
+    <script id="time-tracking-filter-dependencies" type="application/json">
+        @json($timeTrackingFilterDependencies)
     </script>
 
 @endsection

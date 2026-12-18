@@ -404,6 +404,28 @@ class ReportController extends Controller
         return app(TimeTrackingReportService::class)->export($request);
     }
 
+    public function timeTrackingFilterMilestones(Request $request)
+    {
+        $this->applyDefaultThisMonthDateFilter($request, 'start_date', 'end_date');
+
+        $milestones = app(TimeTrackingReportService::class)->getFilterMilestones($request);
+
+        return response()->json([
+            'milestones' => $milestones->values(),
+        ]);
+    }
+
+    public function timeTrackingFilterSprints(Request $request)
+    {
+        $this->applyDefaultThisMonthDateFilter($request, 'start_date', 'end_date');
+
+        $sprints = app(TimeTrackingReportService::class)->getFilterSprints($request);
+
+        return response()->json([
+            'sprints' => $sprints->values(),
+        ]);
+    }
+
     /** ============ Performance::Break Work ============ */
 
     // BREAK-TO-WORK REPORT
