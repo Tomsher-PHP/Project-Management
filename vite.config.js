@@ -92,6 +92,7 @@ export default defineConfig({
                 'resources/js/reports/time-tracking.js',
                 'resources/js/reports/productivity.js',
                 'resources/js/reports/tasks.js',
+                'resources/js/reports/projects.js',
 
                 'resources/css/modules/user-timeline.css',
                 'resources/css/modules/kanban.css',
