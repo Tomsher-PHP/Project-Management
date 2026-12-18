@@ -123,6 +123,11 @@
     </td>
 
     <td class="border-b border-bgray-200 px-4 py-4 align-top dark:border-b-darkblack-400">
+        @if ($task->created_at)
+            <div class="mb-0.5 whitespace-nowrap text-[11px] leading-tight text-bgray-600 dark:text-bgray-300">
+                created @appDateTime($task->created_at)
+            </div>
+        @endif
         @if ($task->due_date_time)
             <div class="inline-flex items-center gap-0.5 text-sm font-medium {{ taskDueDateClass($task->due_date_time, $task->estimated_time_seconds, $task) }}">
                 {!! taskDueDateIcon($task->due_date_time, $task->estimated_time_seconds, $task) !!}
