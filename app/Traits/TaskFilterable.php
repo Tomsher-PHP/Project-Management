@@ -32,6 +32,22 @@ trait TaskFilterable
             $query->whereIn($column, $values);
         }
 
+        if (filled($filters['start_date'] ?? null)) {
+            $query->whereDate('tasks.created_at', '>=', trim((string) $filters['start_date']));
+        }
+
+        if (filled($filters['end_date'] ?? null)) {
+            $query->whereDate('tasks.created_at', '<=', trim((string) $filters['end_date']));
+        }
+
+        if (filled($filters['due_date_start'] ?? null)) {
+            $query->whereDate('tasks.due_date_time', '>=', trim((string) $filters['due_date_start']));
+        }
+
+        if (filled($filters['due_date_end'] ?? null)) {
+            $query->whereDate('tasks.due_date_time', '<=', trim((string) $filters['due_date_end']));
+        }
+
         return $query;
     }
 

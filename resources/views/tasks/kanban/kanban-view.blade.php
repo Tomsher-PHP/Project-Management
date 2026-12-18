@@ -115,6 +115,8 @@
         <x-filters.multi-select name="priority" label="Priority" :options="$priorityOptions" />
         <x-filters.multi-select name="task_type_id" label="Type" :options="$typeOptions" />
         <x-filters.multi-select name="task_mode_id" label="Task Mode" :options="$modeOptions" />
+        <x-filters.date-range label="Created Date Range" startName="start_date" endName="end_date" />
+        <x-filters.date-range label="Due Date Range" startName="due_date_start" endName="due_date_end" />
     </x-filters.drawer>
 
     @php
