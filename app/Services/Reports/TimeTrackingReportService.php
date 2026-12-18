@@ -215,17 +215,10 @@ class TimeTrackingReportService
 
         return $milestoneIds->isEmpty()
             ? collect()
-            : ProjectMilestone::with('project:id,name')
+            : ProjectMilestone::query()
             ->whereIn('id', $milestoneIds)
             ->orderBy('name')
-            ->get(['id', 'project_id', 'name'])
-            ->map(fn($milestone) => (object) [
-                'id' => $milestone->id,
-                'project_id' => $milestone->project_id,
-                'name' => $milestone->project?->name
-                    ? "{$milestone->project->name} / {$milestone->name}"
-                    : $milestone->name,
-            ]);
+            ->get(['id', 'project_id', 'name']);
     }
 
     public function getFilterSprints(Request $request): Collection
@@ -248,20 +241,10 @@ class TimeTrackingReportService
 
         return $sprintIds->isEmpty()
             ? collect()
-            : ProjectSprint::with(['project:id,name', 'projectMilestone:id,name'])
+            : ProjectSprint::query()
             ->whereIn('id', $sprintIds)
             ->orderBy('name')
-            ->get(['id', 'project_id', 'project_milestone_id', 'name'])
-            ->map(fn($sprint) => (object) [
-                'id' => $sprint->id,
-                'project_id' => $sprint->project_id,
-                'project_milestone_id' => $sprint->project_milestone_id,
-                'name' => collect([
-                    $sprint->project?->name,
-                    $sprint->projectMilestone?->name,
-                    $sprint->name,
-                ])->filter()->implode(' / '),
-            ]);
+            ->get(['id', 'project_id', 'project_milestone_id', 'name']);
     }
 
     public function shouldShowBreakRows(Request $request): bool

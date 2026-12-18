@@ -171,37 +171,20 @@ class TaskFilterService
     {
         return $ids->isEmpty()
             ? collect()
-            : ProjectMilestone::with('project:id,name')
+            : ProjectMilestone::query()
             ->whereIn('id', $ids)
             ->orderBy('name')
-            ->get(['id', 'project_id', 'name'])
-            ->map(fn($m) => (object)[
-                'id' => $m->id,
-                'project_id' => $m->project_id,
-                'name' => $m->project?->name
-                    ? "{$m->project->name} / {$m->name}"
-                    : $m->name,
-            ]);
+            ->get(['id', 'project_id', 'name']);
     }
 
     private function getSprints($ids)
     {
         return $ids->isEmpty()
             ? collect()
-            : ProjectSprint::with(['project:id,name', 'projectMilestone:id,name'])
+            : ProjectSprint::query()
             ->whereIn('id', $ids)
             ->orderBy('name')
-            ->get(['id', 'project_id', 'project_milestone_id', 'name'])
-            ->map(fn($s) => (object)[
-                'id' => $s->id,
-                'project_id' => $s->project_id,
-                'project_milestone_id' => $s->project_milestone_id,
-                'name' => collect([
-                    $s->project?->name,
-                    $s->projectMilestone?->name,
-                    $s->name,
-                ])->filter()->implode(' / '),
-            ]);
+            ->get(['id', 'project_id', 'project_milestone_id', 'name']);
     }
 
     private function getStatuses()

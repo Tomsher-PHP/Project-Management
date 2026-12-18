@@ -236,18 +236,10 @@ class TaskReportService
 
         return ProjectMilestone::query()
             ->withTrashed()
-            ->with(['project' => fn($query) => $query->withTrashed()->select('id', 'name')])
             ->whereIn('id', $milestoneIds)
             ->select('id', 'project_id', 'name')
             ->orderBy('name')
-            ->get()
-            ->map(fn(ProjectMilestone $milestone) => (object) [
-                'id' => $milestone->id,
-                'name' => collect([
-                    $milestone->project?->name,
-                    $milestone->name,
-                ])->filter()->implode(' / '),
-            ]);
+            ->get();
     }
 
     public function getSprints(Request $request): Collection
@@ -272,22 +264,10 @@ class TaskReportService
 
         return ProjectSprint::query()
             ->withTrashed()
-            ->with([
-                'project' => fn($query) => $query->withTrashed()->select('id', 'name'),
-                'projectMilestone' => fn($query) => $query->withTrashed()->select('id', 'name'),
-            ])
             ->whereIn('id', $sprintIds)
             ->select('id', 'project_id', 'project_milestone_id', 'name')
             ->orderBy('name')
-            ->get()
-            ->map(fn(ProjectSprint $sprint) => (object) [
-                'id' => $sprint->id,
-                'name' => collect([
-                    $sprint->project?->name,
-                    $sprint->projectMilestone?->name,
-                    $sprint->name,
-                ])->filter()->implode(' / '),
-            ]);
+            ->get();
     }
 
     public function getAssignees(Request $request): Collection
