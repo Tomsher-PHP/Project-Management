@@ -130,7 +130,7 @@ class LeaveBalanceReportExportTest extends TestCase
         $sheet = $spreadsheet->getActiveSheet();
         $rows = $sheet->toArray();
 
-        // Row 1: Title; Row 2: Leave Period; Row 3: Departments; Row 4: Generated At; Row 5: Spacer; Row 6: Headings; Rows 7-12: 6 Sales Rep rows
+        // Row 1: Title; Row 2: Leave Period; Row 3: Departments; Row 4: Generated At; Row 5: Spacer; Row 6: Headings; Rows 7-12: 6 Sales Rep rows (1 row per employee)
         $this->assertSame('Leave Balance Report', $rows[0][0]);
         $this->assertSame('Leave Period:', $rows[1][0]);
         $this->assertSame('Current Leave Period', $rows[1][1]);
@@ -140,32 +140,102 @@ class LeaveBalanceReportExportTest extends TestCase
 
         $this->assertCount(12, $rows);
         $this->assertSame([
+            '#',
             'Users',
-            'Employee Code',
-            'Team',
-            'Department',
-            'Leave Type',
             'Leave Period',
-            'Allocated Days',
-            'Used Paid Days',
-            'Used Unpaid Days',
-            'Pending Days',
-            'Available Balance',
+            'Annual Leave',
         ], $rows[5]);
 
         $this->assertSame('E8EEF9', $sheet->getStyle('A6')->getFill()->getStartColor()->getRGB());
-        $this->assertGreaterThanOrEqual(13.25, $sheet->getColumnDimension('A')->getWidth());
+        $this->assertGreaterThanOrEqual(22.0, $sheet->getColumnDimension('B')->getWidth());
 
-        $this->assertSame('Sales Rep 1', $rows[6][0]);
-        $this->assertSame('SAL-01', $rows[6][1]);
-        $this->assertSame('N/A', $rows[6][2]);
-        $this->assertSame('Sales', $rows[6][3]);
-        $this->assertSame('Annual Leave', $rows[6][4]);
-        $this->assertSame('01 Jan 2026 - 31 Dec 2026', $rows[6][5]);
-        $this->assertEquals(20, $rows[6][6]);
-        $this->assertEquals(1.5, $rows[6][7]);
-        $this->assertEquals(0, $rows[6][8]);
-        $this->assertEquals(0, $rows[6][9]);
-        $this->assertEquals(18.5, $rows[6][10]);
+        $this->assertEquals(1, $rows[6][0]);
+        $this->assertSame("Sales Rep 1\nSAL-01", $rows[6][1]);
+        $this->assertSame('01 Jan 2026 - 31 Dec 2026', $rows[6][2]);
+        $this->assertSame(
+            "Allocated: 20\nUsed Paid: 1.5\nUsed Unpaid: 0\nPending: 0\nBalance: 18.5",
+            $rows[6][3]
+        );
+    }
+
+    public function test_export_groups_multiple_leave_types_and_lists_differing_periods_individually(): void
+    {
+        $exporter = User::factory()->create(['name' => 'Exporter User', 'is_active' => true, 'delete_status' => false]);
+        $exporter->givePermissionTo(['reports.leave_balance_view', 'reports.leave_balance_export']);
+
+        $annual = LeaveType::create([
+            'name' => 'Annual Leave',
+            'code' => 'AL',
+            'is_paid' => true,
+            'is_active' => true,
+            'status' => true,
+            'sort_order' => 1,
+        ]);
+
+        $sick = LeaveType::create([
+            'name' => 'Sick Leave',
+            'code' => 'SL',
+            'is_paid' => true,
+            'is_active' => true,
+            'status' => true,
+            'sort_order' => 2,
+        ]);
+
+        $emp = User::factory()->create(['name' => 'Alice Smith', 'is_active' => true, 'delete_status' => false]);
+        UserDetail::create(['user_id' => $emp->id, 'employee_id' => 'EMP-01']);
+
+        UserLeaveBalance::create([
+            'user_id' => $emp->id,
+            'leave_type_id' => $annual->id,
+            'year' => 2026,
+            'valid_from' => '2026-01-01',
+            'valid_to' => '2026-12-31',
+            'yearly_entitlement' => 20,
+            'monthly_entitlement' => 5,
+            'opening_balance' => 20,
+            'carry_forward_balance' => 0,
+            'current_balance' => 17,
+            'status' => true,
+        ]);
+
+        UserLeaveBalance::create([
+            'user_id' => $emp->id,
+            'leave_type_id' => $sick->id,
+            'year' => 2026,
+            'valid_from' => '2026-04-01',
+            'valid_to' => '2027-03-31',
+            'yearly_entitlement' => 10,
+            'monthly_entitlement' => 2,
+            'opening_balance' => 10,
+            'carry_forward_balance' => 0,
+            'current_balance' => 10,
+            'status' => true,
+        ]);
+
+        $response = $this->actingAs($exporter)->get(route('reports.leave_balance.export', [
+            'employee_id' => [$emp->id],
+        ]));
+
+        $response->assertOk();
+
+        $spreadsheet = IOFactory::load($response->getFile()->getPathname());
+        $rows = $spreadsheet->getActiveSheet()->toArray();
+
+        // Header at row 6 (index 5): Title, Leave Period, Users filter, Generated At, Spacer, Headings
+        $this->assertSame(['#', 'Users', 'Leave Period', 'Annual Leave', 'Sick Leave'], $rows[5]);
+        $this->assertEquals(1, $rows[6][0]);
+        $this->assertSame("Alice Smith\nEMP-01", $rows[6][1]);
+        $this->assertSame(
+            "Annual Leave: 01 Jan 2026 - 31 Dec 2026\nSick Leave: 01 Apr 2026 - 31 Mar 2027",
+            $rows[6][2]
+        );
+        $this->assertSame(
+            "Allocated: 20\nUsed Paid: 0\nUsed Unpaid: 0\nPending: 0\nBalance: 17",
+            $rows[6][3]
+        );
+        $this->assertSame(
+            "Allocated: 10\nUsed Paid: 0\nUsed Unpaid: 0\nPending: 0\nBalance: 10",
+            $rows[6][4]
+        );
     }
 }
