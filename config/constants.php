@@ -82,7 +82,6 @@ return [
         'appraisal_settings.view',
         'meeting_settings.view',
         'leave_types.view',
-        'company_expenses.view',
         'broadcast_settings.view',
         'data_sync_settings.view',
         'ticket_settings.view',

@@ -44,7 +44,7 @@ class SprintReportExport implements FromCollection, WithCustomStartCell, WithEve
         $this->filterSummary = $this->buildFilterSummary();
     }
 
-    public function collection()
+    public function collection(): Collection
     {
         return $this->sprints->map(function ($sprint) {
             return collect($this->columns)

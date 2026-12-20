@@ -44,7 +44,7 @@ class MilestoneReportExport implements FromCollection, WithCustomStartCell, With
         $this->filterSummary = $this->buildFilterSummary();
     }
 
-    public function collection()
+    public function collection(): Collection
     {
         return $this->milestones->map(function ($milestone) {
             return collect($this->columns)
