@@ -8,41 +8,26 @@ use App\Models\Team;
 use App\Models\User;
 use App\Providers\AppServiceProvider;
 use App\Services\Reports\LeaveBalanceReportService;
-use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
-use Maatwebsite\Excel\Concerns\FromQuery;
+use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithCustomStartCell;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
-use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Events\AfterSheet;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\RichText\RichText;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 
-class LeaveBalanceReportExport implements FromQuery, WithCustomStartCell, WithEvents, WithHeadings, WithMapping
+class LeaveBalanceReportExport implements FromArray, WithCustomStartCell, WithEvents, WithHeadings
 {
-    protected const MIN_COLUMN_WIDTH_INCHES = 1.45;
-    protected const MAX_COLUMN_WIDTH_INCHES = 3.06;
-
-    protected const COLUMNS = [
-        'user' => 'Users',
-        'employee_code' => 'Employee Code',
-        'team' => 'Team',
-        'department' => 'Department',
-        'leave_type' => 'Leave Type',
-        'leave_period' => 'Leave Period',
-        'allocated_days' => 'Allocated Days',
-        'used_paid_days' => 'Used Paid Days',
-        'used_unpaid_days' => 'Used Unpaid Days',
-        'pending_days' => 'Pending Days',
-        'available_balance' => 'Available Balance',
-    ];
-
     protected array $filterSummary;
     protected Carbon $generatedAt;
+    protected Collection $leaveTypeColumns;
+    protected array $exportRows = [];
+    protected array $cellRecords = [];
 
     public function __construct(
         protected LeaveBalanceReportService $leaveBalanceReportService,
@@ -52,43 +37,25 @@ class LeaveBalanceReportExport implements FromQuery, WithCustomStartCell, WithEv
         $this->generatedAt = $generatedAt?->copy()
             ?? Carbon::now((string) config('constants.timezone', config('app.timezone')));
         $this->filterSummary = $this->buildFilterSummary();
-    }
-
-    public function query(): Builder
-    {
-        return $this->leaveBalanceReportService->getExportQuery($this->filters);
+        $this->prepareExportData();
     }
 
     public function headings(): array
     {
-        return array_values(self::COLUMNS);
+        return array_merge(
+            ['#', 'Users', 'Leave Period'],
+            $this->leaveTypeColumns->pluck('name')->all()
+        );
+    }
+
+    public function array(): array
+    {
+        return $this->exportRows;
     }
 
     public function startCell(): string
     {
         return 'A' . $this->tableStartRow();
-    }
-
-    /**
-     * @param object $row
-     */
-    public function map($row): array
-    {
-        $formatted = $this->leaveBalanceReportService->formatReportRow(clone $row);
-
-        return [
-            $formatted->employee_name ?: 'N/A',
-            $formatted->employee_code ?: 'N/A',
-            $formatted->team_names ?: 'N/A',
-            $formatted->department_name ?: 'N/A',
-            $formatted->leave_type_name ?: 'N/A',
-            $formatted->leave_period_label ?: 'N/A',
-            (float) $formatted->allocated_days,
-            (float) $formatted->used_paid_days,
-            (float) $formatted->used_unpaid_days,
-            (float) $formatted->pending_days,
-            (float) $formatted->available_balance,
-        ];
     }
 
     public function registerEvents(): array
@@ -107,6 +74,165 @@ class LeaveBalanceReportExport implements FromQuery, WithCustomStartCell, WithEv
         ];
     }
 
+    protected function prepareExportData(): void
+    {
+        $rows = $this->leaveBalanceReportService
+            ->getExportQuery($this->filters)
+            ->get()
+            ->map(fn(object $row) => $this->leaveBalanceReportService->formatReportRow($row));
+
+        $this->leaveTypeColumns = $rows
+            ->unique('leave_type_id')
+            ->map(static fn(object $row): object => (object) [
+                'id' => $row->leave_type_id,
+                'name' => $row->leave_type_name ?: 'N/A',
+            ])
+            ->values();
+
+        $groupedEmployees = $rows->groupBy('user_id');
+        $exportRows = [];
+        $cellRecords = [];
+        $rowNumber = 0;
+
+        foreach ($groupedEmployees as $employeeRows) {
+            $rowNumber++;
+            $firstRow = $employeeRows->first();
+            $employeeName = $firstRow->employee_name ?: 'N/A';
+            $employeeCode = $firstRow->employee_code ?: 'N/A';
+            $leaveTypesById = $employeeRows->keyBy('leave_type_id');
+
+            $row = [
+                $rowNumber,
+                "{$employeeName}\n{$employeeCode}",
+                $this->formatLeavePeriodCell($employeeRows, $firstRow),
+            ];
+            $rowRecords = [];
+
+            foreach ($this->leaveTypeColumns as $colOffset => $leaveTypeCol) {
+                $cellRecord = $leaveTypesById->get($leaveTypeCol->id);
+                $row[] = $cellRecord
+                    ? $this->formatLeaveTypeCell($cellRecord)
+                    : 'N/A';
+                $rowRecords[$colOffset] = $cellRecord;
+            }
+
+            $exportRows[] = $row;
+            $cellRecords[] = $rowRecords;
+        }
+
+        $this->exportRows = $exportRows;
+        $this->cellRecords = $cellRecords;
+    }
+
+    protected function formatLeavePeriodCell(Collection $employeeRows, object $firstRow): string
+    {
+        $distinctPeriods = $employeeRows->pluck('leave_period_label')->unique()->values();
+
+        if ($distinctPeriods->count() === 1) {
+            $singlePeriod = (string) $distinctPeriods->first();
+
+            return ($firstRow->has_balance_record && $singlePeriod !== 'N/A')
+                ? $singlePeriod
+                : 'N/A';
+        }
+
+        return $employeeRows
+            ->map(static function (object $periodRow): string {
+                $typeName = $periodRow->leave_type_name ?: 'N/A';
+                $periodLabel = ($periodRow->has_balance_record && $periodRow->leave_period_label !== 'N/A')
+                    ? $periodRow->leave_period_label
+                    : 'N/A';
+
+                return "{$typeName}: {$periodLabel}";
+            })
+            ->implode("\n");
+    }
+
+    protected function formatLeaveTypeCell(object $cellRecord): string
+    {
+        $lines = [
+            'Allocated: ' . $this->formatDays($cellRecord->allocated_days),
+            'Used Paid: ' . $this->formatDays($cellRecord->used_paid_days),
+            'Used Unpaid: ' . $this->formatDays($cellRecord->used_unpaid_days),
+            'Pending: ' . $this->formatDays($cellRecord->pending_days),
+            'Balance: ' . $this->formatDays($cellRecord->available_balance),
+        ];
+
+        $balanceMeta = $this->resolveBalanceMeta($cellRecord);
+        if ($balanceMeta['status'] !== null) {
+            $lines[] = $balanceMeta['status'];
+        }
+
+        return implode("\n", $lines);
+    }
+
+    protected function resolveMetricColor(float $value, string $positiveHex): string
+    {
+        return $value > 0 ? $positiveHex : '94A3B8';
+    }
+
+    protected function resolveBalanceMeta(object $record): array
+    {
+        $allocated = (float) $record->allocated_days;
+        $balance = (float) $record->available_balance;
+        $hasBalance = (bool) $record->has_balance_record;
+
+        if (! $hasBalance) {
+            return ['color' => '94A3B8', 'status' => 'Not Allocated'];
+        }
+
+        if ($balance > 0) {
+            return ['color' => '059669', 'status' => null];
+        }
+
+        if ($balance < 0) {
+            return ['color' => 'DC2626', 'status' => null];
+        }
+
+        if ($allocated > 0) {
+            return ['color' => 'DC2626', 'status' => 'Fully Utilised'];
+        }
+
+        return ['color' => '94A3B8', 'status' => null];
+    }
+
+    protected function buildLeaveTypeRichText(object $cellRecord): RichText
+    {
+        $richText = new RichText();
+
+        $metrics = [
+            ['Allocated: ', $this->formatDays($cellRecord->allocated_days), $this->resolveMetricColor((float) $cellRecord->allocated_days, '2563EB'), false],
+            ["\nUsed Paid: ", $this->formatDays($cellRecord->used_paid_days), $this->resolveMetricColor((float) $cellRecord->used_paid_days, '7C3AED'), false],
+            ["\nUsed Unpaid: ", $this->formatDays($cellRecord->used_unpaid_days), $this->resolveMetricColor((float) $cellRecord->used_unpaid_days, 'DC2626'), false],
+            ["\nPending: ", $this->formatDays($cellRecord->pending_days), $this->resolveMetricColor((float) $cellRecord->pending_days, 'D97706'), false],
+        ];
+
+        $balanceMeta = $this->resolveBalanceMeta($cellRecord);
+        $metrics[] = ["\nBalance: ", $this->formatDays($cellRecord->available_balance), $balanceMeta['color'], true];
+
+        foreach ($metrics as [$label, $value, $colorHex, $isBold]) {
+            $labelRun = $richText->createTextRun($label);
+            $labelRun->getFont()->setName('Calibri')->setSize(10)->setBold($isBold)->getColor()->setRGB('1E293B');
+
+            $valueRun = $richText->createTextRun($value);
+            $valueRun->getFont()->setName('Calibri')->setSize(10)->setBold($isBold)->getColor()->setRGB($colorHex);
+        }
+
+        if ($balanceMeta['status'] !== null) {
+            $statusRun = $richText->createTextRun("\n" . $balanceMeta['status']);
+            $statusRun->getFont()->setName('Calibri')->setSize(9)->setItalic(true)->getColor()->setRGB($balanceMeta['color']);
+        }
+
+        return $richText;
+    }
+
+    protected function formatDays(float|int|string $value): string
+    {
+        $formatted = rtrim(rtrim(number_format((float) $value, 2, '.', ''), '0'), '.');
+
+        return $formatted === '-0' || $formatted === '' ? '0' : $formatted;
+    }
+
     protected function tableStartRow(): int
     {
         return count($this->filterSummary) + 4;
@@ -114,7 +240,9 @@ class LeaveBalanceReportExport implements FromQuery, WithCustomStartCell, WithEv
 
     protected function lastColumnLetter(): string
     {
-        return Coordinate::stringFromColumnIndex(count(self::COLUMNS));
+        $columnCount = 3 + $this->leaveTypeColumns->count();
+
+        return Coordinate::stringFromColumnIndex($columnCount);
     }
 
     protected function writeHeaderSection($sheet, string $lastColumn): void
@@ -203,11 +331,13 @@ class LeaveBalanceReportExport implements FromQuery, WithCustomStartCell, WithEv
                 ],
             ],
             'alignment' => [
+                'horizontal' => Alignment::HORIZONTAL_LEFT,
                 'vertical' => Alignment::VERTICAL_CENTER,
             ],
         ]);
 
         $sheet->getRowDimension($headerRow)->setRowHeight(24);
+        $sheet->getStyle("A{$headerRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
         if ($lastDataRow > $headerRow) {
             $bodyRange = 'A' . ($headerRow + 1) . ":{$lastColumn}{$lastDataRow}";
@@ -224,12 +354,49 @@ class LeaveBalanceReportExport implements FromQuery, WithCustomStartCell, WithEv
                     ],
                 ],
                 'alignment' => [
-                    'vertical' => Alignment::VERTICAL_CENTER,
+                    'horizontal' => Alignment::HORIZONTAL_LEFT,
+                    'vertical' => Alignment::VERTICAL_TOP,
+                    'wrapText' => true,
                 ],
             ]);
 
+            $sheet->getStyle('A' . ($headerRow + 1) . ":A{$lastDataRow}")
+                ->getAlignment()
+                ->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
+            $columnCount = 3 + $this->leaveTypeColumns->count();
+
             for ($row = $headerRow + 1; $row <= $lastDataRow; $row++) {
-                $sheet->getRowDimension($row)->setRowHeight(22);
+                $rowIdx = $row - ($headerRow + 1);
+                $rowRecords = $this->cellRecords[$rowIdx] ?? [];
+
+                foreach ($rowRecords as $colOffset => $cellRecord) {
+                    if ($cellRecord === null) {
+                        continue;
+                    }
+
+                    $colLetter = Coordinate::stringFromColumnIndex(4 + $colOffset);
+                    $coordinate = "{$colLetter}{$row}";
+                    $sheet->getCell($coordinate)->setValue($this->buildLeaveTypeRichText($cellRecord));
+
+                    $balanceMeta = $this->resolveBalanceMeta($cellRecord);
+                    if ($balanceMeta['status'] !== null) {
+                        $sheet->getComment($coordinate)->getText()->createTextRun('Status: ' . $balanceMeta['status']);
+                    }
+                }
+
+                $maxLines = 1;
+
+                for ($colIdx = 1; $colIdx <= $columnCount; $colIdx++) {
+                    $colLetter = Coordinate::stringFromColumnIndex($colIdx);
+                    $cellText = (string) $sheet->getCell("{$colLetter}{$row}")->getValue();
+                    $lineCount = substr_count($cellText, "\n") + 1;
+                    if ($lineCount > $maxLines) {
+                        $maxLines = $lineCount;
+                    }
+                }
+
+                $sheet->getRowDimension($row)->setRowHeight(max(24, $maxLines * 15 + 8));
 
                 if ((($row - $headerRow) % 2) === 0) {
                     $sheet->getStyle("A{$row}:{$lastColumn}{$row}")->getFill()
@@ -240,56 +407,41 @@ class LeaveBalanceReportExport implements FromQuery, WithCustomStartCell, WithEv
             }
         }
 
-        $sheet->freezePane('A' . ($headerRow + 1));
-
-        $centeredColumns = [
-            'leave_period',
-            'allocated_days',
-            'used_paid_days',
-            'used_unpaid_days',
-            'pending_days',
-            'available_balance',
-        ];
-
-        foreach (array_keys(self::COLUMNS) as $index => $columnKey) {
-            $columnLetter = Coordinate::stringFromColumnIndex($index + 1);
-            $range = "{$columnLetter}{$headerRow}:{$columnLetter}" . max($lastDataRow, $headerRow);
-
-            $sheet->getStyle($range)->getAlignment()->setHorizontal(
-                in_array($columnKey, $centeredColumns, true)
-                    ? Alignment::HORIZONTAL_CENTER
-                    : Alignment::HORIZONTAL_LEFT
-            );
-        }
+        // Freeze header row plus # and Users columns (matching sticky Users column on web)
+        $sheet->freezePane('C' . ($headerRow + 1));
     }
 
     protected function applyColumnLayout($sheet, int $headerRow, int $lastDataRow): void
     {
-        $minWidth = $this->convertInchesToColumnWidth(self::MIN_COLUMN_WIDTH_INCHES);
-        $maxWidth = $this->convertInchesToColumnWidth(self::MAX_COLUMN_WIDTH_INCHES);
+        $columnCount = 3 + $this->leaveTypeColumns->count();
 
-        foreach (array_keys(self::COLUMNS) as $index => $columnKey) {
-            $columnLetter = Coordinate::stringFromColumnIndex($index + 1);
-            $longestLength = 0;
+        for ($colIdx = 1; $colIdx <= $columnCount; $colIdx++) {
+            $columnLetter = Coordinate::stringFromColumnIndex($colIdx);
+            $sheet->getColumnDimension($columnLetter)->setAutoSize(false);
+
+            if ($colIdx === 1) {
+                // "#" column
+                $sheet->getColumnDimension($columnLetter)->setWidth(7);
+                continue;
+            }
+
+            $longestLine = 0;
 
             for ($row = $headerRow; $row <= $lastDataRow; $row++) {
                 $cellValue = (string) $sheet->getCell("{$columnLetter}{$row}")->getValue();
-                $length = mb_strlen(preg_replace('/\s+/', ' ', trim($cellValue)));
-                if ($length > $longestLength) {
-                    $longestLength = $length;
+                foreach (explode("\n", $cellValue) as $line) {
+                    $length = mb_strlen(trim($line));
+                    if ($length > $longestLine) {
+                        $longestLine = $length;
+                    }
                 }
             }
 
-            $width = max($minWidth, min($maxWidth, (float) ($longestLength + 2)));
+            $minWidth = $colIdx === 2 ? 22.0 : ($colIdx === 3 ? 26.0 : 20.0);
+            $maxWidth = $colIdx === 3 ? 42.0 : 32.0;
+            $width = max($minWidth, min($maxWidth, (float) ($longestLine + 4)));
 
-            $sheet->getColumnDimension($columnLetter)->setAutoSize(false);
             $sheet->getColumnDimension($columnLetter)->setWidth($width);
-
-            if (in_array($columnKey, ['user', 'team', 'department', 'leave_type', 'leave_period'], true)) {
-                $sheet->getStyle("{$columnLetter}{$headerRow}:{$columnLetter}" . max($headerRow, $lastDataRow))
-                    ->getAlignment()
-                    ->setWrapText(true);
-            }
         }
     }
 
@@ -354,8 +506,8 @@ class LeaveBalanceReportExport implements FromQuery, WithCustomStartCell, WithEv
             ->pluck('name', 'id');
 
         return $selectedIds
-            ->map(fn (int $id) => $namesById->get($id))
-            ->filter(fn ($name) => filled($name))
+            ->map(fn(int $id) => $namesById->get($id))
+            ->filter(fn($name) => filled($name))
             ->unique()
             ->values()
             ->all();
@@ -369,9 +521,9 @@ class LeaveBalanceReportExport implements FromQuery, WithCustomStartCell, WithEv
 
                 return is_array($value) ? $value : [$value];
             })
-            ->filter(fn ($value) => filled($value))
-            ->map(fn ($value) => (int) $value)
-            ->filter(fn (int $value) => $value > 0)
+            ->filter(fn($value) => filled($value))
+            ->map(fn($value) => (int) $value)
+            ->filter(fn(int $value) => $value > 0)
             ->unique()
             ->values();
     }
@@ -400,10 +552,5 @@ class LeaveBalanceReportExport implements FromQuery, WithCustomStartCell, WithEv
         return $date && $date->format('Y-m-d') === trim($value)
             ? $date
             : null;
-    }
-
-    protected function convertInchesToColumnWidth(float $inches): float
-    {
-        return round($inches * 9.14, 2);
     }
 }

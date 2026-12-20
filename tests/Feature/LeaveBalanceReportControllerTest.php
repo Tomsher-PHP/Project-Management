@@ -234,4 +234,99 @@ class LeaveBalanceReportControllerTest extends TestCase
             ->assertOk()
             ->assertSee('No leave balance records found.');
     }
+
+    public function test_ui_renders_conditional_colours_and_balance_status_labels(): void
+    {
+        $admin = User::factory()->create(['is_super_admin' => true, 'is_active' => true, 'delete_status' => false]);
+
+        $annual = LeaveType::create([
+            'name' => 'Annual Leave',
+            'code' => 'AL',
+            'is_paid' => true,
+            'is_active' => true,
+            'status' => true,
+            'sort_order' => 1,
+        ]);
+        $sick = LeaveType::create([
+            'name' => 'Sick Leave',
+            'code' => 'SL',
+            'is_paid' => true,
+            'is_active' => true,
+            'status' => true,
+            'sort_order' => 2,
+        ]);
+        $zeroEnt = LeaveType::create([
+            'name' => 'Zero Entitlement',
+            'code' => 'ZE',
+            'is_paid' => true,
+            'is_active' => true,
+            'status' => true,
+            'sort_order' => 3,
+        ]);
+        $unallocated = LeaveType::create([
+            'name' => 'Unallocated Type',
+            'code' => 'UT',
+            'is_paid' => true,
+            'is_active' => true,
+            'status' => true,
+            'sort_order' => 4,
+        ]);
+
+        // Positive balance
+        UserLeaveBalance::create([
+            'user_id' => $admin->id,
+            'leave_type_id' => $annual->id,
+            'year' => 2026,
+            'valid_from' => '2026-01-01',
+            'valid_to' => '2026-12-31',
+            'yearly_entitlement' => 12,
+            'monthly_entitlement' => 5,
+            'opening_balance' => 12,
+            'carry_forward_balance' => 0,
+            'current_balance' => 10,
+            'status' => true,
+        ]);
+
+        // Fully utilised (Allocated > 0, Balance = 0)
+        UserLeaveBalance::create([
+            'user_id' => $admin->id,
+            'leave_type_id' => $sick->id,
+            'year' => 2026,
+            'valid_from' => '2026-01-01',
+            'valid_to' => '2026-12-31',
+            'yearly_entitlement' => 5,
+            'monthly_entitlement' => 5,
+            'opening_balance' => 5,
+            'carry_forward_balance' => 0,
+            'current_balance' => 0,
+            'status' => true,
+        ]);
+
+        // Valid zero-day entitlement
+        UserLeaveBalance::create([
+            'user_id' => $admin->id,
+            'leave_type_id' => $zeroEnt->id,
+            'year' => 2026,
+            'valid_from' => '2026-01-01',
+            'valid_to' => '2026-12-31',
+            'yearly_entitlement' => 0,
+            'monthly_entitlement' => 0,
+            'opening_balance' => 0,
+            'carry_forward_balance' => 0,
+            'current_balance' => 0,
+            'status' => true,
+        ]);
+
+        $response = $this->actingAs($admin)->get(route('reports.leave_balance', [
+            'employee_id' => [$admin->id],
+        ]));
+
+        $response->assertOk()
+            ->assertSee('color: #2563EB;', false)
+            ->assertSee('color: #059669;', false)
+            ->assertSee('color: #DC2626;', false)
+            ->assertSee('color: #94A3B8;', false)
+            ->assertSee('Fully Utilised')
+            ->assertSee('Not Allocated');
+    }
 }
