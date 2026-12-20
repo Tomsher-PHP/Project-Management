@@ -16,6 +16,7 @@ use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Events\AfterSheet;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\RichText\RichText;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
@@ -26,6 +27,7 @@ class LeaveBalanceReportExport implements FromArray, WithCustomStartCell, WithEv
     protected Carbon $generatedAt;
     protected Collection $leaveTypeColumns;
     protected array $exportRows = [];
+    protected array $cellRecords = [];
 
     public function __construct(
         protected LeaveBalanceReportService $leaveBalanceReportService,
@@ -89,6 +91,7 @@ class LeaveBalanceReportExport implements FromArray, WithCustomStartCell, WithEv
 
         $groupedEmployees = $rows->groupBy('user_id');
         $exportRows = [];
+        $cellRecords = [];
         $rowNumber = 0;
 
         foreach ($groupedEmployees as $employeeRows) {
@@ -103,18 +106,22 @@ class LeaveBalanceReportExport implements FromArray, WithCustomStartCell, WithEv
                 "{$employeeName}\n{$employeeCode}",
                 $this->formatLeavePeriodCell($employeeRows, $firstRow),
             ];
+            $rowRecords = [];
 
-            foreach ($this->leaveTypeColumns as $leaveTypeCol) {
+            foreach ($this->leaveTypeColumns as $colOffset => $leaveTypeCol) {
                 $cellRecord = $leaveTypesById->get($leaveTypeCol->id);
                 $row[] = $cellRecord
                     ? $this->formatLeaveTypeCell($cellRecord)
                     : 'N/A';
+                $rowRecords[$colOffset] = $cellRecord;
             }
 
             $exportRows[] = $row;
+            $cellRecords[] = $rowRecords;
         }
 
         $this->exportRows = $exportRows;
+        $this->cellRecords = $cellRecords;
     }
 
     protected function formatLeavePeriodCell(Collection $employeeRows, object $firstRow): string
@@ -143,13 +150,80 @@ class LeaveBalanceReportExport implements FromArray, WithCustomStartCell, WithEv
 
     protected function formatLeaveTypeCell(object $cellRecord): string
     {
-        return implode("\n", [
+        $lines = [
             'Allocated: ' . $this->formatDays($cellRecord->allocated_days),
             'Used Paid: ' . $this->formatDays($cellRecord->used_paid_days),
             'Used Unpaid: ' . $this->formatDays($cellRecord->used_unpaid_days),
             'Pending: ' . $this->formatDays($cellRecord->pending_days),
             'Balance: ' . $this->formatDays($cellRecord->available_balance),
-        ]);
+        ];
+
+        $balanceMeta = $this->resolveBalanceMeta($cellRecord);
+        if ($balanceMeta['status'] !== null) {
+            $lines[] = $balanceMeta['status'];
+        }
+
+        return implode("\n", $lines);
+    }
+
+    protected function resolveMetricColor(float $value, string $positiveHex): string
+    {
+        return $value > 0 ? $positiveHex : '94A3B8';
+    }
+
+    protected function resolveBalanceMeta(object $record): array
+    {
+        $allocated = (float) $record->allocated_days;
+        $balance = (float) $record->available_balance;
+        $hasBalance = (bool) $record->has_balance_record;
+
+        if (! $hasBalance) {
+            return ['color' => '94A3B8', 'status' => 'Not Allocated'];
+        }
+
+        if ($balance > 0) {
+            return ['color' => '059669', 'status' => null];
+        }
+
+        if ($balance < 0) {
+            return ['color' => 'DC2626', 'status' => null];
+        }
+
+        if ($allocated > 0) {
+            return ['color' => 'DC2626', 'status' => 'Fully Utilised'];
+        }
+
+        return ['color' => '94A3B8', 'status' => null];
+    }
+
+    protected function buildLeaveTypeRichText(object $cellRecord): RichText
+    {
+        $richText = new RichText();
+
+        $metrics = [
+            ['Allocated: ', $this->formatDays($cellRecord->allocated_days), $this->resolveMetricColor((float) $cellRecord->allocated_days, '2563EB'), false],
+            ["\nUsed Paid: ", $this->formatDays($cellRecord->used_paid_days), $this->resolveMetricColor((float) $cellRecord->used_paid_days, '7C3AED'), false],
+            ["\nUsed Unpaid: ", $this->formatDays($cellRecord->used_unpaid_days), $this->resolveMetricColor((float) $cellRecord->used_unpaid_days, 'DC2626'), false],
+            ["\nPending: ", $this->formatDays($cellRecord->pending_days), $this->resolveMetricColor((float) $cellRecord->pending_days, 'D97706'), false],
+        ];
+
+        $balanceMeta = $this->resolveBalanceMeta($cellRecord);
+        $metrics[] = ["\nBalance: ", $this->formatDays($cellRecord->available_balance), $balanceMeta['color'], true];
+
+        foreach ($metrics as [$label, $value, $colorHex, $isBold]) {
+            $labelRun = $richText->createTextRun($label);
+            $labelRun->getFont()->setName('Calibri')->setSize(10)->setBold($isBold)->getColor()->setRGB('1E293B');
+
+            $valueRun = $richText->createTextRun($value);
+            $valueRun->getFont()->setName('Calibri')->setSize(10)->setBold($isBold)->getColor()->setRGB($colorHex);
+        }
+
+        if ($balanceMeta['status'] !== null) {
+            $statusRun = $richText->createTextRun("\n" . $balanceMeta['status']);
+            $statusRun->getFont()->setName('Calibri')->setSize(9)->setItalic(true)->getColor()->setRGB($balanceMeta['color']);
+        }
+
+        return $richText;
     }
 
     protected function formatDays(float|int|string $value): string
@@ -293,6 +367,24 @@ class LeaveBalanceReportExport implements FromArray, WithCustomStartCell, WithEv
             $columnCount = 3 + $this->leaveTypeColumns->count();
 
             for ($row = $headerRow + 1; $row <= $lastDataRow; $row++) {
+                $rowIdx = $row - ($headerRow + 1);
+                $rowRecords = $this->cellRecords[$rowIdx] ?? [];
+
+                foreach ($rowRecords as $colOffset => $cellRecord) {
+                    if ($cellRecord === null) {
+                        continue;
+                    }
+
+                    $colLetter = Coordinate::stringFromColumnIndex(4 + $colOffset);
+                    $coordinate = "{$colLetter}{$row}";
+                    $sheet->getCell($coordinate)->setValue($this->buildLeaveTypeRichText($cellRecord));
+
+                    $balanceMeta = $this->resolveBalanceMeta($cellRecord);
+                    if ($balanceMeta['status'] !== null) {
+                        $sheet->getComment($coordinate)->getText()->createTextRun('Status: ' . $balanceMeta['status']);
+                    }
+                }
+
                 $maxLines = 1;
 
                 for ($colIdx = 1; $colIdx <= $columnCount; $colIdx++) {

@@ -12,6 +12,34 @@
         )
         ->values();
     $totalColumns = 3 + $leaveTypeColumns->count();
+
+    $resolveMetricColor = static function (float $value, string $positiveHex): string {
+        return $value > 0 ? $positiveHex : '#94A3B8';
+    };
+
+    $resolveBalanceMeta = static function (object $record): array {
+        $allocated = (float) $record->allocated_days;
+        $balance = (float) $record->available_balance;
+        $hasBalance = (bool) $record->has_balance_record;
+
+        if (!$hasBalance) {
+            return ['color' => '#94A3B8', 'status' => 'Not Allocated'];
+        }
+
+        if ($balance > 0) {
+            return ['color' => '#059669', 'status' => null];
+        }
+
+        if ($balance < 0) {
+            return ['color' => '#DC2626', 'status' => null];
+        }
+
+        if ($allocated > 0) {
+            return ['color' => '#DC2626', 'status' => 'Fully Utilised'];
+        }
+
+        return ['color' => '#94A3B8', 'status' => null];
+    };
 @endphp
 
 <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-darkblack-400 dark:bg-darkblack-600">
@@ -114,14 +142,21 @@
                             @endphp
                             <td class="px-4 py-3 align-top text-sm text-bgray-700 dark:text-bgray-300">
                                 @if ($cellRecord)
+                                    @php
+                                        $allocatedColor = $resolveMetricColor((float) $cellRecord->allocated_days, '#2563EB');
+                                        $usedPaidColor = $resolveMetricColor((float) $cellRecord->used_paid_days, '#7C3AED');
+                                        $usedUnpaidColor = $resolveMetricColor((float) $cellRecord->used_unpaid_days, '#DC2626');
+                                        $pendingColor = $resolveMetricColor((float) $cellRecord->pending_days, '#D97706');
+                                        $balanceMeta = $resolveBalanceMeta($cellRecord);
+                                    @endphp
                                     <div class="min-w-[148px] space-y-1 text-xs">
                                         <div class="flex items-center justify-between gap-3">
                                             <span class="text-bgray-600 dark:text-bgray-300">Allocated:</span>
-                                            <span class="tabular-nums text-bgray-800 dark:text-bgray-300">{{ $formatDays($cellRecord->allocated_days) }}</span>
+                                            <span class="font-medium tabular-nums" style="color: {{ $allocatedColor }};">{{ $formatDays($cellRecord->allocated_days) }}</span>
                                         </div>
                                         <div class="flex items-center justify-between gap-3">
                                             <span class="text-bgray-600 dark:text-bgray-300">Used Paid:</span>
-                                            <span class="inline-flex items-center justify-end gap-1 tabular-nums text-bgray-800 dark:text-bgray-300">
+                                            <span class="inline-flex items-center justify-end gap-1 font-medium tabular-nums" style="color: {{ $usedPaidColor }};">
                                                 @if (!empty($cellRecord->has_partial_overlap))
                                                     <span class="inline-flex cursor-help items-center text-amber-500" title="Partially overlapping approved leave requests ({{ $cellRecord->partial_overlap_count }}) are excluded from paid/unpaid totals because their daily paid/unpaid allocation cannot be determined accurately." aria-label="Partial overlap warning">
                                                         <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -134,16 +169,21 @@
                                         </div>
                                         <div class="flex items-center justify-between gap-3">
                                             <span class="text-bgray-600 dark:text-bgray-300">Used Unpaid:</span>
-                                            <span class="tabular-nums text-bgray-800 dark:text-bgray-300">{{ $formatDays($cellRecord->used_unpaid_days) }}</span>
+                                            <span class="font-medium tabular-nums" style="color: {{ $usedUnpaidColor }};">{{ $formatDays($cellRecord->used_unpaid_days) }}</span>
                                         </div>
                                         <div class="flex items-center justify-between gap-3">
                                             <span class="text-bgray-600 dark:text-bgray-300">Pending:</span>
-                                            <span class="tabular-nums text-bgray-800 dark:text-bgray-300">{{ $formatDays($cellRecord->pending_days) }}</span>
+                                            <span class="font-medium tabular-nums" style="color: {{ $pendingColor }};">{{ $formatDays($cellRecord->pending_days) }}</span>
                                         </div>
                                         <div class="flex items-center justify-between gap-3 border-t border-gray-200 pt-1 font-bold text-bgray-900 dark:border-darkblack-400 dark:text-white">
                                             <span>Balance:</span>
-                                            <span class="tabular-nums">{{ $formatDays($cellRecord->available_balance) }}</span>
+                                            <span class="font-bold tabular-nums" style="color: {{ $balanceMeta['color'] }};">{{ $formatDays($cellRecord->available_balance) }}</span>
                                         </div>
+                                        @if ($balanceMeta['status'] !== null)
+                                            <div class="text-right text-[11px] font-medium" style="color: {{ $balanceMeta['color'] }};">
+                                                {{ $balanceMeta['status'] }}
+                                            </div>
+                                        @endif
                                     </div>
                                 @else
                                     <span class="inline-flex items-center rounded-md bg-bgray-100 px-2 py-0.5 text-xs font-medium text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-300">
