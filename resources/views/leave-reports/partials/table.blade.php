@@ -3,11 +3,13 @@
     $groupedEmployees = $rows->groupBy('user_id');
     $leaveTypeColumns = $rows
         ->unique('leave_type_id')
-        ->map(static fn (object $row): object => (object) [
-            'id' => $row->leave_type_id,
-            'name' => $row->leave_type_name ?: 'N/A',
-            'color' => $row->leave_type_color ?? null,
-        ])
+        ->map(
+            static fn(object $row): object => (object) [
+                'id' => $row->leave_type_id,
+                'name' => $row->leave_type_name ?: 'N/A',
+                'color' => $row->leave_type_color ?? null,
+            ],
+        )
         ->values();
     $totalColumns = 3 + $leaveTypeColumns->count();
 @endphp
@@ -15,9 +17,9 @@
 <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-darkblack-400 dark:bg-darkblack-600">
     <!-- TABLE HEADER META -->
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-4 py-3 dark:border-darkblack-400">
-        <div class="text-sm font-medium text-bgray-700 dark:text-bgray-200">
+        <div class="text-sm font-medium text-bgray-700 dark:text-bgray-300">
             Total Matching Records:
-            <span class="font-bold text-bgray-900 dark:text-white">{{ $reports->total() }}</span>
+            <span class="font-bold text-bgray-900 dark:text-bgray-300">{{ $reports->total() }}</span>
         </div>
     </div>
 
@@ -38,10 +40,7 @@
                         <th scope="col" class="min-w-[180px] px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-bgray-600 dark:text-bgray-50">
                             <span class="inline-flex items-center gap-2">
                                 @if (!empty($leaveTypeCol->color))
-                                    <span
-                                        class="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-                                        style="background-color: {{ $leaveTypeCol->color }}"
-                                    ></span>
+                                    <span class="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style="background-color: {{ $leaveTypeCol->color }}"></span>
                                 @endif
                                 <span>{{ $leaveTypeCol->name }}</span>
                             </span>
@@ -62,14 +61,14 @@
                     @endphp
                     <tr class="text-bgray-700 transition dark:text-bgray-50 {{ config('assets.classes.table_row_hover') }}">
                         <td class="px-4 py-3 align-top text-sm text-bgray-600 dark:text-bgray-300">
-                            {{ $loop->iteration }}
+                            {{ ($reports->currentPage() - 1) * $reports->perPage() + $loop->iteration }}
                         </td>
 
                         <td class="sticky left-0 z-10 min-w-[200px] border-r border-gray-200 bg-white px-4 py-3 align-top text-sm shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)] dark:border-darkblack-400 dark:bg-darkblack-600">
                             <div class="font-medium text-bgray-900 dark:text-white">
                                 {{ $employeeName }}
                             </div>
-                            <div class="mt-0.5 text-xs text-bgray-500 dark:text-bgray-400">
+                            <div class="mt-0.5 text-xs text-bgray-600 dark:text-bgray-300">
                                 {{ $employeeCode }}
                             </div>
                         </td>
@@ -92,10 +91,7 @@
                                         <div class="whitespace-nowrap text-xs">
                                             <span class="inline-flex items-center gap-1.5 font-medium text-bgray-800 dark:text-bgray-200">
                                                 @if (!empty($periodRow->leave_type_color))
-                                                    <span
-                                                        class="inline-block h-2 w-2 shrink-0 rounded-full"
-                                                        style="background-color: {{ $periodRow->leave_type_color }}"
-                                                    ></span>
+                                                    <span class="inline-block h-2 w-2 shrink-0 rounded-full" style="background-color: {{ $periodRow->leave_type_color }}"></span>
                                                 @endif
                                                 <span>{{ $periodRow->leave_type_name ?: 'N/A' }}:</span>
                                             </span>
@@ -120,18 +116,14 @@
                                 @if ($cellRecord)
                                     <div class="min-w-[148px] space-y-1 text-xs">
                                         <div class="flex items-center justify-between gap-3">
-                                            <span class="text-bgray-500 dark:text-bgray-400">Allocated:</span>
-                                            <span class="tabular-nums text-bgray-800 dark:text-bgray-200">{{ $formatDays($cellRecord->allocated_days) }}</span>
+                                            <span class="text-bgray-600 dark:text-bgray-300">Allocated:</span>
+                                            <span class="tabular-nums text-bgray-800 dark:text-bgray-300">{{ $formatDays($cellRecord->allocated_days) }}</span>
                                         </div>
                                         <div class="flex items-center justify-between gap-3">
-                                            <span class="text-bgray-500 dark:text-bgray-400">Used Paid:</span>
-                                            <span class="inline-flex items-center justify-end gap-1 tabular-nums text-bgray-800 dark:text-bgray-200">
+                                            <span class="text-bgray-600 dark:text-bgray-300">Used Paid:</span>
+                                            <span class="inline-flex items-center justify-end gap-1 tabular-nums text-bgray-800 dark:text-bgray-300">
                                                 @if (!empty($cellRecord->has_partial_overlap))
-                                                    <span
-                                                        class="inline-flex cursor-help items-center text-amber-500"
-                                                        title="Partially overlapping approved leave requests ({{ $cellRecord->partial_overlap_count }}) are excluded from paid/unpaid totals because their daily paid/unpaid allocation cannot be determined accurately."
-                                                        aria-label="Partial overlap warning"
-                                                    >
+                                                    <span class="inline-flex cursor-help items-center text-amber-500" title="Partially overlapping approved leave requests ({{ $cellRecord->partial_overlap_count }}) are excluded from paid/unpaid totals because their daily paid/unpaid allocation cannot be determined accurately." aria-label="Partial overlap warning">
                                                         <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86l-7.4 12.82A1 1 0 003.75 18h16.5a1 1 0 00.86-1.32l-7.4-12.82a1 1 0 00-1.72 0z" />
                                                         </svg>
@@ -141,12 +133,12 @@
                                             </span>
                                         </div>
                                         <div class="flex items-center justify-between gap-3">
-                                            <span class="text-bgray-500 dark:text-bgray-400">Used Unpaid:</span>
-                                            <span class="tabular-nums text-bgray-800 dark:text-bgray-200">{{ $formatDays($cellRecord->used_unpaid_days) }}</span>
+                                            <span class="text-bgray-600 dark:text-bgray-300">Used Unpaid:</span>
+                                            <span class="tabular-nums text-bgray-800 dark:text-bgray-300">{{ $formatDays($cellRecord->used_unpaid_days) }}</span>
                                         </div>
                                         <div class="flex items-center justify-between gap-3">
-                                            <span class="text-bgray-500 dark:text-bgray-400">Pending:</span>
-                                            <span class="tabular-nums text-bgray-800 dark:text-bgray-200">{{ $formatDays($cellRecord->pending_days) }}</span>
+                                            <span class="text-bgray-600 dark:text-bgray-300">Pending:</span>
+                                            <span class="tabular-nums text-bgray-800 dark:text-bgray-300">{{ $formatDays($cellRecord->pending_days) }}</span>
                                         </div>
                                         <div class="flex items-center justify-between gap-3 border-t border-gray-200 pt-1 font-bold text-bgray-900 dark:border-darkblack-400 dark:text-white">
                                             <span>Balance:</span>
@@ -162,11 +154,7 @@
                         @endforeach
                     </tr>
                 @empty
-                    <x-table-no-data
-                        :col-span="$totalColumns"
-                        message="No leave balance records found."
-                        sub-message="Try adjusting your filters or selected leave period."
-                    />
+                    <x-table-no-data :col-span="$totalColumns" message="No leave balance records found." sub-message="Try adjusting your filters or selected leave period." />
                 @endforelse
             </tbody>
         </table>
