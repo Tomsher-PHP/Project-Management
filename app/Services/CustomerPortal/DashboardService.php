@@ -3,7 +3,6 @@
 namespace App\Services\CustomerPortal;
 
 use App\Models\Customer;
-use App\Models\Project;
 use App\Models\ProjectCategory;
 use App\Models\ProjectServiceType;
 use App\Models\ProjectStatus;
@@ -54,18 +53,18 @@ class DashboardService
             ->whereNotNull('projects.project_category_ids')
             ->pluck('projects.project_category_ids')
             ->flatten()
-            ->filter(fn ($id) => is_numeric($id))
-            ->map(fn ($id) => (int) $id)
+            ->filter(fn($id) => is_numeric($id))
+            ->map(fn($id) => (int) $id)
             ->unique()
             ->values();
 
         $projectCategories = $categoryIds->isNotEmpty()
             ? ProjectCategory::query()
-                ->where('is_active', true)
-                ->whereIn('id', $categoryIds)
-                ->orderBy('sort_order')
-                ->orderBy('name')
-                ->get(['id', 'name'])
+            ->where('is_active', true)
+            ->whereIn('id', $categoryIds)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get(['id', 'name'])
             : collect();
 
         return [
@@ -136,15 +135,10 @@ class DashboardService
      * @param  array<int, int>  $categoryIds
      * @return array{labels: array<int, int>, data: array<int, int>}
      */
-    public function getProjectsCountChartData(
-        Customer $customer,
-        array $statusIds = [],
-        ?int $month = null,
-        ?string $projectFlow = null,
-        array $categoryIds = [],
-    ): array {
+    public function getProjectsCountChartData(Customer $customer, array $statusIds = [], ?int $month = null, ?string $projectFlow = null, array $categoryIds = []): array
+    {
         $query = $this->projectService->baseCustomerQuery($customer)
-            ->whereNotNull('projects.start_date');
+            ->whereNotNull('projects.created_at');
 
         if (! empty($projectFlow) && in_array(strtolower($projectFlow), ['agile', 'linear'], true)) {
             $query->where('projects.project_flow', strtolower($projectFlow));
@@ -163,7 +157,7 @@ class DashboardService
         }
 
         if ($month !== null && $month >= 1 && $month <= 12) {
-            $query->whereMonth('projects.start_date', $month);
+            $query->whereMonth('projects.created_at', $month);
         }
 
         if (! empty($statusIds)) {
@@ -171,9 +165,9 @@ class DashboardService
         }
 
         $results = $query
-            ->selectRaw('YEAR(projects.start_date) as year, COUNT(projects.id) as count')
-            ->groupByRaw('YEAR(projects.start_date)')
-            ->orderByRaw('YEAR(projects.start_date) ASC')
+            ->selectRaw('YEAR(projects.created_at) as year, COUNT(projects.id) as count')
+            ->groupByRaw('YEAR(projects.created_at)')
+            ->orderByRaw('YEAR(projects.created_at) ASC')
             ->get();
 
         $labels = [];
@@ -299,10 +293,10 @@ class DashboardService
 
         $serviceTypes = $serviceTypeCounts->isNotEmpty()
             ? ServiceType::withTrashed()
-                ->whereIn('id', $serviceTypeCounts->keys())
-                ->orderBy('sort_order')
-                ->orderBy('name')
-                ->get(['id', 'name', 'code', 'color'])
+            ->whereIn('id', $serviceTypeCounts->keys())
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get(['id', 'name', 'code', 'color'])
             : collect();
 
         $assignedProjectIds = ProjectServiceType::query()

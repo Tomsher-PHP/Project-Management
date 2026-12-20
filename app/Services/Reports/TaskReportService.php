@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Reports\Concerns\ResolvesTeamUserFilters;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -22,6 +23,12 @@ class TaskReportService
 
     public function normalizeRequestFilters(Request $request): void
     {
+        $projectIds = $this->resolveSelectedProjectIds($request);
+
+        if ($projectIds !== [] && ! $request->has('project_id')) {
+            $request->merge(['project_id' => $projectIds]);
+        }
+
         if ($this->hasExplicitUserFilter($request)) {
             $request->merge([
                 'current_assignee_id' => $this->getSelectedUserIds($request),
@@ -70,6 +77,7 @@ class TaskReportService
         return $query->where(function (Builder $taskQuery) use ($user) {
             $taskQuery
                 ->where('tasks.current_assignee_id', $user->id)
+                ->orWhere('tasks.added_by', $user->id)
                 ->orWhereHas('project.teamLeader', function (Builder $teamLeaderQuery) use ($user) {
                     $teamLeaderQuery->whereKey($user->id);
                 })
@@ -170,6 +178,9 @@ class TaskReportService
 
     public function getProjects(Request $request): Collection
     {
+        $search = trim((string) $request->input('q', ''));
+        $escapedSearch = addcslashes($search, '%_\\');
+
         $projectIds = $this->baseVisibleQuery($request)
             ->distinct()
             ->pluck('project_id')
@@ -183,6 +194,26 @@ class TaskReportService
         return Project::query()
             ->withTrashed()
             ->whereIn('id', $projectIds)
+            ->when($search !== '', function ($query) use ($escapedSearch) {
+                $query->where('name', 'like', "%{$escapedSearch}%");
+            })
+            ->select('id', 'name')
+            ->orderBy('name')
+            ->limit(50)
+            ->get();
+    }
+
+    public function getSelectedProjects(Request $request): Collection
+    {
+        $projectIds = $this->resolveSelectedProjectIds($request);
+
+        if ($projectIds === []) {
+            return collect();
+        }
+
+        return Project::query()
+            ->withTrashed()
+            ->whereIn('id', $projectIds)
             ->select('id', 'name')
             ->orderBy('name')
             ->get();
@@ -190,6 +221,10 @@ class TaskReportService
 
     public function getMilestones(Request $request): Collection
     {
+        if ($this->resolveSelectedProjectIds($request) === []) {
+            return collect();
+        }
+
         $milestoneIds = $this->filterOptionsTaskQuery($request)
             ->whereNotNull('project_milestone_id')
             ->distinct()
@@ -203,22 +238,21 @@ class TaskReportService
 
         return ProjectMilestone::query()
             ->withTrashed()
-            ->with(['project' => fn($query) => $query->withTrashed()->select('id', 'name')])
             ->whereIn('id', $milestoneIds)
             ->select('id', 'project_id', 'name')
             ->orderBy('name')
-            ->get()
-            ->map(fn(ProjectMilestone $milestone) => (object) [
-                'id' => $milestone->id,
-                'name' => collect([
-                    $milestone->project?->name,
-                    $milestone->name,
-                ])->filter()->implode(' / '),
-            ]);
+            ->get();
     }
 
     public function getSprints(Request $request): Collection
     {
+        if (
+            $this->resolveSelectedProjectIds($request) === [] ||
+            $this->normalizeIds($request->input('project_milestone_id', [])) === []
+        ) {
+            return collect();
+        }
+
         $sprintIds = $this->filterOptionsTaskQuery($request)
             ->whereNotNull('project_sprint_id')
             ->distinct()
@@ -232,22 +266,10 @@ class TaskReportService
 
         return ProjectSprint::query()
             ->withTrashed()
-            ->with([
-                'project' => fn($query) => $query->withTrashed()->select('id', 'name'),
-                'projectMilestone' => fn($query) => $query->withTrashed()->select('id', 'name'),
-            ])
             ->whereIn('id', $sprintIds)
             ->select('id', 'project_id', 'project_milestone_id', 'name')
             ->orderBy('name')
-            ->get()
-            ->map(fn(ProjectSprint $sprint) => (object) [
-                'id' => $sprint->id,
-                'name' => collect([
-                    $sprint->project?->name,
-                    $sprint->projectMilestone?->name,
-                    $sprint->name,
-                ])->filter()->implode(' / '),
-            ]);
+            ->get();
     }
 
     public function getAssignees(Request $request): Collection
@@ -379,12 +401,21 @@ class TaskReportService
         return $columns !== [] ? $columns : $allowedColumns;
     }
 
+    protected function resolveSelectedProjectIds(Request $request): array
+    {
+        return collect(['project_id', 'project_ids'])
+            ->flatMap(fn(string $key) => $this->normalizeIds($request->input($key, [])))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
     protected function filterOptionsTaskQuery(Request $request): Builder
     {
         $query = $this->baseVisibleQuery($request);
         $filters = $request->all();
 
-        $projectIds = $this->normalizeIds($filters['project_id'] ?? []);
+        $projectIds = $this->resolveSelectedProjectIds($request);
 
         if ($projectIds !== []) {
             $query->whereIn('tasks.project_id', $projectIds);
@@ -463,6 +494,40 @@ class TaskReportService
                 '<=',
                 $filters['due_date_end']
             );
+        }
+
+        $appTimezone = (string) config('constants.timezone', config('app.timezone', 'UTC'));
+        $dbTimezone = (string) config('app.timezone', 'UTC');
+
+        if (filled($filters['completed_start_date'] ?? null)) {
+            $completedStart = $this->parseFilterDate($filters['completed_start_date'], $appTimezone);
+
+            if ($completedStart) {
+                $query->where('tasks.completed_at', '>=', $completedStart->startOfDay()->timezone($dbTimezone));
+            }
+        }
+
+        if (filled($filters['completed_end_date'] ?? null)) {
+            $completedEnd = $this->parseFilterDate($filters['completed_end_date'], $appTimezone);
+
+            if ($completedEnd) {
+                $query->where('tasks.completed_at', '<=', $completedEnd->endOfDay()->timezone($dbTimezone));
+            }
+        }
+
+        $productivityUserIds = $this->normalizeIds($filters['productivity_user_id'] ?? []);
+
+        if ($productivityUserIds !== []) {
+            $query->whereExists(function ($subQuery) use ($productivityUserIds) {
+                $subQuery->selectRaw('1')
+                    ->from('task_time_logs')
+                    ->whereColumn('task_time_logs.task_id', 'tasks.id')
+                    ->whereIn('task_time_logs.user_id', $productivityUserIds)
+                    ->where('task_time_logs.is_approved', true)
+                    ->where('task_time_logs.is_running', false)
+                    ->groupBy('task_time_logs.task_id', 'task_time_logs.user_id')
+                    ->havingRaw('COALESCE(SUM(task_time_logs.duration_seconds), 0) > 0');
+            });
         }
 
         /**
@@ -658,5 +723,37 @@ class TaskReportService
             $this->getVisibleAssigneeIds($request),
             $teamUserIds
         ));
+    }
+
+    protected function parseFilterDate(mixed $value, string $timezone): ?Carbon
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        $rawValue = trim($value);
+        $formats = collect([
+            'Y-m-d',
+            (string) config('constants.date_format', 'Y-m-d'),
+            'd-M-Y',
+        ])
+            ->merge(config('constants.date_formats', []))
+            ->filter(fn($format) => is_string($format) && $format !== '')
+            ->unique()
+            ->values();
+
+        foreach ($formats as $format) {
+            try {
+                $date = Carbon::createFromFormat($format, $rawValue, $timezone);
+            } catch (\Throwable) {
+                continue;
+            }
+
+            if ($date && $date->format($format) === $rawValue) {
+                return $date->startOfDay();
+            }
+        }
+
+        return null;
     }
 }

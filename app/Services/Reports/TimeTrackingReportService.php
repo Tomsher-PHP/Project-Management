@@ -3,6 +3,7 @@
 namespace App\Services\Reports;
 
 use App\Exports\TimeTrackingReportExport;
+use App\Models\Project;
 use App\Models\ProjectMilestone;
 use App\Models\ProjectSprint;
 use App\Models\TaskTimeLog;
@@ -20,6 +21,9 @@ use Maatwebsite\Excel\Facades\Excel;
 class TimeTrackingReportService
 {
     use ResolvesTeamUserFilters;
+
+    /** @var array<int, array<int, int>> */
+    protected array $accessibleUserIdsCache = [];
 
     protected const EXPORTABLE_COLUMNS = [
         'project' => 'Project',
@@ -45,9 +49,9 @@ class TimeTrackingReportService
     protected function baseQuery(Request $request, array $excludedFilters = []): Builder
     {
         $dateRange = $this->resolveStartedAtDateRange($request);
-        $projectIds = in_array('project_id', $excludedFilters, true)
+        $projectIds = $this->shouldExcludeAnyFilter($excludedFilters, ['project_id', 'project_ids'])
             ? []
-            : $this->resolveFilterIds($request, ['project_id']);
+            : $this->resolveFilterIds($request, ['project_id', 'project_ids']);
         $taskIds = in_array('task_id', $excludedFilters, true)
             ? []
             : $this->resolveFilterIds($request, ['task_id']);
@@ -148,18 +152,39 @@ class TimeTrackingReportService
 
     public function getTotalSeconds(Request $request)
     {
-        return round($this->query($request)->sum('duration_seconds'));
+        return round($this->baseQuery($request)->sum('duration_seconds'));
     }
 
     public function getFilterProjects(Request $request): Collection
     {
-        return $this->baseQuery($request, ['project_id'])
+        $search = trim((string) $request->input('q', ''));
+        $escapedSearch = addcslashes($search, '%_\\');
+
+        return $this->baseQuery($request, ['project_id', 'project_ids'])
             ->join('tasks', 'tasks.id', '=', 'task_time_logs.task_id')
             ->join('projects', 'projects.id', '=', 'tasks.project_id')
+            ->when($search !== '', function ($query) use ($escapedSearch) {
+                $query->where('projects.name', 'like', "%{$escapedSearch}%");
+            })
             ->select('projects.id', 'projects.name')
             ->distinct()
             ->orderBy('projects.name')
+            ->limit(50)
             ->get();
+    }
+
+    public function getSelectedFilterProjects(Request $request): Collection
+    {
+        $projectIds = $this->resolveFilterIds($request, ['project_id', 'project_ids']);
+
+        if ($projectIds === []) {
+            return collect();
+        }
+
+        return Project::query()
+            ->whereIn('id', $projectIds)
+            ->orderBy('name')
+            ->get(['id', 'name']);
     }
 
     public function getFilterUsers(Request $request): Collection
@@ -174,10 +199,14 @@ class TimeTrackingReportService
 
     public function getFilterMilestones(Request $request): Collection
     {
+        if ($this->resolveFilterIds($request, ['project_id', 'project_ids']) === []) {
+            return collect();
+        }
+
         $milestoneIds = $this->baseQuery($request, ['project_milestone_id', 'milestone_id'])
             ->join('tasks', 'tasks.id', '=', 'task_time_logs.task_id')
             ->leftJoin('project_sprints', 'project_sprints.id', '=', 'tasks.project_sprint_id')
-            ->selectRaw('COALESCE(tasks.project_milestone_id, project_sprints.project_milestone_id) as milestone_id')
+            ->selectRaw('DISTINCT COALESCE(tasks.project_milestone_id, project_sprints.project_milestone_id) as milestone_id')
             ->pluck('milestone_id')
             ->filter()
             ->map(fn($id) => (int) $id)
@@ -186,24 +215,25 @@ class TimeTrackingReportService
 
         return $milestoneIds->isEmpty()
             ? collect()
-            : ProjectMilestone::with('project:id,name')
+            : ProjectMilestone::query()
             ->whereIn('id', $milestoneIds)
             ->orderBy('name')
-            ->get(['id', 'project_id', 'name'])
-            ->map(fn($milestone) => (object) [
-                'id' => $milestone->id,
-                'project_id' => $milestone->project_id,
-                'name' => $milestone->project?->name
-                    ? "{$milestone->project->name} / {$milestone->name}"
-                    : $milestone->name,
-            ]);
+            ->get(['id', 'project_id', 'name']);
     }
 
     public function getFilterSprints(Request $request): Collection
     {
+        if (
+            $this->resolveFilterIds($request, ['project_id', 'project_ids']) === [] ||
+            $this->resolveFilterIds($request, ['project_milestone_id', 'milestone_id']) === []
+        ) {
+            return collect();
+        }
+
         $sprintIds = $this->baseQuery($request, ['project_sprint_id', 'sprint_id'])
             ->join('tasks', 'tasks.id', '=', 'task_time_logs.task_id')
             ->whereNotNull('tasks.project_sprint_id')
+            ->distinct()
             ->pluck('tasks.project_sprint_id')
             ->map(fn($id) => (int) $id)
             ->unique()
@@ -211,20 +241,10 @@ class TimeTrackingReportService
 
         return $sprintIds->isEmpty()
             ? collect()
-            : ProjectSprint::with(['project:id,name', 'projectMilestone:id,name'])
+            : ProjectSprint::query()
             ->whereIn('id', $sprintIds)
             ->orderBy('name')
-            ->get(['id', 'project_id', 'project_milestone_id', 'name'])
-            ->map(fn($sprint) => (object) [
-                'id' => $sprint->id,
-                'project_id' => $sprint->project_id,
-                'project_milestone_id' => $sprint->project_milestone_id,
-                'name' => collect([
-                    $sprint->project?->name,
-                    $sprint->projectMilestone?->name,
-                    $sprint->name,
-                ])->filter()->implode(' / '),
-            ]);
+            ->get(['id', 'project_id', 'project_milestone_id', 'name']);
     }
 
     public function shouldShowBreakRows(Request $request): bool
@@ -334,10 +354,16 @@ class TimeTrackingReportService
             return [];
         }
 
-        return User::query()
+        $userId = (int) $user->id;
+
+        if (isset($this->accessibleUserIdsCache[$userId])) {
+            return $this->accessibleUserIdsCache[$userId];
+        }
+
+        return $this->accessibleUserIdsCache[$userId] = User::query()
             ->accessibleBy($user)
             ->pluck('users.id')
-            ->push($user->id)
+            ->push($userId)
             ->map(fn($id) => (int) $id)
             ->filter(fn(int $id) => $id > 0)
             ->unique()
@@ -348,7 +374,12 @@ class TimeTrackingReportService
     protected function resolveScopedFilters(Request $request): array
     {
         $filters = $request->all();
+        $selectedProjectIds = $this->resolveFilterIds($request, ['project_id', 'project_ids']);
         $selectedUserIds = $this->getSanitizedSelectedUserIds($request);
+
+        if ($selectedProjectIds !== []) {
+            $filters['project_id'] = $selectedProjectIds;
+        }
 
         if ($request->has('user_id')) {
             $filters['user_id'] = $selectedUserIds;

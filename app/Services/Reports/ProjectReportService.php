@@ -243,6 +243,47 @@ class ProjectReportService
         return $project;
     }
 
+    public function getFilterProjects(Request $request): Collection
+    {
+        $selectedFlows = array_values(array_filter((array) $request->input('project_flow', [])));
+        $search = trim((string) $request->input('q', ''));
+        $escapedSearch = addcslashes($search, '%_\\');
+
+        return Project::select('id', 'name')
+            ->accessibleBy(auth()->user())
+            ->when($selectedFlows !== [], function ($query) use ($selectedFlows) {
+                $query->whereIn('project_flow', $selectedFlows);
+            })
+            ->when($search !== '', function ($query) use ($escapedSearch) {
+                $query->where('name', 'like', "%{$escapedSearch}%");
+            })
+            ->orderBy('name')
+            ->limit(50)
+            ->get();
+    }
+
+    public function getSelectedFilterProjects(Request $request): Collection
+    {
+        $projectIds = collect($request->input('id', []))
+            ->flatten()
+            ->filter(fn($value) => filled($value))
+            ->map(fn($value) => (int) $value)
+            ->filter(fn(int $value) => $value > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($projectIds === []) {
+            return collect();
+        }
+
+        return Project::select('id', 'name')
+            ->accessibleBy(auth()->user())
+            ->whereIn('id', $projectIds)
+            ->orderBy('name')
+            ->get();
+    }
+
     protected function filteredProjectQuery(Request $request): Builder
     {
         $filters = $request->all();

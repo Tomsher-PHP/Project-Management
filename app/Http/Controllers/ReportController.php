@@ -20,6 +20,8 @@ use App\Services\Reports\ProjectReportService;
 use App\Services\Reports\SprintReportService;
 use App\Services\Reports\TaskReportService;
 use App\Services\Reports\TimeTrackingReportService;
+use App\Services\TaskFilterService;
+use App\Services\TaskQueryService;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -95,14 +97,7 @@ class ReportController extends Controller
         $serviceTypes = ServiceType::active()->orderBy('sort_order', 'asc')->get();
         $projectCategories = ProjectCategory::orderBy('name', 'asc')->get();
 
-        // Project dropdown filter
-        $projectsFilter = Project::select('id', 'name')
-            ->accessibleBy(auth()->user())
-            ->when(!empty($selectedFlows), function ($query) use ($selectedFlows) {
-                $query->whereIn('project_flow', $selectedFlows);
-            })
-            ->orderBy('name')
-            ->get();
+        $selectedProjects = $this->projectReportService->getSelectedFilterProjects($request);
 
         $columns = $this->projectReportService->getColumnLabels();
         $columns['actions'] = 'Actions';
@@ -119,11 +114,23 @@ class ReportController extends Controller
             'types',
             'serviceTypes',
             'projectCategories',
-            'projectsFilter',
+            'selectedProjects',
             'columns',
             'canViewCustomerColumns',
             'projectStats'
         ));
+    }
+
+    public function projectFilterProjects(Request $request)
+    {
+        $projects = $this->projectReportService->getFilterProjects($request);
+
+        return response()->json($projects->map(fn($project) => [
+            'id' => $project->id,
+            'value' => (string) $project->id,
+            'name' => $project->name,
+            'text' => $project->name,
+        ])->values());
     }
 
     // PROJECT REPORT EXPORT
@@ -158,7 +165,7 @@ class ReportController extends Controller
         $perPage = (int) $request->input('per_page', config('constants.per_page_count'));
 
         $milestones = $this->milestoneReportService->getMilestones($request, $perPage);
-        $projects = $this->milestoneReportService->getProjects($request);
+        $selectedProjects = $this->milestoneReportService->getSelectedProjects($request);
         $owners = $this->milestoneReportService->getOwners($request);
         $statuses = $this->milestoneReportService->getStatuses();
         $columns = $this->milestoneReportService->getColumnLabels();
@@ -167,7 +174,7 @@ class ReportController extends Controller
         return view('reports.milestone', compact(
             'milestones',
             'perPage',
-            'projects',
+            'selectedProjects',
             'owners',
             'statuses',
             'columns',
@@ -175,9 +182,22 @@ class ReportController extends Controller
         ));
     }
 
+    public function milestoneFilterProjects(Request $request)
+    {
+        $projects = $this->milestoneReportService->getProjects($request);
+
+        return response()->json($projects->map(fn($project) => [
+            'id' => $project->id,
+            'value' => (string) $project->id,
+            'name' => $project->name,
+            'text' => $project->name,
+        ])->values());
+    }
+
     // MILESTONE REPORT EXPORT
     public function milestoneExport(Request $request)
     {
+        $this->milestoneReportService->normalizeRequestFilters($request);
         $milestones = $this->milestoneReportService->exportMilestones($request);
         $columns = $this->milestoneReportService->resolveExportColumns($request);
         $generatedAt = now((string) config('constants.timezone', config('app.timezone')));
@@ -207,7 +227,7 @@ class ReportController extends Controller
         $perPage = (int) $request->input('per_page', config('constants.per_page_count'));
 
         $sprints = $this->sprintReportService->getSprints($request, $perPage);
-        $projects = $this->sprintReportService->getProjects($request);
+        $selectedProjects = $this->sprintReportService->getSelectedProjects($request);
         $milestones = $this->sprintReportService->getMilestones($request);
         $statuses = $this->sprintReportService->getStatuses();
         $columns = $this->sprintReportService->getColumnLabels();
@@ -216,7 +236,7 @@ class ReportController extends Controller
         return view('reports.sprint', compact(
             'sprints',
             'perPage',
-            'projects',
+            'selectedProjects',
             'milestones',
             'statuses',
             'columns',
@@ -224,9 +244,22 @@ class ReportController extends Controller
         ));
     }
 
+    public function sprintFilterProjects(Request $request)
+    {
+        $projects = $this->sprintReportService->getProjects($request);
+
+        return response()->json($projects->map(fn($project) => [
+            'id' => $project->id,
+            'value' => (string) $project->id,
+            'name' => $project->name,
+            'text' => $project->name,
+        ])->values());
+    }
+
     // SPRINT REPORT EXPORT
     public function sprintExport(Request $request)
     {
+        $this->sprintReportService->normalizeRequestFilters($request);
         $sprints = $this->sprintReportService->exportSprints($request);
         $columns = $this->sprintReportService->resolveExportColumns($request);
         $generatedAt = now((string) config('constants.timezone', config('app.timezone')));
@@ -257,7 +290,7 @@ class ReportController extends Controller
         $this->taskReportService->normalizeRequestFilters($request);
 
         $tasks = $this->taskReportService->getTasks($request, $perPage);
-        $projects = $this->taskReportService->getProjects($request);
+        $selectedProjects = $this->taskReportService->getSelectedProjects($request);
         $projectMilestones = $this->taskReportService->getMilestones($request);
         $projectSprints = $this->taskReportService->getSprints($request);
         $assignees = $this->taskReportService->getAssignees($request);
@@ -274,7 +307,7 @@ class ReportController extends Controller
             'perPage' => $perPage,
             'columns' => $columns,
             'taskStats' => $taskStats,
-            'projects' => $projects,
+            'selectedProjects' => $selectedProjects,
             'projectMilestones' => $projectMilestones,
             'projectSprints' => $projectSprints,
             'assignees' => $assignees,
@@ -315,6 +348,97 @@ class ReportController extends Controller
         return $this->taskReportExport($request);
     }
 
+    public function taskFilterProjects(Request $request)
+    {
+        $this->taskReportService->normalizeRequestFilters($request);
+
+        $projects = $this->taskReportService->getProjects($request);
+
+        return response()->json($projects->map(fn($project) => [
+            'id' => $project->id,
+            'value' => (string) $project->id,
+            'name' => $project->name,
+            'text' => $project->name,
+        ])->values());
+    }
+
+    public function filterProjects(Request $request)
+    {
+        $reportType = (string) $request->input('report', 'tasks');
+        $search = (string) $request->input('q', '');
+
+        if ($reportType === 'tasks') {
+            $baseQuery = app(TaskQueryService::class)->baseQuery($request->user());
+            $projects = app(TaskFilterService::class)->searchProjects($baseQuery, $search);
+        } elseif ($reportType === 'time_tracking') {
+            $this->applyDefaultThisMonthDateFilter($request, 'start_date', 'end_date');
+            $projects = app(TimeTrackingReportService::class)->getFilterProjects($request);
+        } elseif ($reportType === 'task') {
+            $this->taskReportService->normalizeRequestFilters($request);
+            $projects = $this->taskReportService->getProjects($request);
+        } elseif ($reportType === 'project') {
+            $projects = $this->projectReportService->getFilterProjects($request);
+        } elseif ($reportType === 'milestone') {
+            $projects = $this->milestoneReportService->getProjects($request);
+        } elseif ($reportType === 'sprint') {
+            $projects = $this->sprintReportService->getProjects($request);
+        } elseif ($reportType === 'productivity') {
+            $this->applyDefaultThisMonthDateFilter($request, 'from_date', 'to_date');
+            $projects = app(ProductivityReportService::class)->getFilterProjects($request);
+        } else {
+            $projects = collect();
+        }
+
+        return response()->json($projects->map(fn($project) => [
+            'id' => $project->id,
+            'value' => (string) $project->id,
+            'name' => $project->name,
+            'text' => $project->name,
+        ])->values());
+    }
+
+    public function filterMilestones(Request $request)
+    {
+        $reportType = (string) $request->input('report', 'time_tracking');
+
+        if ($reportType === 'tasks') {
+            $baseQuery = app(TaskQueryService::class)->baseQuery($request->user());
+            $milestones = app(TaskFilterService::class)->getMilestonesForProjects($baseQuery, $request);
+        } elseif ($reportType === 'task') {
+            $this->taskReportService->normalizeRequestFilters($request);
+            $milestones = $this->taskReportService->getMilestones($request);
+        } elseif ($reportType === 'sprint') {
+            $milestones = $this->sprintReportService->getMilestones($request);
+        } else {
+            $this->applyDefaultThisMonthDateFilter($request, 'start_date', 'end_date');
+            $milestones = app(TimeTrackingReportService::class)->getFilterMilestones($request);
+        }
+
+        return response()->json([
+            'milestones' => $milestones->values(),
+        ]);
+    }
+
+    public function filterSprints(Request $request)
+    {
+        $reportType = (string) $request->input('report', 'time_tracking');
+
+        if ($reportType === 'tasks') {
+            $baseQuery = app(TaskQueryService::class)->baseQuery($request->user());
+            $sprints = app(TaskFilterService::class)->getSprintsForMilestones($baseQuery, $request);
+        } elseif ($reportType === 'task') {
+            $this->taskReportService->normalizeRequestFilters($request);
+            $sprints = $this->taskReportService->getSprints($request);
+        } else {
+            $this->applyDefaultThisMonthDateFilter($request, 'start_date', 'end_date');
+            $sprints = app(TimeTrackingReportService::class)->getFilterSprints($request);
+        }
+
+        return response()->json([
+            'sprints' => $sprints->values(),
+        ]);
+    }
+
     /** ============ Performance::Time Tracking ============ */
 
     // TIME TRACKING REPORT
@@ -335,7 +459,7 @@ class ReportController extends Controller
         $reports = $reportService->getReports($request, $perPage);
         $displayRows = $reportService->buildDisplayRows($reports, $request);
 
-        $projects = $reportService->getFilterProjects($request);
+        $selectedProjects = $reportService->getSelectedFilterProjects($request);
         $projectMilestones = $reportService->getFilterMilestones($request);
         $projectSprints = $reportService->getFilterSprints($request);
         $users = $reportService->getFilterUsers($request);
@@ -383,7 +507,7 @@ class ReportController extends Controller
 
         return view('reports.time-tracking', compact(
             'reports',
-            'projects',
+            'selectedProjects',
             'projectMilestones',
             'projectSprints',
             'users',
@@ -402,6 +526,20 @@ class ReportController extends Controller
     public function timeTrackingExport(Request $request)
     {
         return app(TimeTrackingReportService::class)->export($request);
+    }
+
+    public function timeTrackingFilterProjects(Request $request)
+    {
+        $this->applyDefaultThisMonthDateFilter($request, 'start_date', 'end_date');
+
+        $projects = app(TimeTrackingReportService::class)->getFilterProjects($request);
+
+        return response()->json($projects->map(fn($project) => [
+            'id' => $project->id,
+            'value' => (string) $project->id,
+            'name' => $project->name,
+            'text' => $project->name,
+        ])->values());
     }
 
     /** ============ Performance::Break Work ============ */
@@ -504,6 +642,20 @@ class ReportController extends Controller
     {
         $reportService = app(ProductivityReportService::class);
         return $reportService->export($request);
+    }
+
+    public function productivityFilterProjects(Request $request)
+    {
+        $this->applyDefaultThisMonthDateFilter($request, 'from_date', 'to_date');
+
+        $projects = app(ProductivityReportService::class)->getFilterProjects($request);
+
+        return response()->json($projects->map(fn($project) => [
+            'id' => $project->id,
+            'value' => (string) $project->id,
+            'name' => $project->name,
+            'text' => $project->name,
+        ])->values());
     }
 
     /**

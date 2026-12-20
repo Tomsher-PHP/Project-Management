@@ -20,19 +20,43 @@ class LeaveBalanceReportService
     protected const ALLOWED_PER_PAGE = [5, 10, 15, 20, 30, 50, 100, 250, 500];
 
     /**
-     * Retrieve paginated Leave Balance Report rows for the given filters.
+     * Retrieve Leave Balance Report rows paginated by user for the given filters.
      */
     public function getReportData(array $filters = []): LengthAwarePaginator
     {
         $perPage = $this->resolvePerPage($filters);
+        $userSortDir = ($filters['sort_by'] ?? null) === 'user'
+            && strtolower((string) ($filters['sort_dir'] ?? 'asc')) === 'desc'
+            ? 'desc'
+            : 'asc';
 
-        $query = $this->buildReportQuery($filters);
-        $this->applySorting($query, $filters);
+        $baseQuery = $this->buildReportQuery($filters);
 
-        $paginator = $query->paginate($perPage);
+        $paginator = DB::query()
+            ->fromSub($baseQuery, 'report_rows')
+            ->select('report_rows.user_id', 'report_rows.employee_name')
+            ->groupBy('report_rows.user_id', 'report_rows.employee_name')
+            ->orderBy('report_rows.employee_name', $userSortDir)
+            ->orderBy('report_rows.user_id', $userSortDir)
+            ->paginate($perPage);
+
+        $pageUserIds = $paginator->getCollection()
+            ->pluck('user_id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
+
+        if ($pageUserIds === []) {
+            $paginator->setCollection(collect());
+
+            return $paginator;
+        }
+
+        $rowsQuery = $this->buildReportQuery($filters)
+            ->whereIn('users.id', $pageUserIds);
+        $this->applySorting($rowsQuery, $filters);
 
         $paginator->setCollection(
-            $paginator->getCollection()->map(fn (object $row) => $this->formatReportRow($row))
+            $rowsQuery->get()->map(fn (object $row) => $this->formatReportRow($row))
         );
 
         return $paginator;

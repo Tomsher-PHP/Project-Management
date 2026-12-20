@@ -13,7 +13,9 @@ use App\Models\UserLeaveBalance;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\RichText\RichText;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
@@ -130,7 +132,7 @@ class LeaveBalanceReportExportTest extends TestCase
         $sheet = $spreadsheet->getActiveSheet();
         $rows = $sheet->toArray();
 
-        // Row 1: Title; Row 2: Leave Period; Row 3: Departments; Row 4: Generated At; Row 5: Spacer; Row 6: Headings; Rows 7-12: 6 Sales Rep rows
+        // Row 1: Title; Row 2: Leave Period; Row 3: Departments; Row 4: Generated At; Row 5: Spacer; Row 6: Headings; Rows 7-12: 6 Sales Rep rows (1 row per employee)
         $this->assertSame('Leave Balance Report', $rows[0][0]);
         $this->assertSame('Leave Period:', $rows[1][0]);
         $this->assertSame('Current Leave Period', $rows[1][1]);
@@ -140,32 +142,260 @@ class LeaveBalanceReportExportTest extends TestCase
 
         $this->assertCount(12, $rows);
         $this->assertSame([
+            '#',
             'Users',
-            'Employee Code',
-            'Team',
-            'Department',
-            'Leave Type',
             'Leave Period',
-            'Allocated Days',
-            'Used Paid Days',
-            'Used Unpaid Days',
-            'Pending Days',
-            'Available Balance',
+            'Annual Leave',
         ], $rows[5]);
 
         $this->assertSame('E8EEF9', $sheet->getStyle('A6')->getFill()->getStartColor()->getRGB());
-        $this->assertGreaterThanOrEqual(13.25, $sheet->getColumnDimension('A')->getWidth());
+        $this->assertGreaterThanOrEqual(22.0, $sheet->getColumnDimension('B')->getWidth());
 
-        $this->assertSame('Sales Rep 1', $rows[6][0]);
-        $this->assertSame('SAL-01', $rows[6][1]);
-        $this->assertSame('N/A', $rows[6][2]);
-        $this->assertSame('Sales', $rows[6][3]);
-        $this->assertSame('Annual Leave', $rows[6][4]);
-        $this->assertSame('01 Jan 2026 - 31 Dec 2026', $rows[6][5]);
-        $this->assertEquals(20, $rows[6][6]);
-        $this->assertEquals(1.5, $rows[6][7]);
-        $this->assertEquals(0, $rows[6][8]);
-        $this->assertEquals(0, $rows[6][9]);
-        $this->assertEquals(18.5, $rows[6][10]);
+        $this->assertEquals(1, $rows[6][0]);
+        $this->assertSame("Sales Rep 1\nSAL-01", $rows[6][1]);
+        $this->assertSame('01 Jan 2026 - 31 Dec 2026', $rows[6][2]);
+        $this->assertSame(
+            "Allocated: 20\nUsed Paid: 1.5\nUsed Unpaid: 0\nPending: 0\nBalance: 18.5",
+            $rows[6][3]
+        );
+    }
+
+    public function test_export_groups_multiple_leave_types_and_lists_differing_periods_individually(): void
+    {
+        $exporter = User::factory()->create(['name' => 'Exporter User', 'is_active' => true, 'delete_status' => false]);
+        $exporter->givePermissionTo(['reports.leave_balance_view', 'reports.leave_balance_export']);
+
+        $annual = LeaveType::create([
+            'name' => 'Annual Leave',
+            'code' => 'AL',
+            'is_paid' => true,
+            'is_active' => true,
+            'status' => true,
+            'sort_order' => 1,
+        ]);
+
+        $sick = LeaveType::create([
+            'name' => 'Sick Leave',
+            'code' => 'SL',
+            'is_paid' => true,
+            'is_active' => true,
+            'status' => true,
+            'sort_order' => 2,
+        ]);
+
+        $emp = User::factory()->create(['name' => 'Alice Smith', 'is_active' => true, 'delete_status' => false]);
+        UserDetail::create(['user_id' => $emp->id, 'employee_id' => 'EMP-01']);
+
+        UserLeaveBalance::create([
+            'user_id' => $emp->id,
+            'leave_type_id' => $annual->id,
+            'year' => 2026,
+            'valid_from' => '2026-01-01',
+            'valid_to' => '2026-12-31',
+            'yearly_entitlement' => 20,
+            'monthly_entitlement' => 5,
+            'opening_balance' => 20,
+            'carry_forward_balance' => 0,
+            'current_balance' => 17,
+            'status' => true,
+        ]);
+
+        UserLeaveBalance::create([
+            'user_id' => $emp->id,
+            'leave_type_id' => $sick->id,
+            'year' => 2026,
+            'valid_from' => '2026-04-01',
+            'valid_to' => '2027-03-31',
+            'yearly_entitlement' => 10,
+            'monthly_entitlement' => 2,
+            'opening_balance' => 10,
+            'carry_forward_balance' => 0,
+            'current_balance' => 10,
+            'status' => true,
+        ]);
+
+        $response = $this->actingAs($exporter)->get(route('reports.leave_balance.export', [
+            'employee_id' => [$emp->id],
+        ]));
+
+        $response->assertOk();
+
+        $spreadsheet = IOFactory::load($response->getFile()->getPathname());
+        $rows = $spreadsheet->getActiveSheet()->toArray();
+
+        // Header at row 6 (index 5): Title, Leave Period, Users filter, Generated At, Spacer, Headings
+        $this->assertSame(['#', 'Users', 'Leave Period', 'Annual Leave', 'Sick Leave'], $rows[5]);
+        $this->assertEquals(1, $rows[6][0]);
+        $this->assertSame("Alice Smith\nEMP-01", $rows[6][1]);
+        $this->assertSame(
+            "Annual Leave: 01 Jan 2026 - 31 Dec 2026\nSick Leave: 01 Apr 2026 - 31 Mar 2027",
+            $rows[6][2]
+        );
+        $this->assertSame(
+            "Allocated: 20\nUsed Paid: 0\nUsed Unpaid: 0\nPending: 0\nBalance: 17",
+            $rows[6][3]
+        );
+        $this->assertSame(
+            "Allocated: 10\nUsed Paid: 0\nUsed Unpaid: 0\nPending: 0\nBalance: 10",
+            $rows[6][4]
+        );
+    }
+
+    public function test_export_applies_conditional_colours_status_comments_and_numeric_index(): void
+    {
+        $exporter = User::factory()->create(['name' => 'Exporter User', 'is_active' => true, 'delete_status' => false]);
+        $exporter->givePermissionTo(['reports.leave_balance_view', 'reports.leave_balance_export']);
+
+        $annual = LeaveType::create([
+            'name' => 'Annual Leave',
+            'code' => 'AL',
+            'is_paid' => true,
+            'is_active' => true,
+            'status' => true,
+            'sort_order' => 1,
+        ]);
+        $sick = LeaveType::create([
+            'name' => 'Sick Leave',
+            'code' => 'SL',
+            'is_paid' => true,
+            'is_active' => true,
+            'status' => true,
+            'sort_order' => 2,
+        ]);
+        $unpaid = LeaveType::create([
+            'name' => 'Unpaid Leave',
+            'code' => 'UL',
+            'is_paid' => false,
+            'is_active' => true,
+            'status' => true,
+            'sort_order' => 3,
+        ]);
+        $comp = LeaveType::create([
+            'name' => 'Comp Off',
+            'code' => 'CO',
+            'is_paid' => true,
+            'is_active' => true,
+            'status' => true,
+            'sort_order' => 4,
+        ]);
+
+        $emp = User::factory()->create(['name' => 'Status Tester', 'is_active' => true, 'delete_status' => false]);
+        UserDetail::create(['user_id' => $emp->id, 'employee_id' => 'ST-01']);
+
+        // 1) Annual: Allocated > 0, Used Paid > 0, Used Unpaid > 0, Pending > 0, Balance > 0
+        UserLeaveBalance::create([
+            'user_id' => $emp->id,
+            'leave_type_id' => $annual->id,
+            'year' => 2026,
+            'valid_from' => '2026-01-01',
+            'valid_to' => '2026-12-31',
+            'yearly_entitlement' => 20,
+            'monthly_entitlement' => 5,
+            'opening_balance' => 20,
+            'carry_forward_balance' => 0,
+            'current_balance' => 14,
+            'status' => true,
+        ]);
+        LeaveRequest::create([
+            'user_id' => $emp->id,
+            'leave_type_id' => $annual->id,
+            'type' => 'full_day',
+            'requested_from_date' => '2026-05-01',
+            'requested_to_date' => '2026-05-04',
+            'duration' => 4,
+            'approved_from_date' => '2026-05-01',
+            'approved_to_date' => '2026-05-04',
+            'approved_duration' => 4,
+            'paid_days' => 3,
+            'unpaid_days' => 1,
+            'status' => 'approved',
+        ]);
+        LeaveRequest::create([
+            'user_id' => $emp->id,
+            'leave_type_id' => $annual->id,
+            'type' => 'full_day',
+            'requested_from_date' => '2026-09-01',
+            'requested_to_date' => '2026-09-02',
+            'duration' => 2,
+            'status' => 'pending',
+        ]);
+
+        // 2) Sick: Allocated > 0 and Balance = 0 -> Fully Utilised (Red)
+        UserLeaveBalance::create([
+            'user_id' => $emp->id,
+            'leave_type_id' => $sick->id,
+            'year' => 2026,
+            'valid_from' => '2026-01-01',
+            'valid_to' => '2026-12-31',
+            'yearly_entitlement' => 5,
+            'monthly_entitlement' => 5,
+            'opening_balance' => 5,
+            'carry_forward_balance' => 0,
+            'current_balance' => 0,
+            'status' => true,
+        ]);
+
+        // 3) Unpaid: Balance < 0 -> Red, no status label
+        UserLeaveBalance::create([
+            'user_id' => $emp->id,
+            'leave_type_id' => $unpaid->id,
+            'year' => 2026,
+            'valid_from' => '2026-01-01',
+            'valid_to' => '2026-12-31',
+            'yearly_entitlement' => 0,
+            'monthly_entitlement' => 0,
+            'opening_balance' => 0,
+            'carry_forward_balance' => 0,
+            'current_balance' => -2,
+            'status' => true,
+        ]);
+
+        // 4) Comp Off: No allocation record -> Grey, Not Allocated
+
+        $response = $this->actingAs($exporter)->get(route('reports.leave_balance.export', [
+            'employee_id' => [$emp->id],
+        ]));
+
+        $response->assertOk();
+
+        $spreadsheet = IOFactory::load($response->getFile()->getPathname());
+        $sheet = $spreadsheet->getActiveSheet();
+
+        $headings = $sheet->toArray()[5];
+        $colFor = static fn (string $name): string => \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(
+            array_search($name, $headings, true) + 1
+        );
+
+        // Numeric index cell preserved as numeric data type (Row 7 is first data row)
+        $this->assertSame(DataType::TYPE_NUMERIC, $sheet->getCell('A7')->getDataType());
+
+        // Annual Leave: RichText with exact conditional hex colors
+        $annualCoord = $colFor('Annual Leave') . '7';
+        $annualCell = $sheet->getCell($annualCoord)->getValue();
+        $this->assertInstanceOf(RichText::class, $annualCell);
+        $runs = $annualCell->getRichTextElements();
+        $this->assertSame('2563EB', $runs[1]->getFont()->getColor()->getRGB()); // Allocated > 0
+        $this->assertSame('7C3AED', $runs[3]->getFont()->getColor()->getRGB()); // Used Paid > 0
+        $this->assertSame('DC2626', $runs[5]->getFont()->getColor()->getRGB()); // Used Unpaid > 0
+        $this->assertSame('D97706', $runs[7]->getFont()->getColor()->getRGB()); // Pending > 0
+        $this->assertSame('059669', $runs[9]->getFont()->getColor()->getRGB()); // Balance > 0
+        $this->assertTrue($runs[9]->getFont()->getBold());
+
+        // Sick Leave: Fully Utilised
+        $sickCoord = $colFor('Sick Leave') . '7';
+        $this->assertStringContainsString('Fully Utilised', (string) $sheet->getCell($sickCoord)->getValue());
+        $this->assertStringContainsString('Fully Utilised', $sheet->getComment($sickCoord)->getText()->getPlainText());
+
+        // Unpaid Leave: Negative balance -> Red, no status label
+        $unpaidCoord = $colFor('Unpaid Leave') . '7';
+        $unpaidRuns = $sheet->getCell($unpaidCoord)->getValue()->getRichTextElements();
+        $this->assertSame('DC2626', $unpaidRuns[9]->getFont()->getColor()->getRGB());
+        $this->assertStringNotContainsString('Fully Utilised', (string) $sheet->getCell($unpaidCoord)->getValue());
+        $this->assertStringNotContainsString('Not Allocated', (string) $sheet->getCell($unpaidCoord)->getValue());
+
+        // Comp Off: Not Allocated
+        $compCoord = $colFor('Comp Off') . '7';
+        $this->assertStringContainsString('Not Allocated', (string) $sheet->getCell($compCoord)->getValue());
+        $this->assertStringContainsString('Not Allocated', $sheet->getComment($compCoord)->getText()->getPlainText());
     }
 }

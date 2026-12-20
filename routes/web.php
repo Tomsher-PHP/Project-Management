@@ -790,22 +790,32 @@ Route::middleware([
 
         // PROJECT:: PROJECT REPORT
         Route::get('/projects-report', [ReportController::class, 'project'])->middleware('permission.type:reports.project_view')->name('projects');
+        Route::get('/projects/filter-projects', [ReportController::class, 'projectFilterProjects'])->middleware('permission.type:reports.project_view')->name('project.filter_projects');
         Route::get('/project/export', [ReportController::class, 'projectExport'])->middleware('permission.type:reports.project_export')->name('project.export');
 
         // MILESTONE:: PROJECT REPORT
         Route::get('/milestones-report', [ReportController::class, 'milestone'])->middleware('permission.type:reports.milestone_view')->name('milestones');
+        Route::get('/milestones/filter-projects', [ReportController::class, 'milestoneFilterProjects'])->middleware('permission.type:reports.milestone_view')->name('milestone.filter_projects');
         Route::get('/milestones/export', [ReportController::class, 'milestoneExport'])->middleware('permission.type:reports.milestone_export')->name('milestone.export');
 
         // SPRINT:: PROJECT REPORT
         Route::get('/sprints-report', [ReportController::class, 'sprint'])->middleware('permission.type:reports.sprint_view')->name('sprints');
+        Route::get('/sprints/filter-projects', [ReportController::class, 'sprintFilterProjects'])->middleware('permission.type:reports.sprint_view')->name('sprint.filter_projects');
         Route::get('/sprints/export', [ReportController::class, 'sprintExport'])->middleware('permission.type:reports.sprint_export')->name('sprint.export');
 
         // TASK:: PROJECT REPORT
         Route::get('/tasks-report', [ReportController::class, 'taskReport'])->middleware('permission.type:reports.task_view')->name('tasks');
+        Route::get('/tasks/filter-projects', [ReportController::class, 'taskFilterProjects'])->middleware('permission.type:reports.task_view')->name('task.filter_projects');
         Route::get('/tasks/export', [ReportController::class, 'taskReportExport'])->middleware('permission.type:reports.task_export')->name('task.export');
+
+        // COMMON REPORT FILTER OPTIONS
+        Route::get('/filters/projects', [ReportController::class, 'filterProjects'])->name('filters.projects');
+        Route::get('/filters/milestones', [ReportController::class, 'filterMilestones'])->name('filters.milestones');
+        Route::get('/filters/sprints', [ReportController::class, 'filterSprints'])->name('filters.sprints');
 
         // TIME TRACKING::PERFORMANCE REPORT
         Route::get('/time-tracking-report', [ReportController::class, 'timeTracking'])->middleware('permission.type:reports.time_tracking_view')->name('time_tracking');
+        Route::get('/time-tracking/filter-projects', [ReportController::class, 'timeTrackingFilterProjects'])->middleware('permission.type:reports.time_tracking_view')->name('time_tracking.filter_projects');
         Route::get('/time-tracking/export', [ReportController::class, 'timeTrackingExport'])->middleware('permission.type:reports.time_tracking_export')->name('time_tracking.export');
 
         // BREAK WORK::PERFORMANCE REPORT
@@ -818,6 +828,7 @@ Route::middleware([
 
         // PRODUCTIVITY::PERFORMANCE REPORT
         Route::get('/productivity-report', [ReportController::class, 'productivity'])->middleware('permission.type:reports.productivity_view')->name('productivity');
+        Route::get('/productivity/filter-projects', [ReportController::class, 'productivityFilterProjects'])->middleware('permission.type:reports.productivity_view')->name('productivity.filter_projects');
         Route::get('/productivity/export', [ReportController::class, 'productivityExport'])->middleware('permission.type:reports.productivity_export')->name('productivity.export');
 
         // LEAVE BALANCE::LEAVE REPORT
