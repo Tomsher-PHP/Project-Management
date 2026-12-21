@@ -19,6 +19,17 @@ class NotificationThemeService
 {
     private const DEFAULT_THEME_KEY = 'default';
 
+    /** @var array<string, mixed> */
+    private const FALLBACK_THEME = [
+        'module' => 'System',
+        'title' => 'Notification',
+        'icon' => '🔔',
+        'color' => '#64748B',
+        'background_color' => '#F8FAFC',
+        'subject_prefix' => 'Notification',
+        'action_required' => false,
+    ];
+
     /** @var array<string, string> */
     private const KEY_ALIASES = [
         'shift_assigned' => 'shift_scheduled',
@@ -301,13 +312,13 @@ class NotificationThemeService
         $theme = $this->resolve($event, $settingKey, $notification, $context, $actionRequired);
 
         return [
-            'module' => $theme['module'],
-            'title' => $theme['title'],
-            'icon' => $theme['icon'],
-            'color' => $theme['color'],
-            'background_color' => $theme['background_color'],
-            'subject_prefix' => $theme['subject_prefix'],
-            'action_required' => $theme['action_required'],
+            'module' => $theme['module'] ?? self::FALLBACK_THEME['module'],
+            'title' => $theme['title'] ?? self::FALLBACK_THEME['title'],
+            'icon' => $theme['icon'] ?? self::FALLBACK_THEME['icon'],
+            'color' => $theme['color'] ?? self::FALLBACK_THEME['color'],
+            'background_color' => $theme['background_color'] ?? self::FALLBACK_THEME['background_color'],
+            'subject_prefix' => $theme['subject_prefix'] ?? self::FALLBACK_THEME['subject_prefix'],
+            'action_required' => (bool) ($theme['action_required'] ?? self::FALLBACK_THEME['action_required']),
         ];
     }
 
@@ -327,15 +338,13 @@ class NotificationThemeService
     /** @return array<string, mixed> */
     private function theme(string $key): array
     {
+        $default = $this->config->get('notification_themes.'.self::DEFAULT_THEME_KEY, []);
+        $baseTheme = array_replace(self::FALLBACK_THEME, is_array($default) ? $default : []);
         $theme = $this->config->get("notification_themes.{$key}");
 
-        if (is_array($theme)) {
-            return $theme;
-        }
-
-        $default = $this->config->get('notification_themes.'.self::DEFAULT_THEME_KEY, []);
-
-        return is_array($default) ? $default : [];
+        return is_array($theme)
+            ? array_replace($baseTheme, $theme)
+            : $baseTheme;
     }
 
     private function hasTheme(string $key): bool
