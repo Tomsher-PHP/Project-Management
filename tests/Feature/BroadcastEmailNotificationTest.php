@@ -379,7 +379,7 @@ class BroadcastEmailNotificationTest extends TestCase
                 && $toAddresses === ['noreply@company.com']
                 && $ccAddresses === []
                 && $bccAddresses === ['admin@example.com', 'employee1@example.com', 'employee2@example.com']
-                && $mail->envelope()->subject === "[Urgent] {$broadcast->title}";
+                && $mail->envelope()->subject === config('app.name') . " - 🚨 [Urgent] {$broadcast->title}";
         });
 
         $deliveries = BroadcastEmailDelivery::where('broadcast_id', $broadcast->id)->get();

@@ -2,7 +2,7 @@
 <html>
 <head>
     <meta charset="UTF-8">
-    <title>Welcome to {{ $company->company_name }}</title>
+    <title>Welcome to {{ $company?->company_name ?? config('app.name') }}</title>
 </head>
 
 <body style="margin:0; padding:20px; background:#f5f5f5; font-family: Arial, sans-serif;">
@@ -18,7 +18,7 @@
                             {{ config('app.name') }}
                         </td>
                         <td style="text-align:right;">
-                            <img src="{{ $config->logo_url ?? url(config('assets.icons.logo')) }}" alt="Logo" height="40">
+                            <img src="{{ $company?->logo_url ?? url(config('assets.icons.logo')) }}" alt="Logo" height="40">
                         </td>
                     </tr>
                 </table>
@@ -28,10 +28,10 @@
         <!-- BODY -->
         <tr>
             <td style="padding:30px;">
-
-                <h2 style="margin-top:0; color:#111827;">
-                    Welcome to {{ $company->company_name }} 🎉
-                </h2>
+                <x-emails.notification.theme-summary
+                    :theme="$notificationTheme ?? []"
+                    :title="'Welcome to ' . ($company?->company_name ?? config('app.name'))"
+                />
 
                 <p style="color:#374151; font-size:14px;">
                     Hello <strong>{{ $user->name }}</strong>,<br><br>
@@ -69,13 +69,14 @@
                 <hr style="margin:20px 0; border:none; border-top:1px solid #e5e7eb;">
 
                 <!-- BUTTON -->
-                <table width="100%" style="text-align:center; margin-top:20px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="text-align:center; margin-top:20px;">
                     <tr>
-                        <td>
-                            <a href="{{ route('login') }}"
-                               style="background:#2563eb; color:#ffffff; padding:12px 25px; text-decoration:none; border-radius:6px; display:inline-block;">
-                                Click to Login
-                            </a>
+                        <td align="center">
+                            <x-emails.notification.cta-button
+                                :url="route('login')"
+                                label="Click to Login"
+                                :color="($notificationTheme['color'] ?? config('notification_themes.default.color', '#64748B'))"
+                            />
                         </td>
                     </tr>
                 </table>
@@ -90,7 +91,7 @@
         <!-- FOOTER -->
         <tr>
             <td style="background:#f3f4f6; padding:15px; text-align:center; font-size:12px; color:#6b7280;">
-                &copy; {{ date('Y') }} {{ $company->company_name }}. All rights reserved.
+                &copy; {{ date('Y') }} {{ $company?->company_name ?? config('app.name') }}. All rights reserved.
             </td>
         </tr>
 

@@ -28,8 +28,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
-
 
 class NotificationService
 {
@@ -80,6 +80,7 @@ class NotificationService
                     $channels[] = 'database';
                     $channels[] = 'broadcast';
                 }
+
                 return $channels;
             }
 
@@ -105,7 +106,7 @@ class NotificationService
     {
         $user = User::find($userId);
 
-        if (!$user) {
+        if (! $user) {
             return;
         }
 
@@ -114,6 +115,8 @@ class NotificationService
         if ($channels === []) {
             return;
         }
+
+        $emailSubjectContext['notification_setting_key'] = $notificationType;
 
         $user->notify(new TaskAssignedNotification(
             $title,
@@ -142,6 +145,15 @@ class NotificationService
         $isLeaveNotification =
             $notificationType === UserNotificationSetting::LEAVE_REQUEST;
 
+        $requestedUserIdLookup = array_fill_keys(
+            collect($userIds)
+                ->filter()
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->all(),
+            true
+        );
+
         $configuredUserIds = [];
         $externalEmails = [];
 
@@ -154,14 +166,14 @@ class NotificationService
             if ($setting && $setting->is_enabled) {
                 $configuredUserIds = collect($setting->user_ids ?? [])
                     ->filter()
-                    ->map(fn($id) => (int) $id)
+                    ->map(fn ($id) => (int) $id)
                     ->unique()
                     ->values()
                     ->all();
 
                 $externalEmails = collect($setting->external_emails ?? [])
-                    ->map(fn($email) => strtolower(trim($email)))
-                    ->filter(fn($email) => filter_var(
+                    ->map(fn ($email) => strtolower(trim($email)))
+                    ->filter(fn ($email) => filter_var(
                         $email,
                         FILTER_VALIDATE_EMAIL
                     ))
@@ -176,7 +188,7 @@ class NotificationService
         */
         $allUserIds = collect($userIds)
             ->filter()
-            ->map(fn($id) => (int) $id)
+            ->map(fn ($id) => (int) $id)
             ->merge($configuredUserIds)
             ->unique()
             ->values()
@@ -207,6 +219,8 @@ class NotificationService
                 $emailDetails,
                 $emailSubjectContext,
                 $configuredUserIdLookup,
+                $requestedUserIdLookup,
+                $isLeaveNotification,
                 &$mailRecipientEmails
             ) {
                 foreach ($users as $user) {
@@ -236,6 +250,14 @@ class NotificationService
                         );
                     }
 
+                    $recipientEmailSubjectContext = $emailSubjectContext;
+                    $recipientEmailSubjectContext['notification_setting_key'] = $notificationType;
+
+                    if ($isLeaveNotification
+                        && ! isset($requestedUserIdLookup[(int) $user->id])) {
+                        $recipientEmailSubjectContext['recipient_action_required'] = false;
+                    }
+
                     $user->notify(new TaskAssignedNotification(
                         $title,
                         $message,
@@ -248,7 +270,7 @@ class NotificationService
                             $actorUserId,
                             $projectId
                         ),
-                        $emailSubjectContext
+                        $recipientEmailSubjectContext
                     ));
                 }
             });
@@ -266,7 +288,7 @@ class NotificationService
             ));
 
             foreach ($externalEmails as $email) {
-                \Illuminate\Support\Facades\Notification::route(
+                Notification::route(
                     'mail',
                     $email
                 )->notify(new LeaveExternalRecipientNotification(
@@ -277,7 +299,11 @@ class NotificationService
                         $emailDetails,
                         $actorUserId,
                         $projectId
-                    )
+                    ),
+                    array_merge($emailSubjectContext, [
+                        'recipient_action_required' => false,
+                    ]),
+                    $notificationType,
                 ));
             }
         }
@@ -368,7 +394,8 @@ class NotificationService
         $this->dispatchTeamNotification(
             $userIds,
             'Team Assigned',
-            $message
+            $message,
+            'team_assigned',
         );
     }
 
@@ -388,7 +415,8 @@ class NotificationService
         $this->dispatchTeamNotification(
             $userIds,
             'Team Removed',
-            $message
+            $message,
+            'team_removed',
         );
     }
 
@@ -399,7 +427,8 @@ class NotificationService
             'Project Assigned',
             $userId,
             $project,
-            fn(User $recipient, User $targetUser, ?User $actor) => (int) $recipient->id === (int) $targetUser->id
+            'project_assigned',
+            fn (User $recipient, User $targetUser, ?User $actor) => (int) $recipient->id === (int) $targetUser->id
                 ? "{$this->actorName($actor)} assigned you to project '{$project->name}'."
                 : "{$this->actorName($actor)} added {$targetUser->name} to project '{$project->name}'."
         );
@@ -412,7 +441,8 @@ class NotificationService
             'Project Unassigned',
             $userId,
             $project,
-            fn(User $recipient, User $targetUser, ?User $actor) => (int) $recipient->id === (int) $targetUser->id
+            'project_unassigned',
+            fn (User $recipient, User $targetUser, ?User $actor) => (int) $recipient->id === (int) $targetUser->id
                 ? "{$this->actorName($actor)} removed you from project '{$project->name}'."
                 : "{$this->actorName($actor)} removed {$targetUser->name} from project '{$project->name}'."
         );
@@ -428,7 +458,8 @@ class NotificationService
             'Project Member Status Updated',
             $userId,
             $project,
-            fn(User $recipient, User $targetUser, ?User $actor) => (int) $recipient->id === (int) $targetUser->id
+            'project_member_status_updated',
+            fn (User $recipient, User $targetUser, ?User $actor) => (int) $recipient->id === (int) $targetUser->id
                 ? "{$this->actorName($actor)} changed your status in project '{$project->name}' from {$oldStatus} to {$newStatus}."
                 : "{$this->actorName($actor)} changed {$targetUser->name}'s status in project '{$project->name}' from {$oldStatus} to {$newStatus}."
         );
@@ -444,7 +475,8 @@ class NotificationService
             'Project Member Role Updated',
             $userId,
             $project,
-            fn(User $recipient, User $targetUser, ?User $actor) => (int) $recipient->id === (int) $targetUser->id
+            'project_member_role_updated',
+            fn (User $recipient, User $targetUser, ?User $actor) => (int) $recipient->id === (int) $targetUser->id
                 ? "{$this->actorName($actor)} changed your role in project '{$project->name}' from {$oldRole} to {$newRole}."
                 : "{$this->actorName($actor)} changed {$targetUser->name}'s role in project '{$project->name}' from {$oldRole} to {$newRole}."
         );
@@ -463,6 +495,9 @@ class NotificationService
         $actorName = $actor->name ?? 'A team member';
         $emailSubjectContext = [
             'type' => 'project_status_changed',
+            'notification_outcome' => Str::contains(Str::lower($newStatus), 'complete')
+                ? 'completed'
+                : 'status_changed',
             'actor_id' => (int) $actor->id,
             'actor_name' => $actorName,
         ];
@@ -535,7 +570,7 @@ class NotificationService
             'actor_name' => $actorName,
         ];
         $changeSummary = collect($changes)
-            ->map(fn($change) => "{$change['field']} from {$change['old']} to {$change['new']}")
+            ->map(fn ($change) => "{$change['field']} from {$change['old']} to {$change['new']}")
             ->implode('; ');
 
         $message = count($changes) === 1
@@ -589,7 +624,7 @@ class NotificationService
         ];
 
         $message = "{$actorName} updated milestone '{$milestoneName}' in project '{$projectName}'.\n\n"
-            . $this->formatTimelineChangeSummary($changes);
+            .$this->formatTimelineChangeSummary($changes);
 
         $this->sendToMany(
             $recipientIds,
@@ -639,7 +674,7 @@ class NotificationService
         ];
 
         $message = "{$actorName} updated sprint '{$sprintName}' in project '{$projectName}'.\n\n"
-            . $this->formatTimelineChangeSummary($changes);
+            .$this->formatTimelineChangeSummary($changes);
 
         $this->sendToMany(
             $recipientIds,
@@ -677,7 +712,7 @@ class NotificationService
 
         $title = 'Shift Assigned';
 
-        $message = "You have been assigned to shift '{$shift->name}' from {$dateFrom->format('Y-m-d')} to " . ($dateTo ? $dateTo->format('Y-m-d') : '--');
+        $message = "You have been assigned to shift '{$shift->name}' from {$dateFrom->format('Y-m-d')} to ".($dateTo ? $dateTo->format('Y-m-d') : '--');
 
         $this->sendToMany(
             $userIds,
@@ -701,7 +736,7 @@ class NotificationService
         $currentAssigneeId = filled($currentAssigneeId) ? (int) $currentAssigneeId : null;
         $previousAssigneeId = filled($previousAssigneeId) ? (int) $previousAssigneeId : null;
 
-        if (!$currentAssigneeId || $currentAssigneeId === $previousAssigneeId) {
+        if (! $currentAssigneeId || $currentAssigneeId === $previousAssigneeId) {
             return;
         }
 
@@ -774,7 +809,7 @@ class NotificationService
         ];
 
         $message = "{$actorName} updated task '{$taskName}' in project '{$projectName}'.\n\n"
-            . $this->formatTimelineChangeSummary($changes);
+            .$this->formatTimelineChangeSummary($changes);
 
         $this->sendToMany(
             $recipientIds,
@@ -860,7 +895,7 @@ class NotificationService
         $userIds = $task->getRelatedUsers()
             ->pluck('id')
             ->filter()
-            ->reject(fn($userId) => (int) $userId === (int) $task->current_assignee_id)
+            ->reject(fn ($userId) => (int) $userId === (int) $task->current_assignee_id)
             ->unique()
             ->values()
             ->all();
@@ -869,10 +904,13 @@ class NotificationService
         $projectName = $task->project?->name ?? 'Project';
         $projectId = $task->project_id ? (int) $task->project_id : null;
 
-        $title = "Task Status Updated";
-        $url = url('tasks/' . $task->id . '/edit');
+        $title = 'Task Status Updated';
+        $url = url('tasks/'.$task->id.'/edit');
         $emailSubjectContext = [
             'type' => 'task_status_changed',
+            'notification_outcome' => Str::contains(Str::lower($newStatus), 'complete')
+                ? 'completed'
+                : 'status_changed',
             'actor_id' => (int) $actor->id,
             'actor_name' => $actor->name ?? 'A team member',
             'assignee_id' => (int) $task->current_assignee_id,
@@ -911,7 +949,7 @@ class NotificationService
         $userIds = $task->getRelatedUsers()
             ->pluck('id')
             ->filter()
-            ->reject(fn($userId) => (int) $userId === (int) $task->current_assignee_id)
+            ->reject(fn ($userId) => (int) $userId === (int) $task->current_assignee_id)
             ->unique()
             ->values()
             ->all();
@@ -972,7 +1010,7 @@ class NotificationService
         $message = "{$reviewerName} {$reviewLabel} your task request '{$taskName}' in '{$projectName}'.";
 
         if ($isRejected && filled($description)) {
-            $message .= ' Description: ' . trim((string) $description);
+            $message .= ' Description: '.trim((string) $description);
         }
 
         $this->send(
@@ -1002,7 +1040,7 @@ class NotificationService
         $recipientIds = collect(User::getReporterChainUserIds((int) $breakWorkRequest->user_id))
             ->push($breakWorkRequest->user?->manager?->id)
             ->filter()
-            ->reject(fn($userId) => (int) $userId === (int) $breakWorkRequest->user_id)
+            ->reject(fn ($userId) => (int) $userId === (int) $breakWorkRequest->user_id)
             ->unique()
             ->values()
             ->all();
@@ -1095,7 +1133,7 @@ class NotificationService
         $message = "Your break work request for {$workDate} from {$startTime} to {$endTime} has been rejected.";
 
         if (filled($breakWorkRequest->rejection_reason)) {
-            $message .= ' Reason: ' . trim((string) $breakWorkRequest->rejection_reason);
+            $message .= ' Reason: '.trim((string) $breakWorkRequest->rejection_reason);
         }
 
         $this->send(
@@ -1137,7 +1175,7 @@ class NotificationService
         $recipientIds = collect($reporterChainUserIds)
             ->push($changeRequest->user?->manager?->id)
             ->filter()
-            ->reject(fn($userId) => (int) $userId === (int) $changeRequest->user_id)
+            ->reject(fn ($userId) => (int) $userId === (int) $changeRequest->user_id)
             ->unique()
             ->values()
             ->all();
@@ -1206,7 +1244,7 @@ class NotificationService
         $message = "{$reviewerName} {$reviewLabel} your time log change request for task '{$taskName}' in '{$projectName}'.";
 
         if ($isRejected && filled($description)) {
-            $message .= ' Description: ' . trim((string) $description);
+            $message .= ' Description: '.trim((string) $description);
         }
 
         $this->send(
@@ -1251,7 +1289,14 @@ class NotificationService
             UserNotificationSetting::TASK_STATUS_CHANGED,
             (int) $actor->id,
             $task->project_id ? (int) $task->project_id : null,
-            $this->taskEmailDetails($task)
+            $this->taskEmailDetails($task),
+            [
+                'type' => 'task_timer_stopped',
+                'actor_id' => (int) $actor->id,
+                'actor_name' => $actorName,
+                'assignee_id' => $assigneeId,
+                'assignee_name' => $task->currentAssignee?->name ?? 'Unknown User',
+            ]
         );
     }
 
@@ -1283,7 +1328,14 @@ class NotificationService
             $task->project_id ? (int) $task->project_id : null,
             $this->taskEmailDetails($task, [
                 'Status' => $statusName,
-            ])
+            ]),
+            [
+                'type' => 'task_timer_stopped',
+                'actor_id' => (int) $actor->id,
+                'actor_name' => $actorName,
+                'assignee_id' => $assigneeId,
+                'assignee_name' => $task->currentAssignee?->name ?? 'Unknown User',
+            ]
         );
     }
 
@@ -1308,7 +1360,7 @@ class NotificationService
             return false;
         }
 
-        //update start_notify_at avoid duplicate
+        // update start_notify_at avoid duplicate
         $task->updateQuietly(['start_notify_at' => now()]);
 
         $startAt = $task->due_date_time->copy()->subSeconds((int) $task->estimated_time_seconds);
@@ -1331,7 +1383,12 @@ class NotificationService
             $this->taskEmailDetails($task, [
                 'Due Date' => $dueAtLabel,
                 'Start By' => $startAtLabel,
-            ])
+            ]),
+            [
+                'type' => 'task_start_reminder',
+                'assignee_id' => $assigneeId,
+                'assignee_name' => $task->currentAssignee?->name ?? 'Unknown User',
+            ]
         );
 
         return true;
@@ -1345,9 +1402,9 @@ class NotificationService
         $requester = $requester ?? $handoffRequest->user ?? User::find($handoffRequest->user_id);
 
         $recipientIds = collect($users)
-            ->map(fn($u) => $u instanceof User ? $u->id : (int) $u)
+            ->map(fn ($u) => $u instanceof User ? $u->id : (int) $u)
             ->filter()
-            ->reject(fn($id) => $requester && (int) $id === (int) $requester->id)
+            ->reject(fn ($id) => $requester && (int) $id === (int) $requester->id)
             ->unique()
             ->values()
             ->all();
@@ -1387,7 +1444,7 @@ class NotificationService
     {
         $requesterId = (int) $handoffRequest->user_id;
 
-        if (!$requesterId || $requesterId === (int) $actor->id) {
+        if (! $requesterId || $requesterId === (int) $actor->id) {
             return;
         }
 
@@ -1430,7 +1487,7 @@ class NotificationService
     {
         $requesterId = (int) $handoffRequest->user_id;
 
-        if (!$requesterId || $requesterId === (int) $actor->id) {
+        if (! $requesterId || $requesterId === (int) $actor->id) {
             return;
         }
 
@@ -1472,7 +1529,7 @@ class NotificationService
         $reporterChainUserIds = User::getReporterChainUserIds($requestingUser->id);
 
         $recipientIds = collect($reporterChainUserIds)
-            ->reject(fn($userId) => (int) $userId === (int) $requestingUser->id)
+            ->reject(fn ($userId) => (int) $userId === (int) $requestingUser->id)
             ->unique()
             ->values()
             ->all();
@@ -1531,7 +1588,7 @@ class NotificationService
         $message = "{$rejectorName} rejected your time extend request for task '{$taskName}' in '{$projectName}'.";
 
         if (filled($extendRequest->rejection_reason)) {
-            $message .= ' Reason: ' . trim((string) $extendRequest->rejection_reason);
+            $message .= ' Reason: '.trim((string) $extendRequest->rejection_reason);
         }
 
         $this->send(
@@ -1566,7 +1623,7 @@ class NotificationService
         $title = 'Task Time Extend Request Approved';
 
         $message = "'{$taskName}' in '{$projectName}' approved by {$approverName}.\n\n"
-            . "Time changed from {$previousEstimatedTime} to {$newApprovedEstimatedTime}";
+            ."Time changed from {$previousEstimatedTime} to {$newApprovedEstimatedTime}";
 
         $this->send(
             (int) $requestingUser->id,
@@ -1581,7 +1638,14 @@ class NotificationService
                 'Status' => 'Approved',
                 'Previous Estimate' => $previousEstimatedTime,
                 'New Estimate' => $newApprovedEstimatedTime,
-            ])
+            ]),
+            [
+                'type' => 'task_time_extension_request_approved',
+                'actor_id' => $extendRequest->approved_by ? (int) $extendRequest->approved_by : auth()->id(),
+                'actor_name' => $approverName,
+                'assignee_id' => (int) $requestingUser->id,
+                'assignee_name' => $requestingUser->name ?? 'Unknown User',
+            ]
         );
     }
 
@@ -1600,7 +1664,7 @@ class NotificationService
         $reporterChainUserIds = User::getReporterChainUserIds($approvedByUser->id);
 
         $recipientIds = collect($reporterChainUserIds)
-            ->reject(fn($userId) => (int) $userId === (int) $approvedByUser->id)
+            ->reject(fn ($userId) => (int) $userId === (int) $approvedByUser->id)
             ->unique()
             ->values()
             ->all();
@@ -1611,7 +1675,7 @@ class NotificationService
 
         $title = 'Task Time Extend Request Approved';
         $message = "'{$taskName}' in '{$projectName}' requested by {$requesterName} has been approved by {$approvedByUser->name}.\n\n"
-            . "Time changed from {$previousEstimatedTime} to {$newApprovedEstimatedTime}";
+            ."Time changed from {$previousEstimatedTime} to {$newApprovedEstimatedTime}";
         $emailSubjectContext = [
             'type' => 'task_time_extension_request_approved',
             'actor_id' => (int) $approvedByUser->id,
@@ -1642,7 +1706,6 @@ class NotificationService
      *  Private Helper Methods
      *  ===========================================================================================================
      */
-
     private function formatBreakRequestDateTimeParts(BreakWorkRequest $breakWorkRequest): array
     {
         $timezone = (string) config('constants.timezone', config('app.timezone'));
@@ -1673,16 +1736,16 @@ class NotificationService
 
         $parts = [];
         if ($hours > 0) {
-            $parts[] = $hours . ' ' . Str::plural('Hour', $hours);
+            $parts[] = $hours.' '.Str::plural('Hour', $hours);
         }
         if ($minutes > 0 || empty($parts)) {
-            $parts[] = $minutes . ' ' . Str::plural('Minute', $minutes);
+            $parts[] = $minutes.' '.Str::plural('Minute', $minutes);
         }
 
         return implode(' ', $parts);
     }
 
-    private function dispatchTeamNotification(array $userIds, string $title, string $message): void
+    private function dispatchTeamNotification(array $userIds, string $title, string $message, string $event): void
     {
         // There is no dedicated read-only team detail route, so avoid linking to the edit page here.
         $url = null;
@@ -1694,7 +1757,10 @@ class NotificationService
                 $message,
                 $url,
                 UserNotificationSetting::TEAM_ASSIGNED,
-                auth()->id()
+                auth()->id(),
+                null,
+                [],
+                ['type' => $event],
             );
 
             return;
@@ -1706,15 +1772,18 @@ class NotificationService
             $message,
             $url,
             UserNotificationSetting::TEAM_ASSIGNED,
-            auth()->id()
+            auth()->id(),
+            null,
+            [],
+            ['type' => $event],
         );
     }
 
     private function normalizeUserIds(int|array $userIds): array
     {
         return collect(is_array($userIds) ? $userIds : [$userIds])
-            ->filter(fn($userId) => filled($userId))
-            ->map(fn($userId) => (int) $userId)
+            ->filter(fn ($userId) => filled($userId))
+            ->map(fn ($userId) => (int) $userId)
             ->unique()
             ->values()
             ->all();
@@ -1725,8 +1794,13 @@ class NotificationService
         return route('projects.edit', $project);
     }
 
-    private function dispatchProjectAssignmentNotification(string $title, int $targetUserId, Project $project, callable $messageBuilder): void
-    {
+    private function dispatchProjectAssignmentNotification(
+        string $title,
+        int $targetUserId,
+        Project $project,
+        string $event,
+        callable $messageBuilder,
+    ): void {
         $actor = auth()->user();
         $targetUser = User::find($targetUserId);
 
@@ -1748,7 +1822,13 @@ class NotificationService
                 $this->getProjectNotificationUrl($project),
                 UserNotificationSetting::PROJECT_ASSIGNED,
                 $actor?->id ? (int) $actor->id : null,
-                (int) $project->id
+                (int) $project->id,
+                [],
+                [
+                    'type' => $event,
+                    'assignee_id' => $targetUserId,
+                    'assignee_name' => $targetUser->name,
+                ],
             );
         }
     }
@@ -1761,7 +1841,7 @@ class NotificationService
             ->merge($actor ? User::getReporterChainUserIds((int) $actor->id) : [])
             ->push($project->teamLeader?->id)
             ->filter()
-            ->map(fn($userId) => (int) $userId)
+            ->map(fn ($userId) => (int) $userId)
             ->unique()
             ->values()
             ->all();
@@ -1789,8 +1869,8 @@ class NotificationService
         $recipientIds = collect(User::getReporterChainUserIds((int) $actor->id))
             ->push($project->teamLeader?->id)
             ->filter()
-            ->map(fn($userId) => (int) $userId)
-            ->reject(fn($userId) => $userId === (int) $actor->id)
+            ->map(fn ($userId) => (int) $userId)
+            ->reject(fn ($userId) => $userId === (int) $actor->id)
             ->unique()
             ->values()
             ->all();
@@ -1804,7 +1884,7 @@ class NotificationService
             ->where('is_active', true)
             ->where('delete_status', false)
             ->pluck('id')
-            ->map(fn($userId) => (int) $userId)
+            ->map(fn ($userId) => (int) $userId)
             ->all();
     }
 
@@ -1820,8 +1900,8 @@ class NotificationService
             ->push($task->project?->teamLeader?->id)
             ->push($task->projectMilestone?->owner?->id)
             ->filter()
-            ->map(fn($userId) => (int) $userId)
-            ->reject(fn($userId) => $userId === (int) $actor->id)
+            ->map(fn ($userId) => (int) $userId)
+            ->reject(fn ($userId) => $userId === (int) $actor->id)
             ->unique()
             ->values()
             ->all();
@@ -1835,14 +1915,14 @@ class NotificationService
             ->where('is_active', true)
             ->where('delete_status', false)
             ->pluck('id')
-            ->map(fn($userId) => (int) $userId)
+            ->map(fn ($userId) => (int) $userId)
             ->all();
     }
 
     private function buildTimelineChanges(ProjectMilestone|ProjectSprint $model, array $fields, array $originalValues): array
     {
         return collect($fields)
-            ->filter(fn($label, $field) => $this->timelineValueChanged(
+            ->filter(fn ($label, $field) => $this->timelineValueChanged(
                 $field,
                 $originalValues[$field] ?? null,
                 $model->getAttribute($field)
@@ -1889,7 +1969,7 @@ class NotificationService
     private function formatTimelineChangeSummary(array $changes): string
     {
         return collect($changes)
-            ->map(fn($change) => "{$change['field']}:\n{$change['old']} → {$change['new']}")
+            ->map(fn ($change) => "{$change['field']}:\n{$change['old']} → {$change['new']}")
             ->implode("\n\n");
     }
 
@@ -1916,7 +1996,7 @@ class NotificationService
     private function taskAssignmentEmailSubjectContext(Task $task, ?User $actor, ?int $assigneeId, ?string $assigneeName = null): array
     {
         return [
-            'type' => 'task_assignment',
+            'type' => 'task_assigned',
             'actor_id' => $actor?->id,
             'actor_name' => $actor?->name ?? 'A team member',
             'assignee_id' => $assigneeId,
@@ -1970,7 +2050,7 @@ class NotificationService
 
                 if (is_array($value)) {
                     $value = collect($value)
-                        ->filter(fn($item) => filled($item))
+                        ->filter(fn ($item) => filled($item))
                         ->implode("\n");
                 }
 
@@ -1979,7 +2059,7 @@ class NotificationService
                     'value' => is_scalar($value) ? (string) $value : null,
                 ];
             })
-            ->filter(fn($detail) => filled($detail['label']) && filled($detail['value']))
+            ->filter(fn ($detail) => filled($detail['label']) && filled($detail['value']))
             ->values()
             ->all();
     }
@@ -2014,7 +2094,7 @@ class NotificationService
 
         $userIds = collect($leaveRequest->assigned_to ?? [])
             ->filter()
-            ->map(fn($userId) => (int) $userId)
+            ->map(fn ($userId) => (int) $userId)
             ->unique()
             ->values()
             ->all();
@@ -2077,7 +2157,7 @@ class NotificationService
 
         $userIds = collect($leaveRequest->assigned_to ?? [])
             ->filter()
-            ->map(fn($userId) => (int) $userId)
+            ->map(fn ($userId) => (int) $userId)
             ->unique()
             ->values()
             ->all();
@@ -2140,7 +2220,7 @@ class NotificationService
             'leaveType:id,name',
         ]);
 
-        if (!$leaveRequest->user_id) {
+        if (! $leaveRequest->user_id) {
             return;
         }
 
@@ -2194,7 +2274,7 @@ class NotificationService
             'leaveType:id,name',
         ]);
 
-        if (!$leaveRequest->user_id) {
+        if (! $leaveRequest->user_id) {
             return;
         }
 
@@ -2243,9 +2323,9 @@ class NotificationService
 
         $message =
             "{$reviewerName} approved your {$leaveTypeName} leave request from {$fromDate} to {$toDate}. "
-            . "Approved duration: {$approvedDuration} days. "
-            . "Paid: {$paidDays} days. "
-            . "Unpaid: {$unpaidDays} days.";
+            ."Approved duration: {$approvedDuration} days. "
+            ."Paid: {$paidDays} days. "
+            ."Unpaid: {$unpaidDays} days.";
 
         $emailSubjectContext = [
             'type' => 'leave_request_approved',
@@ -2282,7 +2362,7 @@ class NotificationService
             'leaveType:id,name',
         ]);
 
-        if (!$leaveRequest->user_id) {
+        if (! $leaveRequest->user_id) {
             return;
         }
 
@@ -2352,7 +2432,7 @@ class NotificationService
 
         $requesterId = (int) $leaveRequest->user_id;
 
-        if (!$requesterId) {
+        if (! $requesterId) {
             return;
         }
 
@@ -2373,9 +2453,9 @@ class NotificationService
                 $leaveRequest->assigned_to ?? []
             )
                 ->filter()
-                ->map(fn($userId) => (int) $userId)
+                ->map(fn ($userId) => (int) $userId)
                 ->reject(
-                    fn($userId) => $userId === $actorId
+                    fn ($userId) => $userId === $actorId
                 )
                 ->unique()
                 ->values()
@@ -2406,8 +2486,8 @@ class NotificationService
         */
         $actor = $actorId
             ? User::query()
-            ->select(['id', 'name'])
-            ->find($actorId)
+                ->select(['id', 'name'])
+                ->find($actorId)
             : null;
 
         $actorName =
@@ -2469,31 +2549,24 @@ class NotificationService
             : $leaveRequest->duration;
 
         $details = [
-            'Employee' =>
-            $leaveRequest->user?->name ?? '-',
+            'Employee' => $leaveRequest->user?->name ?? '-',
 
-            'Leave Type' =>
-            $leaveRequest->leaveType?->name ?? '-',
+            'Leave Type' => $leaveRequest->leaveType?->name ?? '-',
 
-            'Type' =>
-            $leaveRequest->type === 'half_day'
+            'Type' => $leaveRequest->type === 'half_day'
                 ? 'Half Day'
                 : 'Full Day',
 
-            'From Date' =>
-            $fromDate?->format('d M Y') ?? '-',
+            'From Date' => $fromDate?->format('d M Y') ?? '-',
 
-            'To Date' =>
-            $toDate?->format('d M Y') ?? '-',
+            'To Date' => $toDate?->format('d M Y') ?? '-',
 
-            'Duration' =>
-            number_format(
+            'Duration' => number_format(
                 (float) $duration,
                 2
-            ) . ' days',
+            ).' days',
 
-            'Reason' =>
-            $leaveRequest->reason ?? '-',
+            'Reason' => $leaveRequest->reason ?? '-',
         ];
 
         /*
@@ -2505,7 +2578,7 @@ class NotificationService
                 ? number_format(
                     (float) $leaveRequest->paid_days,
                     2
-                ) . ' days'
+                ).' days'
                 : '0.00 days';
 
             $details['Unpaid Days'] =
@@ -2513,7 +2586,7 @@ class NotificationService
                 ? number_format(
                     (float) $leaveRequest->unpaid_days,
                     2
-                ) . ' days'
+                ).' days'
                 : '0.00 days';
         }
 
@@ -2582,13 +2655,13 @@ class NotificationService
             'leaveType:id,name,is_file_upload_required',
         ]);
 
-        if (!$leaveRequest->user_id) {
+        if (! $leaveRequest->user_id) {
             return;
         }
 
         $employee = $leaveRequest->user;
 
-        if (!$employee) {
+        if (! $employee) {
             return;
         }
 
@@ -2609,7 +2682,7 @@ class NotificationService
         */
         $message =
             "{$actorName} marked {$leaveTypeName} leave for you "
-            . "from {$fromDate} to {$toDate}.";
+            ."from {$fromDate} to {$toDate}.";
 
         /*
         * Check whether the leave type requires
@@ -2623,9 +2696,9 @@ class NotificationService
             $leaveRequest->leaveType?->is_file_upload_required
         ) {
             $message .=
-                " Please provide the required supporting "
-                . "documents for {$leaveTypeName} by uploading "
-                . "them to the leave request.";
+                ' Please provide the required supporting '
+                ."documents for {$leaveTypeName} by uploading "
+                .'them to the leave request.';
         }
 
         /*
@@ -2633,8 +2706,14 @@ class NotificationService
         */
         $emailSubjectContext = [
             'type' => 'leave_marked_from_attendance',
+            'notification_outcome' => $leaveRequest->leaveType?->is_file_upload_required
+                ? 'action_required'
+                : 'information',
             'actor_id' => (int) $actor->id,
             'actor_name' => $actorName,
+            'action_recipient_ids' => $leaveRequest->leaveType?->is_file_upload_required
+                ? [(int) $leaveRequest->user_id]
+                : [],
         ];
 
         /*
@@ -2712,7 +2791,7 @@ class NotificationService
         $minutes = $totalMinutes % 60;
 
         if ($minutes === 0) {
-            return $hours . ' ' . ($hours > 1 ? 'hours' : 'hour');
+            return $hours.' '.($hours > 1 ? 'hours' : 'hour');
         }
 
         return "{$hours}h {$minutes}m";
@@ -2726,7 +2805,8 @@ class NotificationService
 
         $dateFormat = config('constants.date_format');
         $timeFormat = config('constants.time_format');
-        return $meeting->start_at->format($dateFormat . ' ' . $timeFormat);
+
+        return $meeting->start_at->format($dateFormat.' '.$timeFormat);
     }
 
     public function notifyMeetingAssigned(Meeting $meeting, ?User $actor = null, ?array $specificUserIds = null): void
@@ -2761,7 +2841,7 @@ class NotificationService
             'Organizer' => $meeting->organizer?->name ?? 'N/A',
             'Start Time' => $startTimeStr,
             'Duration' => $durationStr,
-            'End Time' => $meeting->end_at ? $meeting->end_at->format($dateFormat . ' ' . $timeFormat) : 'N/A',
+            'End Time' => $meeting->end_at ? $meeting->end_at->format($dateFormat.' '.$timeFormat) : 'N/A',
             'Location' => $meeting->meetingLocation?->name ?? ($meeting->location_details ?: 'N/A'),
         ];
 
@@ -2856,7 +2936,7 @@ class NotificationService
             'Organizer' => $meeting->organizer?->name ?? 'N/A',
             'Start Time' => $startTimeStr,
             'Duration' => $durationStr,
-            'End Time' => $meeting->end_at ? $meeting->end_at->format($dateFormat . ' ' . $timeFormat) : 'N/A',
+            'End Time' => $meeting->end_at ? $meeting->end_at->format($dateFormat.' '.$timeFormat) : 'N/A',
             'Location' => $meeting->meetingLocation?->name ?? ($meeting->location_details ?: 'N/A'),
         ];
 
@@ -2994,7 +3074,7 @@ class NotificationService
                 ->pluck('id')
                 ->filter()
                 ->reject(
-                    fn($userId) => (int) $userId === (int) $cancelledBy->id
+                    fn ($userId) => (int) $userId === (int) $cancelledBy->id
                 )
                 ->unique()
                 ->values()
@@ -3037,7 +3117,7 @@ class NotificationService
         $message = "{$cancelledByName} cancelled your task request '{$taskName}' in '{$projectName}'.";
 
         if (filled($task->cancellation_reason)) {
-            $message .= ' Reason: ' . trim($task->cancellation_reason);
+            $message .= ' Reason: '.trim($task->cancellation_reason);
         }
 
         $this->send(
@@ -3083,7 +3163,7 @@ class NotificationService
 
         $actorName = $this->ticketActorName($actor);
         $actorUserId = $actor instanceof User ? (int) $actor->getKey() : null;
-        $ticketNumber = $ticket->ticket_number ?? ('#' . $ticket->getKey());
+        $ticketNumber = $ticket->ticket_number ?? ('#'.$ticket->getKey());
         $subject = $ticket->subject ?? 'Ticket';
         $projectName = $ticket->project?->name ?? 'Project';
 
@@ -3128,7 +3208,7 @@ class NotificationService
 
         $actorName = $this->ticketActorName($actor);
         $actorUserId = $actor instanceof User ? (int) $actor->getKey() : null;
-        $ticketNumber = $ticket->ticket_number ?? ('#' . $ticket->getKey());
+        $ticketNumber = $ticket->ticket_number ?? ('#'.$ticket->getKey());
         $subject = $ticket->subject ?? 'Ticket';
         $projectName = $ticket->project?->name ?? 'Project';
 
@@ -3171,12 +3251,12 @@ class NotificationService
 
         $actorName = $this->ticketActorName($actor);
         $actorUserId = $actor instanceof User ? (int) $actor->getKey() : null;
-        $ticketNumber = $ticket->ticket_number ?? ('#' . $ticket->getKey());
+        $ticketNumber = $ticket->ticket_number ?? ('#'.$ticket->getKey());
         $subject = $ticket->subject ?? 'Ticket';
         $projectName = $ticket->project?->name ?? 'Project';
         $isInternal = (bool) $messageRecord->is_internal;
 
-        $title = $isInternal ? "Ticket Internal Note Added" : "New Ticket Reply {$ticketNumber}";
+        $title = $isInternal ? 'Ticket Internal Note Added' : "New Ticket Reply {$ticketNumber}";
         $message = $isInternal
             ? "{$actorName} added an internal note on ticket {$ticketNumber}: '{$subject}'."
             : "{$actorName} replied to ticket {$ticketNumber}: '{$subject}'.";
@@ -3222,7 +3302,7 @@ class NotificationService
         User::query()
             ->active()
             ->where('delete_status', false)
-            ->when($actorUserId !== null, fn(Builder $query) => $query->whereKeyNot($actorUserId))
+            ->when($actorUserId !== null, fn (Builder $query) => $query->whereKeyNot($actorUserId))
             ->select(['id', 'is_super_admin', 'is_active', 'delete_status', 'deleted_at'])
             ->chunkById(100, function (Collection $users) use ($ticket, &$recipientIds): void {
                 foreach ($users as $user) {
