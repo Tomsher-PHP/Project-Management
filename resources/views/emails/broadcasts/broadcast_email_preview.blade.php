@@ -248,8 +248,14 @@
 
 <body>
     @php
-        $companyConfig = $companyConfig ?? \App\Models\Configuration::first();
-        $logoAttachment = $companyConfig?->attachments()->where('file_path', 'like', 'configurations/logo/%')->latest('id')->first() ?? $companyConfig?->attachments()->latest('id')->first();
+        $companyConfig = $companyConfig ?? null;
+        $companyBrandResolved = $companyBrandResolved ?? false;
+        if (!$companyBrandResolved) {
+            $companyConfig = $companyConfig ?? \App\Models\Configuration::first();
+        }
+        $logoAttachment = $companyBrandResolved
+            ? null
+            : ($companyConfig?->attachments()->where('file_path', 'like', 'configurations/logo/%')->latest('id')->first() ?? $companyConfig?->attachments()->latest('id')->first());
         $companyLogoUrl = $companyLogoUrl ?? $logoAttachment?->url;
         $companyName = $companyName ?? ($companyConfig?->company_name ?? config('app.name', 'Tomsher PMS'));
 
@@ -286,7 +292,7 @@
                 </table>
             </div>
             <div class="main">
-                <div class="eyebrow">Company broadcast</div>
+                <x-emails.notification.theme-summary :theme="$notificationTheme ?? []" />
                 <h1 class="title">{{ $broadcast->title ?? 'Annual Team Meeting & Updates' }}</h1>
                 <div style="margin-bottom:22px">
                     @if (!empty($categoryName))
@@ -319,6 +325,19 @@
                             @endif
                         </div>
                     @endforeach
+                @endif
+                @if (!empty($broadcastUrl))
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:28px;">
+                        <tr>
+                            <td align="center">
+                                <x-emails.notification.cta-button
+                                    :url="$broadcastUrl"
+                                    label="View Broadcast"
+                                    :color="($notificationTheme['color'] ?? config('notification_themes.default.color', '#64748B'))"
+                                />
+                            </td>
+                        </tr>
+                    </table>
                 @endif
                 <p class="note">You are receiving this email because this broadcast was shared with you or your team.</p>
             </div>

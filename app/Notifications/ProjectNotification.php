@@ -2,12 +2,15 @@
 
 namespace App\Notifications;
 
+use App\Models\ProjectHostingRecord;
+use App\Models\ProjectNotificationLog;
+use App\Models\ProjectTimeline;
+use App\Services\NotificationThemeService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\BroadcastMessage;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
-use App\Models\ProjectNotificationLog;
 use Illuminate\Support\Carbon;
 
 class ProjectNotification extends Notification implements ShouldQueue
@@ -15,19 +18,43 @@ class ProjectNotification extends Notification implements ShouldQueue
     use Queueable;
 
     protected string $title;
+
     protected string $message;
+
     protected ?string $url;
+
     protected array $channels = [];
+
     protected ?int $projectId;
+
     protected array $emailDetails;
+
     protected array $ccEmails = [];
+
+    protected ?string $notificationEvent;
+
+    protected ?string $notificationSettingKey;
+
+    protected array $notificationContext;
+
     public ?int $logId;
 
     /**
      * Create a new notification instance.
      */
-    public function __construct(string $title, string $message, ?string $url = null, array $channels = [], ?int $projectId = null, array $emailDetails = [], ?int $logId = null, array $ccEmails = [])
-    {
+    public function __construct(
+        string $title,
+        string $message,
+        ?string $url = null,
+        array $channels = [],
+        ?int $projectId = null,
+        array $emailDetails = [],
+        ?int $logId = null,
+        array $ccEmails = [],
+        ?string $notificationEvent = null,
+        ?string $notificationSettingKey = null,
+        array $notificationContext = [],
+    ) {
         $this->title = $title;
         $this->message = $message;
         $this->url = $url;
@@ -36,6 +63,9 @@ class ProjectNotification extends Notification implements ShouldQueue
         $this->emailDetails = $emailDetails;
         $this->logId = $logId;
         $this->ccEmails = $ccEmails;
+        $this->notificationEvent = $notificationEvent;
+        $this->notificationSettingKey = $notificationSettingKey;
+        $this->notificationContext = $notificationContext;
         $this->afterCommit();
     }
 
@@ -50,20 +80,21 @@ class ProjectNotification extends Notification implements ShouldQueue
         }
 
         $log = ProjectNotificationLog::find($this->logId);
-        if (!$log) {
+        if (! $log) {
             return false;
         }
 
         $todayStr = Carbon::today(config('app.timezone'))->toDateString();
 
         // 1. Freshness check for timeline notifications
-        if ($log->link_type === \App\Models\ProjectTimeline::class) {
+        if ($log->link_type === ProjectTimeline::class) {
             // Verify that the timeline exists
-            $timeline = \App\Models\ProjectTimeline::find($log->link_id);
-            if (!$timeline) {
+            $timeline = ProjectTimeline::find($log->link_id);
+            if (! $timeline) {
                 if ($log->status !== ProjectNotificationLog::STATUS_FAILED && $log->status !== ProjectNotificationLog::STATUS_SENT) {
                     $log->update(['status' => ProjectNotificationLog::STATUS_FAILED]);
                 }
+
                 return false;
             }
 
@@ -84,12 +115,13 @@ class ProjectNotification extends Notification implements ShouldQueue
         }
 
         // 2. Freshness and validity check for hosting notifications
-        if ($log->link_type === \App\Models\ProjectHostingRecord::class) {
-            $hostingRecord = \App\Models\ProjectHostingRecord::with('hostingServiceStatus')->find($log->link_id);
-            if (!$hostingRecord) {
+        if ($log->link_type === ProjectHostingRecord::class) {
+            $hostingRecord = ProjectHostingRecord::with('hostingServiceStatus')->find($log->link_id);
+            if (! $hostingRecord) {
                 if ($log->status !== ProjectNotificationLog::STATUS_FAILED && $log->status !== ProjectNotificationLog::STATUS_SENT) {
                     $log->update(['status' => ProjectNotificationLog::STATUS_FAILED]);
                 }
+
                 return false;
             }
 
@@ -98,6 +130,7 @@ class ProjectNotification extends Notification implements ShouldQueue
                 if ($log->status !== ProjectNotificationLog::STATUS_FAILED && $log->status !== ProjectNotificationLog::STATUS_SENT) {
                     $log->update(['status' => ProjectNotificationLog::STATUS_FAILED]);
                 }
+
                 return false;
             }
 
@@ -112,6 +145,7 @@ class ProjectNotification extends Notification implements ShouldQueue
                         'status' => ProjectNotificationLog::STATUS_FAILED,
                     ]);
                 }
+
                 return false;
             }
 
@@ -120,10 +154,11 @@ class ProjectNotification extends Notification implements ShouldQueue
                 ? Carbon::parse($hostingRecord->expiry_date, config('app.timezone'))->startOfDay()
                 : null;
 
-            if (!$expiryDate) {
+            if (! $expiryDate) {
                 if ($log->status !== ProjectNotificationLog::STATUS_FAILED && $log->status !== ProjectNotificationLog::STATUS_SENT) {
                     $log->update(['status' => ProjectNotificationLog::STATUS_FAILED]);
                 }
+
                 return false;
             }
 
@@ -142,10 +177,11 @@ class ProjectNotification extends Notification implements ShouldQueue
                 $isOccasionValid = ($expiryDate->copy()->subDays(1)->toDateString() === $todayStr);
             }
 
-            if (!$isOccasionValid) {
+            if (! $isOccasionValid) {
                 if ($log->status !== ProjectNotificationLog::STATUS_FAILED && $log->status !== ProjectNotificationLog::STATUS_SENT) {
                     $log->update(['status' => ProjectNotificationLog::STATUS_FAILED]);
                 }
+
                 return false;
             }
         }
@@ -168,22 +204,70 @@ class ProjectNotification extends Notification implements ShouldQueue
      */
     public function toMail(object $notifiable): MailMessage
     {
-        $subjectPrefix = filled(env('APP_NAME', '')) ? env('APP_NAME') . ' - ' : '';
+        $themeService = app(NotificationThemeService::class);
+        $theme = $themeService->attributesForBlade(
+            event: $this->notificationEvent,
+            settingKey: $this->notificationSettingKey,
+            notification: self::class,
+            context: $this->notificationContext,
+        );
+        $subject = $themeService->formatSubject(
+            $this->contextualEmailSubject(),
+            $theme,
+            config('app.name'),
+        );
 
         $mail = (new MailMessage)
-            ->subject($subjectPrefix . $this->title)
+            ->subject($subject)
             ->view('emails.notifications.custom', [
-                'title' => $subjectPrefix . $this->title,
+                'title' => $theme['title'],
                 'messageText' => $this->message,
                 'url' => $this->url,
                 'details' => $this->emailDetails,
+                'notificationTheme' => $theme,
+                'notificationEvent' => $this->notificationEvent,
+                'notificationSettingKey' => $this->notificationSettingKey,
+                'notificationContext' => $this->notificationContext,
+                'notification' => self::class,
             ]);
 
-        if (!empty($this->ccEmails)) {
+        if (! empty($this->ccEmails)) {
             $mail->cc($this->ccEmails);
         }
 
         return $mail;
+    }
+
+    private function contextualEmailSubject(): string
+    {
+        $project = $this->emailDetailValue('Project');
+
+        return match ($this->notificationEvent) {
+            'timeline_ending_soon' => collect([
+                $project,
+                $this->emailDetailValue('Timeline'),
+            ])->filter()->implode(' – ') ?: $this->title,
+            'hosting_ending_soon' => collect([
+                $project,
+                $this->emailDetailValue('Hosting Name'),
+            ])->filter()->implode(' – ') ?: $this->title,
+            default => $this->title,
+        };
+    }
+
+    private function emailDetailValue(string $label): ?string
+    {
+        foreach ($this->emailDetails as $detail) {
+            if (! is_array($detail)
+                || strcasecmp((string) ($detail['label'] ?? ''), $label) !== 0
+                || ! filled($detail['value'] ?? null)) {
+                continue;
+            }
+
+            return (string) $detail['value'];
+        }
+
+        return null;
     }
 
     public function toBroadcast(object $notifiable): BroadcastMessage

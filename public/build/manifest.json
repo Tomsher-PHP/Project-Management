@@ -154,7 +154,7 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-CMslgD2Q.js",
+    "file": "assets/app-DbEleFZP.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -165,10 +165,10 @@
       "__commonjsHelpers-Cpj98o6Y.js",
       "_estimated-time-input-CIuy8ceU.js",
       "resources/js/modules/broadcasts/broadcasts-drawer.js",
-      "_tom-select-CwqnOIG6.js",
-      "_datepicker-DWdH-Ouy.js",
       "resources/js/modules/tasks/developer-notes.js",
       "_task-insights-modal-DCLerg8E.js",
+      "_tom-select-CwqnOIG6.js",
+      "_datepicker-DWdH-Ouy.js",
       "_timepicker-BgMmsOv3.js",
       "_weekpicker-CPVHNp86.js",
       "_flatpickr.min-Cc3t1Oke.js"

@@ -22,10 +22,7 @@
                     <!-- Body -->
                     <tr>
                         <td style="padding:30px; color:#333333;">
-
-                            <h2 style="margin-top:0; font-size:18px; color:#111827;">
-                                Removed from Meeting
-                            </h2>
+                            <x-emails.notification.theme-summary :theme="$notificationTheme ?? []" />
 
                             <p style="font-size:14px; line-height:1.6; color:#4b5563;">
                                 Hello {{ $participantName ?: 'Guest' }},

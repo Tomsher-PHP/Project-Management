@@ -4,12 +4,53 @@
 
 @section('preheader', \Illuminate\Support\Str::limit(trim(preg_replace('/\s+/', ' ', (string) ($messageText ?? ''))), 120))
 
-@section('category_label', 'NOTIFICATION')
-
 @section('content')
-    <h1 class="email-title" style="margin:0 0 16px; font-family:Arial, Helvetica, sans-serif; font-size:24px; line-height:32px; font-weight:700; color:#101828; word-break:break-word;">
-        {{ $title }}
-    </h1>
+    @php
+        $themeService = app(\App\Services\NotificationThemeService::class);
+        $themeContext = isset($notificationContext) && is_array($notificationContext)
+            ? $notificationContext
+            : [];
+        $resolvedTheme = $themeService->resolve(
+            event: isset($notificationEvent) && is_string($notificationEvent) ? $notificationEvent : null,
+            settingKey: isset($notificationSettingKey) && is_string($notificationSettingKey) ? $notificationSettingKey : null,
+            notification: isset($notification) && (is_object($notification) || is_string($notification)) ? $notification : null,
+            context: $themeContext,
+            actionRequired: isset($actionRequired) && is_bool($actionRequired) ? $actionRequired : null,
+        );
+        $providedTheme = [];
+
+        if (isset($notificationTheme) && is_array($notificationTheme)) {
+            $providedTheme = $notificationTheme;
+        } elseif (isset($theme) && is_array($theme)) {
+            $providedTheme = $theme;
+        }
+
+        $providedTheme = array_filter(
+            $providedTheme,
+            static fn ($value) => $value !== null && $value !== ''
+        );
+        $notificationTheme = array_replace($resolvedTheme, $providedTheme);
+    @endphp
+
+    <x-emails.notification.header
+        :title="$title"
+        :icon="$notificationTheme['icon']"
+        :color="$notificationTheme['color']"
+        :background-color="$notificationTheme['background_color']"
+    />
+
+    <div style="margin:0 0 8px; font-size:0; line-height:0;">
+        <x-emails.notification.module-badge
+            :module="$notificationTheme['module']"
+            :color="$notificationTheme['color']"
+            :background-color="$notificationTheme['background_color']"
+        />
+        <x-emails.notification.action-badge
+            :action-required="(bool) $notificationTheme['action_required']"
+            :color="$notificationTheme['color']"
+            :background-color="$notificationTheme['background_color']"
+        />
+    </div>
 
     <p style="margin:0 0 14px; font-family:Arial, Helvetica, sans-serif; font-size:14px; line-height:24px; font-weight:700; color:#101828; word-break:break-word;">
         Dear {{ $notifiable->name ?? 'User' }},
@@ -44,15 +85,11 @@
     @endif
 
     @if (!empty($url))
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;">
-            <tr>
-                <td align="center" style="background-color:#088749; border-radius:6px;">
-                    <a href="{{ $url }}" target="_blank" rel="noopener noreferrer" style="display:inline-block; padding:12px 22px; font-family:Arial, Helvetica, sans-serif; font-size:14px; line-height:20px; font-weight:700; color:#ffffff; text-decoration:none; border-radius:6px;">
-                        View Details &rarr;
-                    </a>
-                </td>
-            </tr>
-        </table>
+        <x-emails.notification.cta-button
+            :url="$url"
+            :label="isset($actionLabel) && is_string($actionLabel) ? $actionLabel : 'View Details'"
+            :color="$notificationTheme['color']"
+        />
     @endif
 
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%; border-top:1px solid #e4e7ec;">

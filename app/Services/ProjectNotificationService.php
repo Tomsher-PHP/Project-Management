@@ -6,15 +6,17 @@ use App\Models\HostingServiceStatus;
 use App\Models\Project;
 use App\Models\ProjectHostingRecord;
 use App\Models\ProjectNotificationDefault;
+use App\Models\ProjectNotificationLog;
 use App\Models\ProjectNotificationSetting;
 use App\Models\ProjectNotificationSettingUser;
-use App\Models\ProjectNotificationLog;
 use App\Models\ProjectTimeline;
+use App\Models\User;
 use App\Notifications\ProjectNotification;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 
 class ProjectNotificationService
 {
@@ -28,15 +30,15 @@ class ProjectNotificationService
             ->first();
 
         // 1. Requirements: Send nothing when the setting does not exist or is disabled
-        if (!$setting || !$setting->is_enabled) {
+        if (! $setting || ! $setting->is_enabled) {
             return;
         }
 
         // 2. Retrieve all configured days_before values, normalize to positive integers, unique
         $configuredDays = $setting->days
             ->pluck('days_before')
-            ->map(fn($day) => (int) $day)
-            ->filter(fn($day) => $day > 0)
+            ->map(fn ($day) => (int) $day)
+            ->filter(fn ($day) => $day > 0)
             ->unique()
             ->sortDesc()
             ->values()
@@ -66,12 +68,12 @@ class ProjectNotificationService
 
         foreach ($timelines as $timeline) {
             $project = $timeline->project;
-            if (!$project || $project->trashed()) {
+            if (! $project || $project->trashed()) {
                 continue;
             }
 
             // Enforce project-level notification preferences
-            if (!$this->isTimelineNotificationEnabledForProject($project, $timelineDefaults)) {
+            if (! $this->isTimelineNotificationEnabledForProject($project, $timelineDefaults)) {
                 continue;
             }
 
@@ -101,9 +103,10 @@ class ProjectNotificationService
         // Policy for missing preference: resolve via ProjectNotificationDefault for timeline_ending_soon
         // 1. Try flow-specific condition matching project_flow
         $flow = $project->project_flow;
-        if (!empty($flow)) {
+        if (! empty($flow)) {
             $matchingDefault = $timelineDefaults->first(function ($defaultRecord) use ($flow) {
                 $conditions = $defaultRecord->conditions ?? [];
+
                 return isset($conditions['project_flow']) && $conditions['project_flow'] === $flow;
             });
 
@@ -135,15 +138,15 @@ class ProjectNotificationService
             ->first();
 
         // 1. Requirements: Send nothing when the setting does not exist or is disabled
-        if (!$setting || !$setting->is_enabled) {
+        if (! $setting || ! $setting->is_enabled) {
             return;
         }
 
         // 2. Retrieve all configured days_before values, normalize to positive integers, unique
         $configuredDays = $setting->days
             ->pluck('days_before')
-            ->map(fn($day) => (int) $day)
-            ->filter(fn($day) => $day > 0)
+            ->map(fn ($day) => (int) $day)
+            ->filter(fn ($day) => $day > 0)
             ->unique()
             ->sortDesc()
             ->values()
@@ -177,12 +180,12 @@ class ProjectNotificationService
 
         foreach ($hostingRecords as $record) {
             $project = $record->project;
-            if (!$project || $project->trashed()) {
+            if (! $project || $project->trashed()) {
                 continue;
             }
 
             // Enforce project-level notification preferences for hosting_ending_soon
-            if (!$this->isHostingNotificationEnabledForProject($project, $hostingDefaults)) {
+            if (! $this->isHostingNotificationEnabledForProject($project, $hostingDefaults)) {
                 continue;
             }
 
@@ -232,14 +235,11 @@ class ProjectNotificationService
      * 2. 1_day_after
      * 3. Configured interval reminder
      *
-     * @param ProjectTimeline $timeline
-     * @param Carbon $today
-     * @param int|array<int, int> $daysBefore Single interval (legacy) or list of configured intervals
-     * @return string|null
+     * @param  int|array<int, int>  $daysBefore  Single interval (legacy) or list of configured intervals
      */
     public function determineDueOccasionForToday(ProjectTimeline $timeline, Carbon $today, int|array $daysBefore): ?string
     {
-        if (!$timeline->end_date) {
+        if (! $timeline->end_date) {
             return null;
         }
 
@@ -266,7 +266,7 @@ class ProjectNotificationService
             $oneDayBeforeDate = $endDate->copy()->subDays(1)->toDateString();
 
             if ($todayStr === $configuredDate) {
-                return 'days_before_' . $daysBefore;
+                return 'days_before_'.$daysBefore;
             }
 
             if ($todayStr === $oneDayBeforeDate) {
@@ -278,8 +278,8 @@ class ProjectNotificationService
 
         // 3. Configured intervals: evaluate each interval against today
         $intervals = collect($daysBefore)
-            ->map(fn($d) => (int) $d)
-            ->filter(fn($d) => $d > 0)
+            ->map(fn ($d) => (int) $d)
+            ->filter(fn ($d) => $d > 0)
             ->unique()
             ->sortDesc()
             ->values();
@@ -287,7 +287,7 @@ class ProjectNotificationService
         foreach ($intervals as $days) {
             $targetDate = $endDate->copy()->subDays($days)->toDateString();
             if ($todayStr === $targetDate) {
-                return 'days_before_' . $days;
+                return 'days_before_'.$days;
             }
         }
 
@@ -303,14 +303,11 @@ class ProjectNotificationService
      * 2. 1_day_after
      * 3. Configured interval reminder
      *
-     * @param ProjectHostingRecord $record
-     * @param Carbon $today
-     * @param int|array<int, int> $daysBefore Single interval (legacy) or list of configured intervals
-     * @return string|null
+     * @param  int|array<int, int>  $daysBefore  Single interval (legacy) or list of configured intervals
      */
     public function determineHostingDueOccasionForToday(ProjectHostingRecord $record, Carbon $today, int|array $daysBefore): ?string
     {
-        if (!$record->expiry_date) {
+        if (! $record->expiry_date) {
             return null;
         }
 
@@ -337,7 +334,7 @@ class ProjectNotificationService
             $oneDayBeforeDate = $expiry->copy()->subDays(1)->toDateString();
 
             if ($todayStr === $configuredDate) {
-                return 'days_before_' . $daysBefore;
+                return 'days_before_'.$daysBefore;
             }
 
             if ($todayStr === $oneDayBeforeDate) {
@@ -349,8 +346,8 @@ class ProjectNotificationService
 
         // 3. Configured intervals: evaluate each interval against today
         $intervals = collect($daysBefore)
-            ->map(fn($d) => (int) $d)
-            ->filter(fn($d) => $d > 0)
+            ->map(fn ($d) => (int) $d)
+            ->filter(fn ($d) => $d > 0)
             ->unique()
             ->sortDesc()
             ->values();
@@ -358,7 +355,7 @@ class ProjectNotificationService
         foreach ($intervals as $days) {
             $targetDate = $expiry->copy()->subDays($days)->toDateString();
             if ($todayStr === $targetDate) {
-                return 'days_before_' . $days;
+                return 'days_before_'.$days;
             }
         }
 
@@ -394,7 +391,7 @@ class ProjectNotificationService
                 ]);
 
                 $this->sendNotification($timeline, $recipients, $log->id, $occasion);
-            } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            } catch (UniqueConstraintViolationException $e) {
                 // Handle concurrent duplicate attempts safely
                 return;
             }
@@ -430,7 +427,7 @@ class ProjectNotificationService
                 ]);
 
                 $this->sendHostingNotification($record, $recipients, $log->id, $occasion, $todayDateStr);
-            } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            } catch (UniqueConstraintViolationException $e) {
                 // Handle concurrent duplicate attempts safely
                 return;
             }
@@ -441,7 +438,7 @@ class ProjectNotificationService
      * Retrieve and deduplicate recipients between PMS users and additional emails.
      * Excludes inactive or deleted users.
      *
-     * @return array{users: EloquentCollection<int, \App\Models\User>, additional_emails: array<int, string>}
+     * @return array{users: EloquentCollection<int, User>, additional_emails: array<int, string>}
      */
     public function getRecipients(ProjectNotificationSetting $setting): array
     {
@@ -457,10 +454,10 @@ class ProjectNotificationService
             ->get();
 
         $seenEmails = [];
-        $validUsers = new EloquentCollection();
+        $validUsers = new EloquentCollection;
 
         foreach ($users as $user) {
-            if (!$user->is_active || (bool) $user->delete_status) {
+            if (! $user->is_active || (bool) $user->delete_status) {
                 continue;
             }
 
@@ -479,7 +476,7 @@ class ProjectNotificationService
             $rawEmail = (string) $record->email;
             $normalizedEmail = strtolower(trim($rawEmail));
 
-            if (filter_var($normalizedEmail, FILTER_VALIDATE_EMAIL) && !isset($seenEmails[$normalizedEmail])) {
+            if (filter_var($normalizedEmail, FILTER_VALIDATE_EMAIL) && ! isset($seenEmails[$normalizedEmail])) {
                 $seenEmails[$normalizedEmail] = true;
                 $additionalEmails[] = $normalizedEmail;
             }
@@ -500,18 +497,18 @@ class ProjectNotificationService
         $timelineName = $timeline->name;
         $endDate = $timeline->end_date ? $timeline->end_date->format('Y-m-d') : '';
 
-        $title = "Timeline Ending Soon";
+        $title = 'Timeline Ending Soon';
         $message = "The timeline '{$timelineName}' in project '{$projectName}' is ending soon on {$endDate}.";
 
         if ($occasion === 'on_expiry_date') {
-            $title = "Timeline Ending Today";
+            $title = 'Timeline Ending Today';
             $message = "The timeline '{$timelineName}' in project '{$projectName}' is ending today ({$endDate}).";
         } elseif ($occasion === '1_day_after') {
-            $title = "Timeline Expired";
+            $title = 'Timeline Expired';
             $message = "The timeline '{$timelineName}' in project '{$projectName}' expired yesterday on {$endDate}.";
         }
 
-        $url = $timeline->project ? url('projects/' . $timeline->project_id . '/edit') : null;
+        $url = $timeline->project ? url('projects/'.$timeline->project_id.'/edit') : null;
 
         // Email notifications only
         $channels = ['mail'];
@@ -526,14 +523,36 @@ class ProjectNotificationService
         if ($recipients['users']->isNotEmpty()) {
             Notification::send(
                 $recipients['users'],
-                new ProjectNotification($title, $message, $url, $channels, $timeline->project_id, $emailDetails, $logId)
+                new ProjectNotification(
+                    $title,
+                    $message,
+                    $url,
+                    $channels,
+                    $timeline->project_id,
+                    $emailDetails,
+                    $logId,
+                    notificationEvent: ProjectNotificationSetting::NOTIFICATION_TYPE_TIMELINE_ENDING_SOON,
+                    notificationSettingKey: ProjectNotificationSetting::NOTIFICATION_TYPE_TIMELINE_ENDING_SOON,
+                    notificationContext: ['reminder_occasion' => $occasion],
+                )
             );
         }
 
         // 2. Send to Additional Email Recipients
         foreach ($recipients['additional_emails'] as $email) {
             Notification::route('mail', $email)->notify(
-                new ProjectNotification($title, $message, $url, $channels, $timeline->project_id, $emailDetails, $logId)
+                new ProjectNotification(
+                    $title,
+                    $message,
+                    $url,
+                    $channels,
+                    $timeline->project_id,
+                    $emailDetails,
+                    $logId,
+                    notificationEvent: ProjectNotificationSetting::NOTIFICATION_TYPE_TIMELINE_ENDING_SOON,
+                    notificationSettingKey: ProjectNotificationSetting::NOTIFICATION_TYPE_TIMELINE_ENDING_SOON,
+                    notificationContext: ['reminder_occasion' => $occasion],
+                )
             );
         }
     }
@@ -556,20 +575,20 @@ class ProjectNotificationService
         $diffDays = (int) $today->diffInDays($expiry, false);
 
         if ($occasion === 'on_expiry_date') {
-            $title = "Hosting Expiring Today";
+            $title = 'Hosting Expiring Today';
             $message = "The hosting service '{$hostingName}' in project '{$projectName}' expires today ({$expiryDate}).";
-            $daysStatusLabel = "Expiring today";
+            $daysStatusLabel = 'Expiring today';
         } elseif ($occasion === '1_day_after') {
-            $title = "Hosting Expired";
+            $title = 'Hosting Expired';
             $message = "The hosting service '{$hostingName}' in project '{$projectName}' expired yesterday on {$expiryDate}.";
-            $daysStatusLabel = "1 day overdue";
+            $daysStatusLabel = '1 day overdue';
         } else {
-            $title = "Hosting Expiring Soon";
+            $title = 'Hosting Expiring Soon';
             $message = "The hosting service '{$hostingName}' in project '{$projectName}' is expiring soon on {$expiryDate}.";
-            $daysStatusLabel = $diffDays > 0 ? "{$diffDays} days remaining" : "Expiring soon";
+            $daysStatusLabel = $diffDays > 0 ? "{$diffDays} days remaining" : 'Expiring soon';
         }
 
-        $url = $record->project ? url('projects/' . $record->project_id . '/edit') : null;
+        $url = $record->project ? url('projects/'.$record->project_id.'/edit') : null;
 
         $channels = ['mail'];
 
@@ -580,7 +599,7 @@ class ProjectNotificationService
             ['label' => 'Hosting Service', 'value' => $serviceName],
         ];
 
-        if (!empty($record->domain)) {
+        if (! empty($record->domain)) {
             $emailDetails[] = ['label' => 'Domain / Hostname', 'value' => $record->domain];
         }
 
@@ -591,14 +610,36 @@ class ProjectNotificationService
         if ($recipients['users']->isNotEmpty()) {
             Notification::send(
                 $recipients['users'],
-                new ProjectNotification($title, $message, $url, $channels, $record->project_id, $emailDetails, $logId)
+                new ProjectNotification(
+                    $title,
+                    $message,
+                    $url,
+                    $channels,
+                    $record->project_id,
+                    $emailDetails,
+                    $logId,
+                    notificationEvent: ProjectNotificationSetting::NOTIFICATION_TYPE_HOSTING_ENDING_SOON,
+                    notificationSettingKey: ProjectNotificationSetting::NOTIFICATION_TYPE_HOSTING_ENDING_SOON,
+                    notificationContext: ['reminder_occasion' => $occasion],
+                )
             );
         }
 
         // 2. Send to Additional Email Recipients
         foreach ($recipients['additional_emails'] as $email) {
             Notification::route('mail', $email)->notify(
-                new ProjectNotification($title, $message, $url, $channels, $record->project_id, $emailDetails, $logId)
+                new ProjectNotification(
+                    $title,
+                    $message,
+                    $url,
+                    $channels,
+                    $record->project_id,
+                    $emailDetails,
+                    $logId,
+                    notificationEvent: ProjectNotificationSetting::NOTIFICATION_TYPE_HOSTING_ENDING_SOON,
+                    notificationSettingKey: ProjectNotificationSetting::NOTIFICATION_TYPE_HOSTING_ENDING_SOON,
+                    notificationContext: ['reminder_occasion' => $occasion],
+                )
             );
         }
     }
@@ -617,7 +658,7 @@ class ProjectNotificationService
 
         $setting = ProjectNotificationSetting::where('notification_type', ProjectNotificationSetting::NOTIFICATION_TYPE_PROJECT_CREATED)->first();
 
-        if (!$setting || !$setting->is_enabled) {
+        if (! $setting || ! $setting->is_enabled) {
             return;
         }
 
@@ -626,15 +667,15 @@ class ProjectNotificationService
 
         foreach ($extraCcEmails as $rawEmail) {
             $normalized = strtolower(trim((string) $rawEmail));
-            if ($normalized !== '' && filter_var($normalized, FILTER_VALIDATE_EMAIL) && !in_array($normalized, $ccEmails, true)) {
+            if ($normalized !== '' && filter_var($normalized, FILTER_VALIDATE_EMAIL) && ! in_array($normalized, $ccEmails, true)) {
                 $ccEmails[] = $normalized;
             }
         }
 
         // Ensure an address present in TO is not duplicated in CC
-        if (!empty($toEmails) && !empty($ccEmails)) {
+        if (! empty($toEmails) && ! empty($ccEmails)) {
             $toLookup = array_flip($toEmails);
-            $ccEmails = array_values(array_filter($ccEmails, fn(string $email) => !isset($toLookup[$email])));
+            $ccEmails = array_values(array_filter($ccEmails, fn (string $email) => ! isset($toLookup[$email])));
         }
 
         if (empty($toEmails) && empty($ccEmails)) {
@@ -651,7 +692,7 @@ class ProjectNotificationService
 
         $title = "New Project Created: {$project->name}";
         $message = "A new project '{$project->name}' ({$project->project_code}) has been created.";
-        $url = url('projects/' . $project->id . '/edit');
+        $url = url('projects/'.$project->id.'/edit');
 
         $emailDetails = [
             ['label' => 'Project Name', 'value' => $project->name],
@@ -687,7 +728,18 @@ class ProjectNotificationService
         ]);
 
         Notification::route('mail', $toEmails)->notify(
-            new ProjectNotification($title, $message, $url, ['mail'], $project->id, $emailDetails, $log->id, $ccEmails)
+            new ProjectNotification(
+                $title,
+                $message,
+                $url,
+                ['mail'],
+                $project->id,
+                $emailDetails,
+                $log->id,
+                $ccEmails,
+                notificationEvent: ProjectNotificationSetting::NOTIFICATION_TYPE_PROJECT_CREATED,
+                notificationSettingKey: ProjectNotificationSetting::NOTIFICATION_TYPE_PROJECT_CREATED,
+            )
         );
     }
 
@@ -711,7 +763,7 @@ class ProjectNotificationService
 
             if ($row->user_id !== null) {
                 $user = $row->user;
-                if (!$user || !$user->is_active || (bool) $user->delete_status) {
+                if (! $user || ! $user->is_active || (bool) $user->delete_status) {
                     continue;
                 }
                 $candidate = $user->email;
@@ -720,7 +772,7 @@ class ProjectNotificationService
             }
 
             $normalized = strtolower(trim((string) $candidate));
-            if ($normalized !== '' && filter_var($normalized, FILTER_VALIDATE_EMAIL) && !isset($seen[$normalized])) {
+            if ($normalized !== '' && filter_var($normalized, FILTER_VALIDATE_EMAIL) && ! isset($seen[$normalized])) {
                 $seen[$normalized] = true;
                 $emails[] = $normalized;
             }
