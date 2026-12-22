@@ -112,7 +112,7 @@ document.addEventListener('DOMContentLoaded', function () {
             : (!item.is_active ? '<span class="rounded-full bg-bgray-200 px-2 py-0.5 text-[10px] font-semibold text-bgray-700 dark:bg-darkblack-600 dark:text-bgray-300">Inactive</span>' : '');
 
         const dragHandleHtml = config.canEdit
-            ? `<button type="button" class="cursor-grab text-bgray-400 hover:text-bgray-700 dark:text-bgray-300 dark:hover:text-white" data-template-stage-drag-handle title="Drag to reorder" aria-label="Drag to reorder">
+            ? `<button type="button" class="cursor-grab text-bgray-900 hover:text-bgray-900 dark:text-bgray-300 dark:hover:text-white" data-template-stage-drag-handle title="Drag to reorder" aria-label="Drag to reorder">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M8 6h.01M8 12h.01M8 18h.01M16 6h.01M16 12h.01M16 18h.01" />
                     </svg>
