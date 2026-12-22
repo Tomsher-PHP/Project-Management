@@ -26,7 +26,14 @@ class ProjectStageController extends Controller
     {
         $perPage = $request->input('per_page', config('constants.per_page_count'));
 
-        $projectStages = ProjectStage::filter($request->all())->sort($request->all())->paginate($perPage)->withQueryString();
+        $projectStagesQuery = ProjectStage::filter($request->all());
+        if ($request->filled('sort_by')) {
+            $projectStagesQuery->sort($request->all());
+        } else {
+            $projectStagesQuery->orderBy('sort_order', 'asc')->orderBy('id', 'asc');
+        }
+
+        $projectStages = $projectStagesQuery->paginate($perPage)->withQueryString();
         $nextSortOrder = ((int) ProjectStage::max('sort_order')) + 1;
 
         $stageTemplates = StageTemplate::query()
@@ -52,7 +59,7 @@ class ProjectStageController extends Controller
         }
 
         $templatesPayload = $stageTemplates
-            ->map(fn (StageTemplate $template) => $this->formatTemplatePayload($template))
+            ->map(fn(StageTemplate $template) => $this->formatTemplatePayload($template))
             ->values()
             ->all();
 

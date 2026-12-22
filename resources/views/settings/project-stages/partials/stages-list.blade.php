@@ -44,7 +44,7 @@
                                 </span>
                             @endif
                         </div>
-                        <div class="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-bgray-600 dark:text-bgray-300">
+                        <div class="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-bgray-700 dark:text-bgray-300">
                             <span>Code: {{ $projectStage->code ?: '--' }}</span>
                             <span>Order: {{ $projectStage->sort_order }}</span>
                         </div>

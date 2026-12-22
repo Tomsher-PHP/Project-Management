@@ -18,6 +18,8 @@ class TruncateProjectStagesSeeder extends Seeder
         try {
             DB::table('project_stage_histories')->truncate();
             DB::table('project_stages')->truncate();
+            DB::table('stage_templates')->truncate();
+            DB::table('stage_template_items')->truncate();
         } finally {
             DB::statement('SET FOREIGN_KEY_CHECKS=1;');
         }
