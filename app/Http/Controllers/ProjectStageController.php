@@ -300,6 +300,23 @@ class ProjectStageController extends Controller
     {
         $template->loadMissing(['items.projectStage']);
 
+        $items = $template->items->map(function ($item) {
+            $stage = $item->projectStage;
+
+            return [
+                'id' => $item->id,
+                'project_stage_id' => $item->project_stage_id,
+                'sort_order' => $item->sort_order,
+                'name' => $stage?->name ?? 'Unknown Stage',
+                'code' => $stage?->code ?? '--',
+                'color' => $stage?->color ?: '#9CA3AF',
+                'is_active' => (bool) ($stage?->is_active ?? false),
+                'is_trashed' => (bool) ($stage?->trashed() ?? false),
+            ];
+        })->values()->all();
+
+        $canEditStageSettings = auth()->user()?->can('project_settings.edit') ?? false;
+
         return [
             'id' => $template->id,
             'name' => $template->name,
@@ -310,20 +327,11 @@ class ProjectStageController extends Controller
             'destroy_url' => route('settings.project_stages.templates.destroy', $template->id),
             'toggle_status_url' => route('settings.project_stages.templates.toggleStatus', $template->id),
             'sync_items_url' => route('settings.project_stages.templates.syncItems', $template->id),
-            'items' => $template->items->map(function ($item) {
-                $stage = $item->projectStage;
-
-                return [
-                    'id' => $item->id,
-                    'project_stage_id' => $item->project_stage_id,
-                    'sort_order' => $item->sort_order,
-                    'name' => $stage?->name ?? 'Unknown Stage',
-                    'code' => $stage?->code ?? '--',
-                    'color' => $stage?->color ?: '#9CA3AF',
-                    'is_active' => (bool) ($stage?->is_active ?? false),
-                    'is_trashed' => (bool) ($stage?->trashed() ?? false),
-                ];
-            })->values()->all(),
+            'items' => $items,
+            'items_html' => view('settings.project-stages.partials.template-stage-cards', [
+                'items' => $items,
+                'canEditStageSettings' => $canEditStageSettings,
+            ])->render(),
         ];
     }
 }

@@ -17,7 +17,6 @@ document.addEventListener('DOMContentLoaded', function () {
     const libraryTable = document.querySelector('[data-stage-library-list], [data-stage-library-table]');
     const selectEl = panel.querySelector('[data-stage-template-select]');
     const createBtn = panel.querySelector('[data-stage-template-create]');
-    const toggleStatusBtn = panel.querySelector('[data-stage-template-toggle-status]');
     const editBtn = panel.querySelector('[data-stage-template-edit]');
     const deleteBtn = panel.querySelector('[data-stage-template-delete]');
     const titleEl = panel.querySelector('[data-stage-template-title]');
@@ -30,6 +29,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const emptyEl = panel.querySelector('[data-template-stage-empty]');
     const dropzoneEl = panel.querySelector('[data-template-stage-dropzone]');
     const saveBtn = panel.querySelector('[data-template-stage-save]');
+    const cardPrototype = document.getElementById('stage-template-card-prototype');
 
     const modal = document.getElementById('stage-template-modal');
     const modalTitle = modal?.querySelector('[data-stage-template-modal-title]');
@@ -101,47 +101,27 @@ document.addEventListener('DOMContentLoaded', function () {
     };
 
     const buildStageCard = (item, index) => {
-        const card = document.createElement('div');
-        card.className = 'flex items-center justify-between gap-2 rounded-lg border border-bgray-200 bg-bgray-50/70 px-3 py-2.5 transition dark:border-darkblack-400 dark:bg-darkblack-500';
+        if (!cardPrototype?.content?.firstElementChild) {
+            return null;
+        }
+
+        const card = cardPrototype.content.firstElementChild.cloneNode(true);
         card.setAttribute('draggable', 'false');
-        card.setAttribute('data-template-stage-card', '');
         card.setAttribute('data-stage-id', String(item.project_stage_id));
 
-        const statusBadge = item.is_trashed
-            ? '<span class="rounded-full bg-error-50 px-2 py-0.5 text-[10px] font-semibold text-error-300">Deleted</span>'
-            : (!item.is_active ? '<span class="rounded-full bg-bgray-200 px-2 py-0.5 text-[10px] font-semibold text-bgray-700 dark:bg-darkblack-600 dark:text-bgray-300">Inactive</span>' : '');
+        const orderEl = card.querySelector('[data-template-stage-order]');
+        const colorEl = card.querySelector('[data-template-stage-color]');
+        const nameEl = card.querySelector('[data-template-stage-name]');
+        const codeEl = card.querySelector('[data-template-stage-code]');
+        const trashedBadge = card.querySelector('[data-template-stage-trashed-badge]');
+        const inactiveBadge = card.querySelector('[data-template-stage-inactive-badge]');
 
-        const dragHandleHtml = config.canEdit
-            ? `<button type="button" class="cursor-grab text-bgray-900 hover:text-bgray-900 dark:text-bgray-300 dark:hover:text-white" data-template-stage-drag-handle title="Drag to reorder" aria-label="Drag to reorder">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 6h.01M8 12h.01M8 18h.01M16 6h.01M16 12h.01M16 18h.01" />
-                    </svg>
-               </button>`
-            : '';
-
-        const removeBtnHtml = config.canEdit
-            ? `<button type="button" class="rounded px-2 py-1 text-xs font-semibold text-error-300 transition hover:bg-error-50 dark:hover:bg-darkblack-600" data-template-stage-remove title="Remove from template" aria-label="Remove from template">
-                    ✕
-               </button>`
-            : '';
-
-        card.innerHTML = `
-            <div class="flex min-w-0 items-center gap-2.5">
-                ${dragHandleHtml}
-                <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white text-[11px] font-bold text-bgray-700 shadow-xs dark:bg-darkblack-600 dark:text-bgray-200" data-template-stage-order>${index + 1}</span>
-                <span class="inline-flex h-3 w-3 shrink-0 rounded-full border border-bgray-200 dark:border-darkblack-400" style="background-color: ${escapeHtml(item.color || '#9CA3AF')}"></span>
-                <div class="min-w-0">
-                    <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="truncate text-sm font-semibold text-bgray-900 dark:text-white">${escapeHtml(item.name)}</span>
-                        ${statusBadge}
-                    </div>
-                    <span class="text-[11px] text-bgray-500 dark:text-bgray-300">${escapeHtml(item.code || '--')}</span>
-                </div>
-            </div>
-            <div class="flex shrink-0 items-center gap-1">
-                ${removeBtnHtml}
-            </div>
-        `;
+        if (orderEl) orderEl.textContent = String(index + 1);
+        if (colorEl) colorEl.style.backgroundColor = item.color || '#9CA3AF';
+        if (nameEl) nameEl.textContent = item.name || '';
+        if (codeEl) codeEl.textContent = item.code || '--';
+        if (trashedBadge) trashedBadge.classList.toggle('hidden', !item.is_trashed);
+        if (inactiveBadge) inactiveBadge.classList.toggle('hidden', Boolean(item.is_trashed || item.is_active));
 
         return card;
     };
@@ -196,18 +176,40 @@ document.addEventListener('DOMContentLoaded', function () {
             opt.textContent = 'No templates created yet';
             selectEl.appendChild(opt);
             selectEl.disabled = true;
+
+            if (selectEl.tomselect) {
+                selectEl.tomselect.clear(true);
+                selectEl.tomselect.clearOptions();
+                selectEl.tomselect.addOption({ value: '', text: 'No templates created yet' });
+                selectEl.tomselect.refreshOptions(false);
+                selectEl.tomselect.disable();
+            }
             return;
         }
 
         selectEl.disabled = false;
+        const options = [];
         templates.forEach((template) => {
             const opt = document.createElement('option');
             opt.value = String(template.id);
             const suffix = `${template.is_default ? ' (Default)' : ''}${!template.is_active ? ' (Inactive)' : ''}`;
-            opt.textContent = `${template.name}${suffix}`;
+            const label = `${template.name}${suffix}`;
+            opt.textContent = label;
             opt.selected = Number(template.id) === Number(selectedTemplateId);
             selectEl.appendChild(opt);
+            options.push({ value: String(template.id), text: label });
         });
+
+        if (selectEl.tomselect) {
+            selectEl.tomselect.enable();
+            selectEl.tomselect.clear(true);
+            selectEl.tomselect.clearOptions();
+            options.forEach((option) => selectEl.tomselect.addOption(option));
+            selectEl.tomselect.refreshOptions(false);
+            if (selectedTemplateId) {
+                selectEl.tomselect.setValue(String(selectedTemplateId), true);
+            }
+        }
     };
 
     const renderWorkspace = () => {
@@ -227,23 +229,35 @@ document.addEventListener('DOMContentLoaded', function () {
         if (inactiveBadge) {
             inactiveBadge.classList.toggle('hidden', !(template && !template.is_active));
         }
-        if (toggleStatusBtn) {
-            toggleStatusBtn.disabled = !template;
-            toggleStatusBtn.textContent = template && template.is_active ? 'Deactivate' : 'Activate';
-        }
         if (editBtn) {
-            editBtn.disabled = !template;
+            editBtn.classList.toggle('pointer-events-none', !template);
+            editBtn.classList.toggle('opacity-50', !template);
         }
         if (deleteBtn) {
             deleteBtn.disabled = !template;
+            const deleteForm = deleteBtn.closest('form');
+            if (deleteForm) {
+                deleteForm.setAttribute('action', template ? template.destroy_url : '#');
+            }
         }
 
         if (workspace) {
             workspace.querySelectorAll('[data-template-stage-card]').forEach((el) => el.remove());
 
-            if (template && Array.isArray(template.items)) {
+            if (template && typeof template.items_html === 'string' && template.items_html.trim() !== '') {
+                const fragmentWrapper = document.createElement('div');
+                fragmentWrapper.innerHTML = template.items_html;
+                Array.from(fragmentWrapper.children).forEach((card) => {
+                    if (dropzoneEl) {
+                        workspace.insertBefore(card, dropzoneEl);
+                    } else {
+                        workspace.appendChild(card);
+                    }
+                });
+            } else if (template && Array.isArray(template.items)) {
                 template.items.forEach((item, idx) => {
                     const card = buildStageCard(item, idx);
+                    if (!card) return;
                     if (dropzoneEl) {
                         workspace.insertBefore(card, dropzoneEl);
                     } else {
@@ -428,36 +442,9 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
-    // Toggle template active status
-    toggleStatusBtn?.addEventListener('click', async function () {
-        const template = getSelectedTemplate();
-        if (!template) return;
-
-        toggleStatusBtn.disabled = true;
-        try {
-            const response = await fetch(template.toggle_status_url, {
-                method: 'PATCH',
-                headers: {
-                    Accept: 'application/json',
-                    'X-CSRF-TOKEN': csrfToken,
-                },
-            });
-            const json = await response.json().catch(() => ({}));
-            if (!response.ok || !json.status) {
-                throw new Error(json.message || 'Unable to update template status.');
-            }
-
-            upsertTemplateInState(json.data);
-            notifySuccess(json.message || 'Template status updated successfully.');
-        } catch (err) {
-            notifyError(err.message || 'Unable to update template status.');
-        } finally {
-            toggleStatusBtn.disabled = false;
-        }
-    });
-
     // Delete template
-    deleteBtn?.addEventListener('click', async function () {
+    deleteBtn?.addEventListener('click', async function (event) {
+        event.preventDefault();
         const template = getSelectedTemplate();
         if (!template) return;
 
@@ -603,6 +590,10 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             const newCard = buildStageCard(draggedLibraryStage, 0);
+            if (!newCard) {
+                draggedLibraryStage = null;
+                return;
+            }
             const targetCard = event.target.closest('[data-template-stage-card]');
             if (targetCard) {
                 const bounds = targetCard.getBoundingClientRect();

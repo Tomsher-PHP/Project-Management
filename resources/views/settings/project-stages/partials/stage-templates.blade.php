@@ -9,9 +9,7 @@
         </div>
 
         @if ($canCreateStageSettings)
-            <button type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-success-300 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-success-400" data-stage-template-create>
-                <span>+ New Template</span>
-            </button>
+            <x-button.create-button type="button" label="New Template" data-stage-template-create />
         @endif
     </div>
 
@@ -19,7 +17,7 @@
     <div class="mt-4 space-y-3">
         <div class="flex flex-wrap items-center gap-2">
             <div class="min-w-[200px] flex-1">
-                <select class="w-full rounded-lg border border-bgray-300 bg-white px-3 py-2 text-sm font-medium text-bgray-900 focus:border-success-300 focus:outline-none dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-white" data-stage-template-select aria-label="Select Stage Template">
+                <select class="tom-select w-full" data-stage-template-select aria-label="Select Stage Template">
                     @forelse ($stageTemplates as $template)
                         <option value="{{ $template->id }}" @selected($selectedTemplate && $selectedTemplate->id === $template->id)>
                             {{ $template->name }}{{ $template->is_default ? ' (Default)' : '' }}{{ !$template->is_active ? ' (Inactive)' : '' }}
@@ -32,17 +30,10 @@
 
             <div class="flex items-center gap-1.5" data-stage-template-actions>
                 @if ($canEditStageSettings)
-                    <button type="button" class="rounded-lg border border-bgray-300 bg-white px-2.5 py-2 text-xs font-semibold text-bgray-700 transition hover:bg-bgray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-300 dark:hover:bg-darkblack-500" data-stage-template-toggle-status title="Toggle Active Status">
-                        Active
-                    </button>
-                    <button type="button" class="rounded-lg border border-bgray-300 bg-white px-2.5 py-2 text-xs font-semibold text-bgray-700 transition hover:bg-bgray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-300 dark:hover:bg-darkblack-500" data-stage-template-edit title="Edit Template Details">
-                        Edit
-                    </button>
+                    <x-edit-button action="javascript:void(0)" data-stage-template-edit title="Edit Template Details" />
                 @endif
                 @if ($canDeleteStageSettings)
-                    <button type="button" class="rounded-lg border border-error-200 bg-white px-2.5 py-2 text-xs font-semibold text-error-300 transition hover:bg-error-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-darkblack-400 dark:bg-darkblack-600 dark:hover:bg-darkblack-500" data-stage-template-delete title="Delete Template">
-                        Delete
-                    </button>
+                    <x-delete-form :action="$selectedTemplate ? route('settings.project_stages.templates.destroy', $selectedTemplate) : '#'" formClass="stage-template-delete-form" data-stage-template-delete title="Delete Template" />
                 @endif
             </div>
         </div>
@@ -99,4 +90,19 @@
             </div>
         @endif
     </div>
+
+    <template id="stage-template-card-prototype">
+        @include('settings.project-stages.partials.template-stage-card', [
+            'item' => [
+                'project_stage_id' => '',
+                'name' => '',
+                'code' => '--',
+                'color' => '#9CA3AF',
+                'is_active' => true,
+                'is_trashed' => false,
+            ],
+            'order' => 1,
+            'canEditStageSettings' => $canEditStageSettings,
+        ])
+    </template>
 </div>
