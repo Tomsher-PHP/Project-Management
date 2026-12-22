@@ -40,6 +40,7 @@ class DatabaseSeeder extends Seeder
             TaskTypeSeeder::class,
             TaskModeSeeder::class,
             ProjectStageSeeder::class,
+            StageTemplateSeeder::class,
             TagsSeeder::class,
             AgileMilestoneSeeder::class,
             SprintGroupSeeder::class,
