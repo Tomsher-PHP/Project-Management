@@ -8,11 +8,11 @@
             </p>
         </div>
         <span class="rounded-full bg-bgray-100 px-2.5 py-1 text-xs font-semibold text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-300">
-            {{ $projectStages->total() }} {{ \Illuminate\Support\Str::plural('stage', $projectStages->total()) }}
+            {{ $projectStages->count() }} {{ \Illuminate\Support\Str::plural('stage', $projectStages->count()) }}
         </span>
     </div>
 
-    <div class="space-y-2.5" data-stage-library-list>
+    <div class="min-h-[260px] max-h-[600px] space-y-2.5 overflow-y-auto pr-1" data-stage-library-list>
         @forelse ($projectStages as $projectStage)
             <article class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-bgray-200 bg-white p-3.5 shadow-xs transition duration-200 dark:border-darkblack-400 dark:bg-darkblack-600 {{ $projectStage->is_active && $canEditStageSettings ? 'cursor-grab hover:border-success-300 hover:shadow-sm' : '' }}" draggable="{{ $projectStage->is_active && $canEditStageSettings ? 'true' : 'false' }}" data-stage-library-item data-stage-id="{{ $projectStage->id }}" data-stage-name="{{ $projectStage->name }}" data-stage-code="{{ $projectStage->code ?: '--' }}" data-stage-color="{{ $projectStage->color ?: '#9CA3AF' }}" data-stage-active="{{ $projectStage->is_active ? '1' : '0' }}">
                 <div class="flex min-w-0 flex-1 items-center gap-3">
@@ -72,6 +72,4 @@
             </div>
         @endforelse
     </div>
-
-    <x-pagination :paginator="$projectStages" :per-page="$perPage" />
 </div>
