@@ -67,16 +67,7 @@
                                     $startNumber = ($projectStages->currentPage() - 1) * $projectStages->perPage();
                                 @endphp
                                 @forelse ($projectStages as $key => $projectStage)
-                                    <tr
-                                        class="border-b border-bgray-300 dark:border-darkblack-400 {{ config('assets.classes.table_row_hover') }} {{ $projectStage->is_active && $canEditStageSettings ? 'cursor-grab' : '' }}"
-                                        draggable="{{ $projectStage->is_active && $canEditStageSettings ? 'true' : 'false' }}"
-                                        data-stage-library-item
-                                        data-stage-id="{{ $projectStage->id }}"
-                                        data-stage-name="{{ $projectStage->name }}"
-                                        data-stage-code="{{ $projectStage->code ?: '--' }}"
-                                        data-stage-color="{{ $projectStage->color ?: '#9CA3AF' }}"
-                                        data-stage-active="{{ $projectStage->is_active ? '1' : '0' }}"
-                                    >
+                                    <tr class="border-b border-bgray-300 dark:border-darkblack-400 {{ config('assets.classes.table_row_hover') }} {{ $projectStage->is_active && $canEditStageSettings ? 'cursor-grab' : '' }}" draggable="{{ $projectStage->is_active && $canEditStageSettings ? 'true' : 'false' }}" data-stage-library-item data-stage-id="{{ $projectStage->id }}" data-stage-name="{{ $projectStage->name }}" data-stage-code="{{ $projectStage->code ?: '--' }}" data-stage-color="{{ $projectStage->color ?: '#9CA3AF' }}" data-stage-active="{{ $projectStage->is_active ? '1' : '0' }}">
                                         <td class="py-5 pr-3">
                                             <div class="flex items-center gap-2">
                                                 @if ($projectStage->is_active && $canEditStageSettings)
@@ -146,10 +137,7 @@
                     </div>
 
                     <!-- Right Section: Stage Templates -->
-                    <div
-                        class="xl:col-span-5 rounded-xl border border-bgray-200 bg-bgray-50/60 p-4 dark:border-darkblack-400 dark:bg-darkblack-500/40"
-                        data-stage-template-panel
-                    >
+                    <div class="xl:col-span-5 rounded-xl border border-bgray-200 bg-bgray-50/60 p-4 dark:border-darkblack-400 dark:bg-darkblack-500/40" data-stage-template-panel>
                         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-bgray-200 pb-3 dark:border-darkblack-400">
                             <div>
                                 <h3 class="text-base font-bold text-bgray-900 dark:text-white">Stage Templates</h3>
@@ -159,11 +147,7 @@
                             </div>
 
                             @if ($canCreateStageSettings)
-                                <button
-                                    type="button"
-                                    class="inline-flex items-center gap-1.5 rounded-lg bg-success-300 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-success-400"
-                                    data-stage-template-create
-                                >
+                                <button type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-success-300 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-success-400" data-stage-template-create>
                                     <span>+ New Template</span>
                                 </button>
                             @endif
@@ -173,11 +157,7 @@
                         <div class="mt-4 space-y-3">
                             <div class="flex flex-wrap items-center gap-2">
                                 <div class="min-w-[200px] flex-1">
-                                    <select
-                                        class="w-full rounded-lg border border-bgray-300 bg-white px-3 py-2 text-sm font-medium text-bgray-900 focus:border-success-300 focus:outline-none dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-white"
-                                        data-stage-template-select
-                                        aria-label="Select Stage Template"
-                                    >
+                                    <select class="w-full rounded-lg border border-bgray-300 bg-white px-3 py-2 text-sm font-medium text-bgray-900 focus:border-success-300 focus:outline-none dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-white" data-stage-template-select aria-label="Select Stage Template">
                                         @forelse ($stageTemplates as $template)
                                             <option value="{{ $template->id }}" @selected($selectedTemplate && $selectedTemplate->id === $template->id)>
                                                 {{ $template->name }}{{ $template->is_default ? ' (Default)' : '' }}{{ !$template->is_active ? ' (Inactive)' : '' }}
@@ -190,30 +170,15 @@
 
                                 <div class="flex items-center gap-1.5" data-stage-template-actions>
                                     @if ($canEditStageSettings)
-                                        <button
-                                            type="button"
-                                            class="rounded-lg border border-bgray-300 bg-white px-2.5 py-2 text-xs font-semibold text-bgray-700 transition hover:bg-bgray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-200 dark:hover:bg-darkblack-500"
-                                            data-stage-template-toggle-status
-                                            title="Toggle Active Status"
-                                        >
+                                        <button type="button" class="rounded-lg border border-bgray-300 bg-white px-2.5 py-2 text-xs font-semibold text-bgray-700 transition hover:bg-bgray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-200 dark:hover:bg-darkblack-500" data-stage-template-toggle-status title="Toggle Active Status">
                                             Active
                                         </button>
-                                        <button
-                                            type="button"
-                                            class="rounded-lg border border-bgray-300 bg-white px-2.5 py-2 text-xs font-semibold text-bgray-700 transition hover:bg-bgray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-200 dark:hover:bg-darkblack-500"
-                                            data-stage-template-edit
-                                            title="Edit Template Details"
-                                        >
+                                        <button type="button" class="rounded-lg border border-bgray-300 bg-white px-2.5 py-2 text-xs font-semibold text-bgray-700 transition hover:bg-bgray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-200 dark:hover:bg-darkblack-500" data-stage-template-edit title="Edit Template Details">
                                             Edit
                                         </button>
                                     @endif
                                     @if ($canDeleteStageSettings)
-                                        <button
-                                            type="button"
-                                            class="rounded-lg border border-error-200 bg-white px-2.5 py-2 text-xs font-semibold text-error-300 transition hover:bg-error-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-darkblack-400 dark:bg-darkblack-600 dark:hover:bg-darkblack-500"
-                                            data-stage-template-delete
-                                            title="Delete Template"
-                                        >
+                                        <button type="button" class="rounded-lg border border-error-200 bg-white px-2.5 py-2 text-xs font-semibold text-error-300 transition hover:bg-error-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-darkblack-400 dark:bg-darkblack-600 dark:hover:bg-darkblack-500" data-stage-template-delete title="Delete Template">
                                             Delete
                                         </button>
                                     @endif
@@ -255,29 +220,18 @@
                                 </span>
                             </div>
 
-                            <div
-                                class="min-h-[220px] space-y-2 rounded-lg border border-bgray-200 bg-white p-3 dark:border-darkblack-400 dark:bg-darkblack-600"
-                                data-template-stage-workspace
-                            >
+                            <div class="min-h-[220px] space-y-2 rounded-lg border border-bgray-200 bg-white p-3 dark:border-darkblack-400 dark:bg-darkblack-600" data-template-stage-workspace>
                                 <div class="rounded-lg border border-dashed border-bgray-300 px-4 py-6 text-center text-xs text-bgray-500 dark:border-darkblack-400 dark:text-bgray-300" data-template-stage-empty>
                                     Select a template or create one to configure its stages.
                                 </div>
-                                <div
-                                    class="hidden h-16 items-center justify-center rounded-lg border border-dashed border-bgray-300 bg-bgray-50/60 text-xs text-bgray-500 dark:border-darkblack-400 dark:bg-darkblack-500/30 dark:text-bgray-300"
-                                    data-template-stage-dropzone
-                                >
+                                <div class="hidden h-16 items-center justify-center rounded-lg border border-dashed border-bgray-300 bg-bgray-50/60 text-xs text-bgray-500 dark:border-darkblack-400 dark:bg-darkblack-500/30 dark:text-bgray-300" data-template-stage-dropzone>
                                     Drop active stage here
                                 </div>
                             </div>
 
                             @if ($canEditStageSettings)
                                 <div class="mt-3 flex items-center justify-end gap-2">
-                                    <button
-                                        type="button"
-                                        class="inline-flex items-center rounded-lg bg-success-300 px-4 py-2 text-xs font-semibold text-white transition hover:bg-success-400 disabled:cursor-not-allowed disabled:opacity-50"
-                                        data-template-stage-save
-                                        disabled
-                                    >
+                                    <button type="button" class="inline-flex items-center rounded-lg bg-success-300 px-4 py-2 text-xs font-semibold text-white transition hover:bg-success-400 disabled:cursor-not-allowed disabled:opacity-50" data-template-stage-save disabled>
                                         Save Template Stages
                                     </button>
                                 </div>
@@ -379,13 +333,7 @@
                     <div class="max-h-48 space-y-1.5 overflow-y-auto rounded-lg border border-bgray-200 p-2.5 dark:border-darkblack-400">
                         @forelse ($activeMasterStages as $masterStage)
                             <label class="flex cursor-pointer items-center gap-2 rounded px-2 py-1 hover:bg-bgray-50 dark:hover:bg-darkblack-500">
-                                <input
-                                    type="checkbox"
-                                    name="stage_ids[]"
-                                    value="{{ $masterStage->id }}"
-                                    @checked($masterStage->is_default)
-                                    class="h-4 w-4 rounded border-bgray-400 text-success-300 focus:ring-0 dark:border-darkblack-400 dark:bg-darkblack-500"
-                                >
+                                <input type="checkbox" name="stage_ids[]" value="{{ $masterStage->id }}" @checked($masterStage->is_default) class="h-4 w-4 rounded border-bgray-400 text-success-300 focus:ring-0 dark:border-darkblack-400 dark:bg-darkblack-500">
                                 <span class="inline-flex h-2.5 w-2.5 rounded-full" style="background-color: {{ $masterStage->color ?: '#9CA3AF' }}"></span>
                                 <span class="text-sm text-bgray-900 dark:text-white">{{ $masterStage->name }}</span>
                             </label>
