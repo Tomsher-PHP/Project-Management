@@ -125,6 +125,70 @@ class ProjectStageRoadmapService
     }
 
     /**
+     * Determine whether a project's stage template can still be allocated or replaced.
+     */
+    public function canReplaceTemplate(Project $project): bool
+    {
+        return $project->project_stage_id === null
+            && ! $project->stageHistories()->exists();
+    }
+
+    /**
+     * Allocate or replace a project's stage template and roadmap snapshot before stage work starts.
+     *
+     * @return Collection<int, ProjectStageRoadmap>
+     *
+     * @throws ValidationException
+     */
+    public function replaceTemplate(Project $project, int $stageTemplateId): Collection
+    {
+        return DB::transaction(function () use ($project, $stageTemplateId) {
+            $lockedProject = Project::query()
+                ->whereKey($project->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! $this->canReplaceTemplate($lockedProject)) {
+                throw ValidationException::withMessages([
+                    'stage_template_id' => ['Stage template cannot be changed once stage work has started.'],
+                ]);
+            }
+
+            $template = $this->resolveAndValidateTemplate($stageTemplateId);
+
+            if ((int) ($lockedProject->stage_template_id ?? 0) === (int) $template->id
+                && $lockedProject->stageRoadmaps()->exists()
+            ) {
+                return $this->getProjectRoadmap($lockedProject);
+            }
+
+            $lockedProject->stageRoadmaps()->delete();
+
+            $lockedProject->update([
+                'stage_template_id' => $template->id,
+                'stage_template_name' => $template->name,
+            ]);
+
+            $orderedItems = $template->items->sortBy('sort_order')->values();
+            $roadmaps = collect();
+
+            foreach ($orderedItems as $index => $item) {
+                $stage = $item->projectStage;
+
+                $roadmaps->push(ProjectStageRoadmap::create([
+                    'project_id' => $lockedProject->id,
+                    'project_stage_id' => $stage->id,
+                    'stage_name' => $stage->name,
+                    'stage_color' => $stage->color,
+                    'sort_order' => $index + 1,
+                ]));
+            }
+
+            return $roadmaps;
+        });
+    }
+
+    /**
      * Retrieve a project's ordered roadmap snapshot records.
      *
      * @return Collection<int, ProjectStageRoadmap>

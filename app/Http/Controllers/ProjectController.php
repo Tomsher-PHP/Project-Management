@@ -31,6 +31,7 @@ use App\Services\AttachmentService;
 use App\Services\ProjectAnalyticsService;
 use App\Services\ProjectPaymentServices;
 use App\Services\ProjectServices;
+use App\Services\ProjectStageRoadmapService;
 use App\Services\TaskFormService;
 use App\Services\UserService;
 use App\Traits\ProjectHeaderTrait;
@@ -1026,7 +1027,56 @@ class ProjectController extends Controller
             ->get()
             ->keyBy('notification_type');
 
-        return view('projects.partials.tabs.settings', compact('project', 'notificationTypes', 'preferences'))->render();
+        $roadmapService = app(ProjectStageRoadmapService::class);
+        $stageTemplates = StageTemplate::query()
+            ->active()
+            ->whereHas('items')
+            ->with(['items.projectStage'])
+            ->orderByDesc('is_default')
+            ->orderBy('name')
+            ->get();
+
+        $currentRoadmap = $roadmapService->getProjectRoadmap($project);
+        $canChangeStageTemplate = $roadmapService->canReplaceTemplate($project);
+
+        return view('projects.partials.tabs.settings', compact(
+            'project',
+            'notificationTypes',
+            'preferences',
+            'stageTemplates',
+            'currentRoadmap',
+            'canChangeStageTemplate'
+        ))->render();
+    }
+
+    public function updateStageTemplateSettings(Request $request, Project $project, ProjectStageRoadmapService $roadmapService): JsonResponse
+    {
+        if ($project->is_system) {
+            return response()->json([
+                'success' => false,
+                'message' => 'System projects cannot be edited.',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        $validated = $request->validate([
+            'stage_template_id' => ['required', 'integer', 'exists:stage_templates,id'],
+        ], [
+            'stage_template_id.required' => 'Please select a stage template.',
+            'stage_template_id.integer' => 'The selected stage template is invalid.',
+            'stage_template_id.exists' => 'The selected stage template is invalid.',
+        ]);
+
+        $roadmapService->replaceTemplate($project, (int) $validated['stage_template_id']);
+
+        $freshProject = $project->fresh(['stageTemplate', 'stageRoadmaps']);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Stage template updated successfully.',
+            'stage_template_id' => $freshProject->stage_template_id,
+            'stage_template_name' => $freshProject->stage_template_name,
+            'settings_tab' => $this->renderSettingsTab($freshProject),
+        ], Response::HTTP_OK);
     }
 
     public function updateNotificationSettings(Request $request, Project $project, ProjectServices $projectServices): JsonResponse
