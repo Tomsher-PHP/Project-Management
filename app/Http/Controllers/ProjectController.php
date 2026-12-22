@@ -24,6 +24,7 @@ use App\Models\ProjectCategory;
 use App\Models\ProjectSprint;
 use App\Models\ProjectStatus;
 use App\Models\ServiceType;
+use App\Models\StageTemplate;
 use App\Models\User;
 use App\Providers\AppServiceProvider;
 use App\Services\AttachmentService;
@@ -102,6 +103,16 @@ class ProjectController extends Controller
             ->orderBy('sort_order', 'asc')
             ->get();
 
+        $stageTemplates = StageTemplate::query()
+            ->active()
+            ->whereHas('items')
+            ->with(['items.projectStage'])
+            ->orderByDesc('is_default')
+            ->orderBy('name')
+            ->get();
+
+        $defaultStageTemplateId = $stageTemplates->firstWhere('is_default', true)?->id;
+
         return view('projects.index', compact(
             'projects',
             'perPage',
@@ -110,7 +121,9 @@ class ProjectController extends Controller
             'priorities',
             'types',
             'projectCategories',
-            'serviceTypes'
+            'serviceTypes',
+            'stageTemplates',
+            'defaultStageTemplateId'
         ));
     }
 
@@ -938,7 +951,7 @@ class ProjectController extends Controller
                 return [
                     'from_label' => $history->fromStage?->name ?? 'Start',
                     'from_color' => $history->fromStage?->color ?: '#CBD5E1',
-                    'to_label' => $history->stage?->name ?? 'No Stage',
+                    'to_label' => $history->stage?->name ?? 'Not Started',
                     'to_color' => $history->stage?->color ?: '#CBD5E1',
                     'changed_at' => $this->projectServices->convertStoredTimestampToConfigTimezone($history->getRawOriginal('added_at')),
                     'changed_by' => $history->addedBy?->name ?? '--',
@@ -963,7 +976,7 @@ class ProjectController extends Controller
         ];
 
         $currentStage = [
-            'label' => $project->projectStage?->name ?? 'No Stage',
+            'label' => $project->projectStage?->name ?? 'Not Started',
             'color' => $project->projectStage?->color ?: '#CBD5E1',
         ];
 

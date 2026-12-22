@@ -370,7 +370,7 @@
 
                             <td class="px-2 py-2 text-sm text-bgray-700 dark:text-bgray-300 col-stage">
                                 <span class="inline-flex items-center rounded-md px-3 py-1 text-xs font-medium text-white" style="border: 1px solid {{ $projectStageColor }}; background-color: {{ $projectStageColor }};">
-                                    {{ $project->projectStage->name ?? 'No Stage' }}
+                                    {{ $project->projectStage->name ?? 'Not Started' }}
                                 </span>
                             </td>
 

@@ -94,10 +94,16 @@ class ProjectServices
                             : null;
                     }
 
+                    $usesStageTemplate = array_key_exists('stage_template_id', $data)
+                        && $data['stage_template_id'] !== null
+                        && $data['stage_template_id'] !== '';
+
                     $statusId = $data['status_id'] ?? ProjectStatus::active()->where('is_default', true)->value('id');
-                    $projectStageId = array_key_exists('project_stage_id', $data) && $data['project_stage_id'] !== null
-                        ? $data['project_stage_id']
-                        : ProjectStage::active()->where('is_default', true)->value('id');
+                    $projectStageId = $usesStageTemplate
+                        ? null
+                        : (array_key_exists('project_stage_id', $data) && $data['project_stage_id'] !== null
+                            ? $data['project_stage_id']
+                            : ProjectStage::active()->where('is_default', true)->value('id'));
 
                     $customer = ! empty($data['customer_id']) ? Customer::find($data['customer_id']) : null;
 
@@ -159,12 +165,19 @@ class ProjectServices
                         'added_by' => $actorId,
                     ]);
 
-                    //stage history
-                    ProjectStageHistory::create([
-                        'project_id' => $project->id,
-                        'stage_id' => $project->project_stage_id,
-                        'added_by' => $actorId,
-                    ]);
+                    if ($usesStageTemplate) {
+                        app(ProjectStageRoadmapService::class)->allocateTemplate(
+                            $project,
+                            (int) $data['stage_template_id']
+                        );
+                    } else {
+                        //stage history
+                        ProjectStageHistory::create([
+                            'project_id' => $project->id,
+                            'stage_id' => $project->project_stage_id,
+                            'added_by' => $actorId,
+                        ]);
+                    }
 
                     // Generate Original Timeline for the new project
                     $timelineName = isset($data['timeline_name']) && trim((string) $data['timeline_name']) !== ''

@@ -142,7 +142,7 @@
                         <button type="button" class="relative flex h-9 w-[142px] items-center justify-between rounded-md px-3 text-xs font-semibold text-white shadow-sm transition duration-200 sm:w-[154px]" data-project-header-trigger style="border: 1px solid {{ $projectStageColor }}; background-color: {{ $projectStageColor }};">
                             <span class="flex min-w-0 items-center gap-1.5">
                                 <span class="shrink-0 uppercase tracking-[0.12em] text-[10px]/none text-white/80">Stage :</span>
-                                <span class="truncate whitespace-nowrap">{{ $project->projectStage->name ?? 'No Stage' }}</span>
+                                <span class="truncate whitespace-nowrap">{{ $project->projectStage->name ?? 'Not Started' }}</span>
                             </span>
                             <span>
                                 <svg width="18" height="18" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg" class="text-white">
@@ -153,8 +153,8 @@
                         <div class="absolute right-0 top-14 z-20 hidden w-full overflow-hidden rounded-md bg-white shadow-lg dark:bg-darkblack-500" data-project-header-menu>
                             <ul class="max-h-72 overflow-y-auto">
                                 <li>
-                                    <button type="button" class="flex w-full items-center justify-between px-5 py-2 text-left text-sm font-semibold text-bgray-900 transition hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600" data-project-change-option data-url="{{ $projectStageUpdateUrl }}" data-field="project_stage_id" data-value="" data-item-name="No Stage" data-item-color="#9CA3AF" data-current-value="{{ $project->project_stage_id ?? '' }}" data-modal-title="Change Project Stage" data-modal-description="Add the effective date and an optional remark for this change." data-submit-label="Update Stage" data-min-date="{{ $stageChangeMinDate ?? '' }}" data-min-date-label="{{ $stageChangeMinDateLabel ?? '' }}">
-                                        <span @if (blank($project->project_stage_id)) class="text-success-400 dark:text-success-300" @endif>No Stage</span>
+                                    <button type="button" class="flex w-full items-center justify-between px-5 py-2 text-left text-sm font-semibold text-bgray-900 transition hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600" data-project-change-option data-url="{{ $projectStageUpdateUrl }}" data-field="project_stage_id" data-value="" data-item-name="Not Started" data-item-color="#9CA3AF" data-current-value="{{ $project->project_stage_id ?? '' }}" data-modal-title="Change Project Stage" data-modal-description="Add the effective date and an optional remark for this change." data-submit-label="Update Stage" data-min-date="{{ $stageChangeMinDate ?? '' }}" data-min-date-label="{{ $stageChangeMinDateLabel ?? '' }}">
+                                        <span @if (blank($project->project_stage_id)) class="text-success-400 dark:text-success-300" @endif>Not Started</span>
                                     </button>
                                 </li>
                                 @foreach ($projectStages as $stageOption)
@@ -174,7 +174,7 @@
                 @else
                     <span class="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-xs font-semibold text-white" style="border: 1px solid {{ $projectStageColor }}; background-color: {{ $projectStageColor }};">
                         <span class="uppercase tracking-[0.12em] text-[10px]/none text-white/80">Stage :</span>
-                        <span>{{ $project->projectStage->name ?? 'No Stage' }}</span>
+                        <span>{{ $project->projectStage->name ?? 'Not Started' }}</span>
                     </span>
                 @endif
             </div>

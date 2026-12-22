@@ -340,7 +340,7 @@ class ProjectRestoreService
                 return [
                     'from_label' => $history->fromStage?->name ?? 'Start',
                     'from_color' => $history->fromStage?->color ?: '#CBD5E1',
-                    'to_label' => $history->stage?->name ?? 'No Stage',
+                    'to_label' => $history->stage?->name ?? 'Not Started',
                     'to_color' => $history->stage?->color ?: '#CBD5E1',
                     'changed_at' => $this->projectServices->convertStoredTimestampToConfigTimezone($history->getRawOriginal('added_at')),
                     'changed_by' => $history->addedBy?->name ?? '--',
@@ -357,7 +357,7 @@ class ProjectRestoreService
             'color' => $project->projectStatus?->color ?: '#CBD5E1',
         ];
         $currentStage = [
-            'label' => $project->projectStage?->name ?? 'No Stage',
+            'label' => $project->projectStage?->name ?? 'Not Started',
             'color' => $project->projectStage?->color ?: '#CBD5E1',
         ];
 
