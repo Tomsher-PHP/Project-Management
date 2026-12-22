@@ -449,14 +449,13 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!template) return;
 
         let confirmed = true;
-        if (window.Swal?.fire) {
-            const result = await window.Swal.fire({
+        if (window.Alert?.confirm) {
+            const result = await window.Alert.confirm({
                 title: 'Delete Stage Template?',
                 text: `Are you sure you want to delete "${template.name}"? Master project stages will not be deleted.`,
                 icon: 'warning',
-                showCancelButton: true,
-                confirmButtonText: 'Yes, delete',
-                cancelButtonText: 'Cancel',
+                confirmText: 'Yes, delete',
+                cancelText: 'Cancel',
             });
             confirmed = Boolean(result.isConfirmed);
         } else {
