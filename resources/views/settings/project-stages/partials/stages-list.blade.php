@@ -1,5 +1,5 @@
 <!-- Left Section: Project Stages -->
-<div class="xl:col-span-7 flex flex-col space-y-4">
+<div class="xl:col-span-5 flex flex-col space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-bgray-200 pb-3 dark:border-darkblack-400">
         <div>
             <h3 class="text-base font-bold text-bgray-900 dark:text-white">Project Stages</h3>

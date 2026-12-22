@@ -1,5 +1,5 @@
 <!-- Right Section: Stage Templates -->
-<div class="xl:col-span-5 rounded-xl border border-bgray-200 bg-bgray-50/60 p-4 dark:border-darkblack-400 dark:bg-darkblack-500/40" data-stage-template-panel>
+<div class="xl:col-span-7 rounded-xl border border-bgray-200 bg-bgray-50/60 p-4 dark:border-darkblack-400 dark:bg-darkblack-500/40" data-stage-template-panel>
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-bgray-200 pb-3 dark:border-darkblack-400">
         <div>
             <h3 class="text-base font-bold text-bgray-900 dark:text-white">Stage Templates</h3>
@@ -32,10 +32,10 @@
 
             <div class="flex items-center gap-1.5" data-stage-template-actions>
                 @if ($canEditStageSettings)
-                    <button type="button" class="rounded-lg border border-bgray-300 bg-white px-2.5 py-2 text-xs font-semibold text-bgray-700 transition hover:bg-bgray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-200 dark:hover:bg-darkblack-500" data-stage-template-toggle-status title="Toggle Active Status">
+                    <button type="button" class="rounded-lg border border-bgray-300 bg-white px-2.5 py-2 text-xs font-semibold text-bgray-700 transition hover:bg-bgray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-300 dark:hover:bg-darkblack-500" data-stage-template-toggle-status title="Toggle Active Status">
                         Active
                     </button>
-                    <button type="button" class="rounded-lg border border-bgray-300 bg-white px-2.5 py-2 text-xs font-semibold text-bgray-700 transition hover:bg-bgray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-200 dark:hover:bg-darkblack-500" data-stage-template-edit title="Edit Template Details">
+                    <button type="button" class="rounded-lg border border-bgray-300 bg-white px-2.5 py-2 text-xs font-semibold text-bgray-700 transition hover:bg-bgray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-300 dark:hover:bg-darkblack-500" data-stage-template-edit title="Edit Template Details">
                         Edit
                     </button>
                 @endif
@@ -77,16 +77,16 @@
             <span class="text-xs font-semibold uppercase tracking-wider text-bgray-600 dark:text-bgray-300">
                 Template Stages (<span data-template-stage-count>0</span>)
             </span>
-            <span class="text-[11px] text-bgray-500 dark:text-bgray-300">
+            <span class="text-[11px] text-bgray-700 dark:text-bgray-300">
                 Drag handle to reorder
             </span>
         </div>
 
         <div class="min-h-[220px] space-y-2 rounded-lg border border-bgray-200 bg-white p-3 dark:border-darkblack-400 dark:bg-darkblack-600" data-template-stage-workspace>
-            <div class="rounded-lg border border-dashed border-bgray-300 px-4 py-6 text-center text-xs text-bgray-500 dark:border-darkblack-400 dark:text-bgray-300" data-template-stage-empty>
+            <div class="rounded-lg border border-dashed border-bgray-300 px-4 py-6 text-center text-xs text-bgray-700 dark:border-darkblack-400 dark:text-bgray-300" data-template-stage-empty>
                 Select a template or create one to configure its stages.
             </div>
-            <div class="hidden h-16 items-center justify-center rounded-lg border border-dashed border-bgray-300 bg-bgray-50/60 text-xs text-bgray-500 dark:border-darkblack-400 dark:bg-darkblack-500/30 dark:text-bgray-300" data-template-stage-dropzone>
+            <div class="hidden h-16 items-center justify-center rounded-lg border border-dashed border-bgray-300 bg-bgray-50/60 text-xs text-bgray-700 dark:border-darkblack-400 dark:bg-darkblack-500/30 dark:text-bgray-300" data-template-stage-dropzone>
                 Drop active stage here
             </div>
         </div>
