@@ -4,12 +4,6 @@
     <!-- Page starts -->
     <div class="mb-6 flex flex-wrap items-center gap-3">
         <x-back-button :url="route('settings.index')" label="Back" />
-
-        @can('project_settings.create')
-            <x-button.create-button type="button" class="modal-open" data-target="#multi-step-modal" data-module="Project Stage" data-url="{{ route('settings.project-stages.store') }}" data-method="POST" data-sort_order="{{ $nextSortOrder }}" data-color="#22C55E" label="Project Stage" />
-        @endcan
-
-        <x-filters.button />
     </div>
 
     <!-- write your code here-->
@@ -27,14 +21,11 @@
                 <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
                     <!-- Left Section: Project Stages -->
                     <div class="xl:col-span-7 flex flex-col space-y-5">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                                <h3 class="text-base font-bold text-bgray-900 dark:text-white">Project Stages</h3>
-                                <p class="text-xs text-bgray-600 dark:text-bgray-300">
-                                    Drag active stages into the template builder on the right to add them.
-                                </p>
+                        @can('project_settings.create')
+                            <div class="flex flex-wrap items-center justify-end gap-2">
+                                <x-button.create-button type="button" class="modal-open" data-target="#multi-step-modal" data-module="Project Stage" data-url="{{ route('settings.project-stages.store') }}" data-method="POST" data-sort_order="{{ $nextSortOrder }}" data-color="#22C55E" label="Project Stage" />
                             </div>
-                        </div>
+                        @endcan
 
                         <div class="table-content w-full overflow-x-auto">
                             <table class="w-full" data-stage-library-table>
@@ -44,12 +35,7 @@
                                     </td>
                                     <td class="inline-block w-[220px] px-4 py-5 lg:w-auto xl:px-2">
                                         <div class="flex w-full items-center space-x-2.5">
-                                            <x-sorting.sortable-column column="name" label="Name" />
-                                        </div>
-                                    </td>
-                                    <td class="px-4 py-5 xl:w-[130px] xl:px-2">
-                                        <div class="flex w-full items-center space-x-2.5">
-                                            <x-sorting.sortable-column column="sort_order" label="Sort Order" />
+                                            <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">Name</span>
                                         </div>
                                     </td>
                                     <td class="px-4 py-5 xl:w-[120px] xl:px-2">
@@ -105,11 +91,6 @@
                                                 </div>
                                             </div>
                                         </td>
-                                        <td class="px-4 py-5 xl:w-[130px] xl:px-2">
-                                            <div class="flex w-full items-center text-center">
-                                                <span class="block rounded-md bg-success-50 px-4 py-1.5 text-sm font-semibold leading-[22px] text-success-400 dark:bg-darkblack-500 dark:text-bgray-50">{{ $projectStage->sort_order }}</span>
-                                            </div>
-                                        </td>
                                         <td class="px-4 py-5 xl:w-[120px] xl:px-2">
                                             <div class="flex w-full items-center">
                                                 <x-status-toggle :model="$projectStage" route="settings.project_stage.toggleStatus" entity="project_stage" permission="project_settings.edit" />
@@ -129,7 +110,7 @@
                                         </td>
                                     </tr>
                                 @empty
-                                    <x-table-no-data :col-span="5" message="No project stages found." />
+                                    <x-table-no-data :col-span="4" message="No project stages found." />
                                 @endforelse
                             </table>
                         </div>
@@ -355,16 +336,6 @@
             </form>
         </div>
     </div>
-
-    <!-- Filter drawer -->
-    <x-filters.drawer>
-        <x-filters.input-search name="search" label="Project Stage Name" />
-        <x-filters.select name="is_active" label="Is Active" :options="[
-            1 => 'Active',
-            0 => 'Inactive',
-        ]" />
-    </x-filters.drawer>
-    <!-- Filter drawer end -->
 
     @php
         $stageTemplatesConfig = [
