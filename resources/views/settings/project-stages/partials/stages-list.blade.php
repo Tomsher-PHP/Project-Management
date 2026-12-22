@@ -7,7 +7,7 @@
                 Drag active stages into the selected template on the right.
             </p>
         </div>
-        <span class="rounded-full bg-bgray-100 px-2.5 py-1 text-xs font-semibold text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-200">
+        <span class="rounded-full bg-bgray-100 px-2.5 py-1 text-xs font-semibold text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-300">
             {{ $projectStages->total() }} {{ \Illuminate\Support\Str::plural('stage', $projectStages->total()) }}
         </span>
     </div>
