@@ -18,6 +18,7 @@ export default defineConfig({
                 'resources/js/settings/report-settings/project-report.js',
                 'resources/js/settings/ticket-categories.js',
                 'resources/js/settings/ticket-statuses.js',
+                'resources/js/settings/stages-settings.js',
                 'resources/js/modules/ticket/ticket.js',
 
                 'resources/js/modules/team.js',
