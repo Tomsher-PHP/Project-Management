@@ -24,14 +24,10 @@ class ProjectStageController extends Controller
 
     public function index(Request $request)
     {
-        $projectStagesQuery = ProjectStage::filter($request->all());
-        if ($request->filled('sort_by')) {
-            $projectStagesQuery->sort($request->all());
-        } else {
-            $projectStagesQuery->orderBy('sort_order', 'asc')->orderBy('id', 'asc');
-        }
-
-        $projectStages = $projectStagesQuery->get();
+        $projectStages = ProjectStage::query()
+            ->orderBy('sort_order', 'asc')
+            ->orderBy('id', 'asc')
+            ->get();
         $nextSortOrder = ((int) ProjectStage::max('sort_order')) + 1;
 
         $stageTemplates = StageTemplate::query()

@@ -8,8 +8,6 @@
         @can('project_settings.create')
             <x-button.create-button type="button" class="modal-open" data-target="#multi-step-modal" data-module="Project Stage" data-url="{{ route('settings.project-stages.store') }}" data-method="POST" data-sort_order="{{ $nextSortOrder }}" data-color="#22C55E" label="Project Stage" />
         @endcan
-
-        <x-filters.button />
     </div>
 
     <!-- write your code here-->
@@ -80,16 +78,6 @@
     </x-form-modal>
 
     @include('settings.project-stages.partials.stage-template-modal')
-
-    <!-- Filter drawer -->
-    <x-filters.drawer>
-        <x-filters.input-search name="search" label="Project Stage Name" />
-        <x-filters.select name="is_active" label="Is Active" :options="[
-            1 => 'Active',
-            0 => 'Inactive',
-        ]" />
-    </x-filters.drawer>
-    <!-- Filter drawer end -->
 
     @php
         $stageTemplatesConfig = [
