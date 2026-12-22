@@ -12,7 +12,7 @@
         @enderror
     </div>
 
-    <!-- Row 2 Left: Customer -->
+    <!-- 2. Customer -->
     <div>
         <label for="customer_id" class="mb-2.5 block text-left text-sm text-bgray-800 dark:text-bgray-50">Customer <x-red-star /></label>
         <select name="customer_id" id="customer_id" class="tom-select w-full">
@@ -28,23 +28,7 @@
         @enderror
     </div>
 
-    <!-- Row 2 Right: Project Categories -->
-    <div>
-        <label for="create_project_category_ids" class="mb-2.5 block text-left text-sm text-bgray-800 dark:text-bgray-50">Project Categories</label>
-        <select name="project_category_ids[]" id="create_project_category_ids" multiple class="tom-select-multiple w-full">
-            <option value="">Select Project Categories</option>
-            @foreach ($projectCategories->where('is_active', true) as $category)
-                <option value="{{ $category->id }}">{{ $category->name }}</option>
-            @endforeach
-        </select>
-        @error('project_category_ids')
-            <p class="mt-2 text-sm text-error-300">
-                {{ $message }}
-            </p>
-        @enderror
-    </div>
-
-    <!-- Row 3 Left: Project Flow -->
+    <!-- 3. Project Flow -->
     <div>
         <label for="project_flow" class="mb-2.5 block text-left text-sm text-bgray-800 dark:text-bgray-50">Project Flow <x-red-star /></label>
         <select name="project_flow" id="project_flow" class="tom-select-no-search w-full">
@@ -62,7 +46,39 @@
         @enderror
     </div>
 
-    <!-- Row 3 Right: Priority -->
+    <!-- 4. Service Types -->
+    <div>
+        <label for="create_project_service_type_ids" class="mb-2.5 block text-left text-sm text-bgray-800 dark:text-bgray-50">Service Types</label>
+        <select name="service_type_ids[]" id="create_project_service_type_ids" multiple class="tom-select-multiple w-full">
+            <option value="">Select Service Types</option>
+            @foreach ($serviceTypes as $serviceType)
+                <option value="{{ $serviceType->id }}">{{ $serviceType->name }}</option>
+            @endforeach
+        </select>
+        @error('service_type_ids')
+            <p class="mt-2 text-sm text-error-300">
+                {{ $message }}
+            </p>
+        @enderror
+    </div>
+
+    <!-- 5. Project Categories -->
+    <div>
+        <label for="create_project_category_ids" class="mb-2.5 block text-left text-sm text-bgray-800 dark:text-bgray-50">Project Categories</label>
+        <select name="project_category_ids[]" id="create_project_category_ids" multiple class="tom-select-multiple w-full">
+            <option value="">Select Project Categories</option>
+            @foreach ($projectCategories->where('is_active', true) as $category)
+                <option value="{{ $category->id }}">{{ $category->name }}</option>
+            @endforeach
+        </select>
+        @error('project_category_ids')
+            <p class="mt-2 text-sm text-error-300">
+                {{ $message }}
+            </p>
+        @enderror
+    </div>
+
+    <!-- 6. Priority -->
     <div>
         <label for="priority" class="mb-2.5 block text-left text-sm text-bgray-800 dark:text-bgray-50">Priority <x-red-star /></label>
         <select name="priority" id="priority" class="tom-select-no-search w-full">
@@ -80,23 +96,7 @@
         @enderror
     </div>
 
-    <!-- Row 4 Left: Service Types -->
-    <div>
-        <label for="create_project_service_type_ids" class="mb-2.5 block text-left text-sm text-bgray-800 dark:text-bgray-50">Service Types</label>
-        <select name="service_type_ids[]" id="create_project_service_type_ids" multiple class="tom-select-multiple w-full">
-            <option value="">Select Service Types</option>
-            @foreach ($serviceTypes as $serviceType)
-                <option value="{{ $serviceType->id }}">{{ $serviceType->name }}</option>
-            @endforeach
-        </select>
-        @error('service_type_ids')
-            <p class="mt-2 text-sm text-error-300">
-                {{ $message }}
-            </p>
-        @enderror
-    </div>
-
-    <!-- Row 4 Right: Stage Template -->
+    <!-- 7. Stage Template -->
     <div>
         <label for="create_project_stage_template_id" class="mb-2.5 block text-left text-sm text-bgray-800 dark:text-bgray-50">Stage Template <x-red-star /></label>
         <select name="stage_template_id" id="create_project_stage_template_id" class="tom-select w-full">
