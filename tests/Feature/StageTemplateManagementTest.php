@@ -74,6 +74,15 @@ class StageTemplateManagementTest extends TestCase
         $response->assertSee('Stage Templates');
         $response->assertSee('Web Delivery');
         $response->assertSee('Discovery');
+        $response->assertSee('data-stage-library-list', false);
+        $response->assertSee('Order: 1');
+        $response->assertDontSee('Save Template');
+
+        $editUser = $this->createUserWithPermissions(['project_settings.view', 'project_settings.edit']);
+        $this->actingAs($editUser)
+            ->get(route('settings.project-stages.index'))
+            ->assertOk()
+            ->assertSee('Save Template');
     }
 
     public function test_template_endpoints_enforce_project_settings_permissions(): void

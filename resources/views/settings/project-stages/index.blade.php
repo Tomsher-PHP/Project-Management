@@ -4,6 +4,12 @@
     <!-- Page starts -->
     <div class="mb-6 flex flex-wrap items-center gap-3">
         <x-back-button :url="route('settings.index')" label="Back" />
+
+        @can('project_settings.create')
+            <x-button.create-button type="button" class="modal-open" data-target="#multi-step-modal" data-module="Project Stage" data-url="{{ route('settings.project-stages.store') }}" data-method="POST" data-sort_order="{{ $nextSortOrder }}" data-color="#22C55E" label="Project Stage" />
+        @endcan
+
+        <x-filters.button />
     </div>
 
     <!-- write your code here-->
@@ -20,100 +26,80 @@
 
                 <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
                     <!-- Left Section: Project Stages -->
-                    <div class="xl:col-span-7 flex flex-col space-y-5">
-                        @can('project_settings.create')
-                            <div class="flex flex-wrap items-center justify-end gap-2">
-                                <x-button.create-button type="button" class="modal-open" data-target="#multi-step-modal" data-module="Project Stage" data-url="{{ route('settings.project-stages.store') }}" data-method="POST" data-sort_order="{{ $nextSortOrder }}" data-color="#22C55E" label="Project Stage" />
+                    <div class="xl:col-span-7 flex flex-col space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-bgray-200 pb-3 dark:border-darkblack-400">
+                            <div>
+                                <h3 class="text-base font-bold text-bgray-900 dark:text-white">Project Stages</h3>
+                                <p class="text-xs text-bgray-600 dark:text-bgray-300">
+                                    Drag active stages into the selected template on the right.
+                                </p>
                             </div>
-                        @endcan
+                            <span class="rounded-full bg-bgray-100 px-2.5 py-1 text-xs font-semibold text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-200">
+                                {{ $projectStages->total() }} {{ \Illuminate\Support\Str::plural('stage', $projectStages->total()) }}
+                            </span>
+                        </div>
 
-                        <div class="table-content w-full overflow-x-auto">
-                            <table class="w-full" data-stage-library-table>
-                                <tr class="border-b border-bgray-300 dark:border-darkblack-400">
-                                    <td class="py-4 pr-3">
-                                        <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">#</span>
-                                    </td>
-                                    <td class="inline-block w-[220px] px-4 py-5 lg:w-auto xl:px-2">
-                                        <div class="flex w-full items-center space-x-2.5">
-                                            <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">Name</span>
-                                        </div>
-                                    </td>
-                                    <td class="px-4 py-5 xl:w-[120px] xl:px-2">
-                                        <div class="flex w-full items-center space-x-2.5">
-                                            <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">Is Active</span>
-                                        </div>
-                                    </td>
-                                    <td class="px-4 py-5 xl:w-[130px] xl:px-2">
-                                        <div class="flex w-full items-center space-x-2.5">
-                                            <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">Actions</span>
-                                        </div>
-                                    </td>
-                                </tr>
-                                @php
-                                    $startNumber = ($projectStages->currentPage() - 1) * $projectStages->perPage();
-                                @endphp
-                                @forelse ($projectStages as $key => $projectStage)
-                                    <tr class="border-b border-bgray-300 dark:border-darkblack-400 {{ config('assets.classes.table_row_hover') }} {{ $projectStage->is_active && $canEditStageSettings ? 'cursor-grab' : '' }}" draggable="{{ $projectStage->is_active && $canEditStageSettings ? 'true' : 'false' }}" data-stage-library-item data-stage-id="{{ $projectStage->id }}" data-stage-name="{{ $projectStage->name }}" data-stage-code="{{ $projectStage->code ?: '--' }}" data-stage-color="{{ $projectStage->color ?: '#9CA3AF' }}" data-stage-active="{{ $projectStage->is_active ? '1' : '0' }}">
-                                        <td class="py-5 pr-3">
-                                            <div class="flex items-center gap-2">
-                                                @if ($projectStage->is_active && $canEditStageSettings)
-                                                    <span class="text-bgray-400 dark:text-bgray-300" title="Drag stage to template">
-                                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-                                                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 6h.01M8 12h.01M8 18h.01M16 6h.01M16 12h.01M16 18h.01" />
-                                                        </svg>
+                        <div class="space-y-2.5" data-stage-library-list>
+                            @forelse ($projectStages as $projectStage)
+                                <article class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-bgray-200 bg-white p-3.5 shadow-xs transition duration-200 dark:border-darkblack-400 dark:bg-darkblack-600 {{ $projectStage->is_active && $canEditStageSettings ? 'cursor-grab hover:border-success-300 hover:shadow-sm' : '' }}" draggable="{{ $projectStage->is_active && $canEditStageSettings ? 'true' : 'false' }}" data-stage-library-item data-stage-id="{{ $projectStage->id }}" data-stage-name="{{ $projectStage->name }}" data-stage-code="{{ $projectStage->code ?: '--' }}" data-stage-color="{{ $projectStage->color ?: '#9CA3AF' }}" data-stage-active="{{ $projectStage->is_active ? '1' : '0' }}">
+                                    <div class="flex min-w-0 flex-1 items-center gap-3">
+                                        @if ($projectStage->is_active && $canEditStageSettings)
+                                            <span class="shrink-0 text-bgray-400 dark:text-bgray-300" title="Drag stage to template">
+                                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 6h.01M8 12h.01M8 18h.01M16 6h.01M16 12h.01M16 18h.01" />
+                                                </svg>
+                                            </span>
+                                        @else
+                                            <span class="inline-block h-4 w-4 shrink-0"></span>
+                                        @endif
+
+                                        <span class="inline-flex h-3.5 w-3.5 shrink-0 rounded-full border border-bgray-200 dark:border-darkblack-400" style="background-color: {{ $projectStage->color ?: '#E5E7EB' }}"></span>
+
+                                        <div class="min-w-0 flex-1">
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                <p class="truncate text-sm font-semibold text-bgray-900 dark:text-white">
+                                                    {{ $projectStage->name }}
+                                                </p>
+                                                @if ($projectStage->is_system)
+                                                    <span class="inline-flex rounded-full bg-warning-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-warning-600 dark:bg-warning-900/30 dark:text-warning-200">
+                                                        System
                                                     </span>
                                                 @endif
-                                                <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">{{ $startNumber + $loop->iteration }}</span>
+                                                @if ($projectStage->is_default)
+                                                    <span class="inline-flex rounded-full bg-success-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-success-400 dark:bg-darkblack-500 dark:text-success-300">
+                                                        Default
+                                                    </span>
+                                                @endif
                                             </div>
-                                        </td>
-                                        <td class="px-4 py-5 xl:px-2">
-                                            <div class="flex w-full items-center space-x-2.5">
-                                                <span class="inline-flex h-3 w-3 shrink-0 rounded-full border border-bgray-200 dark:border-darkblack-400" style="background-color: {{ $projectStage->color ?: '#E5E7EB' }}"></span>
-                                                <div class="space-y-1">
-                                                    <div class="flex flex-wrap items-center gap-2">
-                                                        <p class="text-base font-semibold text-bgray-900 dark:text-white">
-                                                            {{ $projectStage->name }}
-                                                        </p>
-                                                        @if ($projectStage->is_system)
-                                                            <span class="inline-flex rounded-full bg-warning-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-warning-600 dark:bg-warning-900/30 dark:text-warning-200">
-                                                                System
-                                                            </span>
-                                                        @endif
-                                                        @if ($projectStage->is_default)
-                                                            <span class="inline-flex px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-success-300">
-                                                                Default
-                                                            </span>
-                                                        @endif
-                                                    </div>
-                                                    <p class="text-sm text-bgray-700 dark:text-bgray-300">
-                                                        {{ $projectStage->code ?: '--' }}
-                                                    </p>
-                                                </div>
+                                            <div class="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-bgray-600 dark:text-bgray-300">
+                                                <span>Code: {{ $projectStage->code ?: '--' }}</span>
+                                                <span>Order: {{ $projectStage->sort_order }}</span>
                                             </div>
-                                        </td>
-                                        <td class="px-4 py-5 xl:w-[120px] xl:px-2">
-                                            <div class="flex w-full items-center">
-                                                <x-status-toggle :model="$projectStage" route="settings.project_stage.toggleStatus" entity="project_stage" permission="project_settings.edit" />
-                                            </div>
-                                        </td>
-                                        <td class="px-4 py-5 xl:w-[130px] xl:px-2">
-                                            <div class="flex w-full items-center space-x-2">
-                                                @can('project_settings.edit')
-                                                    <x-edit-button action="javascript:void(0)" class="edit-record" data-modal="multi-step-modal" data-url="{{ route('settings.project-stages.update', $projectStage->id) }}" data-name="{{ $projectStage->name }}" data-color="{{ $projectStage->color }}" data-is_default="{{ (int) $projectStage->is_default }}" data-sort_order="{{ $projectStage->sort_order }}" data-method="PUT" data-module="Project Stage" title="Edit Project Stage" />
-                                                @endcan
-                                                @can('project_settings.delete')
-                                                    @if (!$projectStage->is_system)
-                                                        <x-delete-form :action="route('settings.project-stages.destroy', $projectStage->id)" />
-                                                    @endif
-                                                @endcan
-                                            </div>
-                                        </td>
-                                    </tr>
-                                @empty
-                                    <x-table-no-data :col-span="4" message="No project stages found." />
-                                @endforelse
-                            </table>
+                                        </div>
+                                    </div>
+
+                                    <div class="flex shrink-0 items-center gap-3">
+                                        <x-status-toggle :model="$projectStage" route="settings.project_stage.toggleStatus" entity="project_stage" permission="project_settings.edit" />
+
+                                        <div class="flex items-center space-x-1.5">
+                                            @can('project_settings.edit')
+                                                <x-edit-button action="javascript:void(0)" class="edit-record" data-modal="multi-step-modal" data-url="{{ route('settings.project-stages.update', $projectStage->id) }}" data-name="{{ $projectStage->name }}" data-color="{{ $projectStage->color }}" data-is_default="{{ (int) $projectStage->is_default }}" data-sort_order="{{ $projectStage->sort_order }}" data-method="PUT" data-module="Project Stage" title="Edit Project Stage" />
+                                            @endcan
+                                            @can('project_settings.delete')
+                                                @if (!$projectStage->is_system)
+                                                    <x-delete-form :action="route('settings.project-stages.destroy', $projectStage->id)" />
+                                                @endif
+                                            @endcan
+                                        </div>
+                                    </div>
+                                </article>
+                            @empty
+                                <div class="rounded-lg border border-dashed border-bgray-300 px-4 py-8 text-center text-sm text-bgray-600 dark:border-darkblack-400 dark:text-bgray-300">
+                                    No project stages found.
+                                </div>
+                            @endforelse
                         </div>
+
                         <x-pagination :paginator="$projectStages" :per-page="$perPage" />
                     </div>
 
@@ -213,7 +199,7 @@
                             @if ($canEditStageSettings)
                                 <div class="mt-3 flex items-center justify-end gap-2">
                                     <button type="button" class="inline-flex items-center rounded-lg bg-success-300 px-4 py-2 text-xs font-semibold text-white transition hover:bg-success-400 disabled:cursor-not-allowed disabled:opacity-50" data-template-stage-save disabled>
-                                        Save Template Stages
+                                        Save Template
                                     </button>
                                 </div>
                             @endif
@@ -336,6 +322,16 @@
             </form>
         </div>
     </div>
+
+    <!-- Filter drawer -->
+    <x-filters.drawer>
+        <x-filters.input-search name="search" label="Project Stage Name" />
+        <x-filters.select name="is_active" label="Is Active" :options="[
+            1 => 'Active',
+            0 => 'Inactive',
+        ]" />
+    </x-filters.drawer>
+    <!-- Filter drawer end -->
 
     @php
         $stageTemplatesConfig = [

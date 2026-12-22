@@ -14,7 +14,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-    const libraryTable = document.querySelector('[data-stage-library-table]');
+    const libraryTable = document.querySelector('[data-stage-library-list], [data-stage-library-table]');
     const selectEl = panel.querySelector('[data-stage-template-select]');
     const createBtn = panel.querySelector('[data-stage-template-create]');
     const toggleStatusBtn = panel.querySelector('[data-stage-template-toggle-status]');
