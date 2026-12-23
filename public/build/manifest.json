@@ -105,11 +105,11 @@
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-Dpoui6jm.css",
+    "file": "assets/app-hbcDiQIn.css",
     "src": "resources/css/app.css"
   },
   "resources/css/customer-portal/app.css": {
-    "file": "assets/app-BgoswhgH.css",
+    "file": "assets/app-DXGaKHQQ.css",
     "src": "resources/css/customer-portal/app.css",
     "isEntry": true,
     "name": "app",
@@ -178,7 +178,7 @@
     ]
   },
   "resources/js/customer-portal/app.js": {
-    "file": "assets/app-OA3Di30B.js",
+    "file": "assets/app-Coj-iLlv.js",
     "name": "app",
     "src": "resources/js/customer-portal/app.js",
     "isEntry": true,
@@ -433,6 +433,12 @@
     "src": "resources/js/modules/projects/imports/project-imports.js",
     "isEntry": true
   },
+  "resources/js/modules/projects/project-create.js": {
+    "file": "assets/project-create-C04pcHGE.js",
+    "name": "project-create",
+    "src": "resources/js/modules/projects/project-create.js",
+    "isEntry": true
+  },
   "resources/js/modules/projects/project-delete.js": {
     "file": "assets/project-delete-WOHrl-AU.js",
     "name": "project-delete",
@@ -443,7 +449,7 @@
     ]
   },
   "resources/js/modules/projects/project-detail.js": {
-    "file": "assets/project-detail-BGqYUiAW.js",
+    "file": "assets/project-detail-BS_-EJ9d.js",
     "name": "project-detail",
     "src": "resources/js/modules/projects/project-detail.js",
     "isEntry": true,
@@ -930,6 +936,12 @@
       "_tom-select-CwqnOIG6.js",
       "_sweetalert2.esm.all-YZDMVk0e.js"
     ]
+  },
+  "resources/js/settings/stages-settings.js": {
+    "file": "assets/stages-settings-DpDOp5A_.js",
+    "name": "stages-settings",
+    "src": "resources/js/settings/stages-settings.js",
+    "isEntry": true
   },
   "resources/js/settings/ticket-categories.js": {
     "file": "assets/ticket-categories-C5bSjHx5.js",
