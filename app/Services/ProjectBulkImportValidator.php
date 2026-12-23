@@ -5,10 +5,10 @@ namespace App\Services;
 use App\Models\Customer;
 use App\Models\Project;
 use App\Models\ProjectCategory;
-use App\Models\ProjectStage;
 use App\Models\ProjectStatus;
 use App\Models\ProjectTimeline;
 use App\Models\ServiceType;
+use App\Models\StageTemplate;
 use App\Models\Technology;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
@@ -33,7 +33,7 @@ class ProjectBulkImportValidator
         'D' => 'Project Flow',
         'E' => 'Priority',
         'F' => 'Project Status Code',
-        'G' => 'Project Stage Code',
+        'G' => 'Stage Template',
         'H' => 'Service Type Codes',
         'I' => 'Category Codes',
         'J' => 'Timeline Name',
@@ -241,9 +241,15 @@ class ProjectBulkImportValidator
             ->whereNull('deleted_at')
             ->get(['id', 'name', 'code', 'is_default']);
 
-        $stages = ProjectStage::active()
-            ->whereNull('deleted_at')
-            ->get(['id', 'name', 'code', 'is_default']);
+        $stageTemplates = StageTemplate::query()
+            ->active()
+            ->whereHas('items')
+            ->with(['items.projectStage'])
+            ->get(['id', 'name', 'is_active'])
+            ->filter(function (StageTemplate $template): bool {
+                return $template->items->isNotEmpty()
+                    && $template->items->every(fn ($item) => $item->projectStage !== null && ! $item->projectStage->trashed());
+            });
 
         $serviceTypes = ServiceType::active()
             ->whereNull('deleted_at')
@@ -265,7 +271,7 @@ class ProjectBulkImportValidator
             'projects' => $this->indexByField($projects, 'project_code'),
             'customers' => $this->indexByField($customers, 'customer_code'),
             'statuses' => $this->indexByField($statuses, 'code'),
-            'stages' => $this->indexByField($stages, 'code'),
+            'stage_templates' => $this->indexByField($stageTemplates, 'name'),
             'service_types' => $this->indexByField($serviceTypes, 'code'),
             'categories' => $this->indexByField($categories, 'code'),
             'technologies' => $this->indexByField($technologies, 'name'),
@@ -354,7 +360,7 @@ class ProjectBulkImportValidator
         $rawProjectFlow = $getVal('D');
         $rawPriority = $getVal('E');
         $rawStatusCode = $getVal('F');
-        $rawStageCode = $getVal('G');
+        $rawStageTemplate = $getVal('G');
         $rawServiceTypeCodes = $getVal('H');
         $rawCategoryCodes = $getVal('I');
         $rawTimelineName = $getVal('J');
@@ -477,15 +483,16 @@ class ProjectBulkImportValidator
             }
         }
 
-        // 7. Project Stage Code
-        if ($rawStageCode !== null) {
-            $normalizedStage = mb_strtolower($rawStageCode);
-            if (! isset($master['stages'][$normalizedStage])) {
-                $errors[] = "Project Stage Code: Stage code '{$rawStageCode}' was not found or is inactive.";
-            } elseif ($master['stages'][$normalizedStage] === 'AMBIGUOUS') {
-                $errors[] = "Project Stage Code: Multiple active stages matched code '{$rawStageCode}'.";
-            } else {
-                $data['project_stage_id'] = $master['stages'][$normalizedStage]->id;
+        // 7. Stage Template (Create only; ignored on Update)
+        if ($isCreate) {
+            $data['project_stage_id'] = null;
+            $data['skip_initial_stage_history'] = true;
+
+            if ($rawStageTemplate !== null) {
+                $normalizedTemplate = mb_strtolower($rawStageTemplate);
+                if (isset($master['stage_templates'][$normalizedTemplate]) && $master['stage_templates'][$normalizedTemplate] !== 'AMBIGUOUS') {
+                    $data['stage_template_id'] = $master['stage_templates'][$normalizedTemplate]->id;
+                }
             }
         }
 

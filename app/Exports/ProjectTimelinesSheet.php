@@ -108,7 +108,7 @@ class ProjectTimelinesSheet extends DefaultValueBinder implements
         ];
     }
 
-    public function bindValue(Cell $cell, $value)
+    public function bindValue(Cell $cell, mixed $value): bool
     {
         if (is_string($value) && $cell->getColumn() === 'A') {
             $cell->setValueExplicit($value, DataType::TYPE_STRING);

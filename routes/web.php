@@ -240,6 +240,11 @@ Route::middleware([
 
         // Project Stage Routes
         Route::patch('/project-stages/toggle-status', [ProjectStageController::class, 'toggleStatus'])->middleware('permission.type:project_settings.edit')->name('project_stage.toggleStatus');
+        Route::post('/project-stages/templates', [ProjectStageController::class, 'storeTemplate'])->middleware('permission.type:project_settings.create')->name('project_stages.templates.store');
+        Route::put('/project-stages/templates/{stageTemplate}', [ProjectStageController::class, 'updateTemplate'])->middleware('permission.type:project_settings.edit')->name('project_stages.templates.update');
+        Route::delete('/project-stages/templates/{stageTemplate}', [ProjectStageController::class, 'destroyTemplate'])->middleware('permission.type:project_settings.delete')->name('project_stages.templates.destroy');
+        Route::patch('/project-stages/templates/{stageTemplate}/toggle-status', [ProjectStageController::class, 'toggleTemplateStatus'])->middleware('permission.type:project_settings.edit')->name('project_stages.templates.toggleStatus');
+        Route::put('/project-stages/templates/{stageTemplate}/items', [ProjectStageController::class, 'syncTemplateItems'])->middleware('permission.type:project_settings.edit')->name('project_stages.templates.syncItems');
         Route::resource('project-stages', ProjectStageController::class)->middleware('permission.type:project_settings.view')->only(['index']);
         Route::resource('project-stages', ProjectStageController::class)->middleware('permission.type:project_settings.create')->only(['store']);
         Route::resource('project-stages', ProjectStageController::class)->middleware('permission.type:project_settings.edit')->only(['update']);
@@ -536,6 +541,7 @@ Route::middleware([
     Route::prefix('projects/{project}')->middleware('can:view,project')->group(function () {
         Route::get('tabs/{tab}', [ProjectController::class, 'tab'])->middleware('permission.type:project.view')->name('projects.tabs.show');
         Route::put('settings/notifications', [ProjectController::class, 'updateNotificationSettings'])->middleware(['permission.type:project.edit', 'can:update,project'])->name('projects.settings.notifications.update');
+        Route::put('settings/stage-template', [ProjectController::class, 'updateStageTemplateSettings'])->middleware(['permission.type:project.edit', 'can:update,project'])->name('projects.settings.stage_template.update');
         Route::get('delete-summary', [ProjectController::class, 'deleteSummary'])->middleware(['permission.type:project.delete', 'can:delete,project'])->name('projects.delete-summary');
 
         // Project Timeline routes

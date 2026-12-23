@@ -68,4 +68,21 @@ class ProjectStage extends Model
     {
         return $query->where('is_active', true);
     }
+
+    public function stageTemplateItems()
+    {
+        return $this->hasMany(StageTemplateItem::class, 'project_stage_id');
+    }
+
+    public function stageTemplates()
+    {
+        return $this->belongsToMany(
+            StageTemplate::class,
+            'stage_template_items',
+            'project_stage_id',
+            'stage_template_id'
+        )
+            ->withPivot('sort_order')
+            ->withTimestamps();
+    }
 }
