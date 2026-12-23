@@ -166,7 +166,7 @@
                                 @endif
                                 @foreach ($projectStages as $stageOption)
                                     <li>
-                                        <button type="button" class="flex w-full items-center justify-between px-5 py-2 text-left text-sm font-semibold text-bgray-900 transition hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600" data-project-change-option data-url="{{ $projectStageUpdateUrl }}" data-field="project_stage_id" data-value="{{ $stageOption->id }}" data-item-name="{{ $stageOption->name }}" data-item-color="{{ $stageOption->color ?: '#9CA3AF' }}" data-current-value="{{ $project->project_stage_id ?? '' }}" data-modal-title="Change Project Stage" data-modal-description="{{ ($stageOption->requires_remarks ?? false) ? 'Add the effective date and a mandatory remark for this change.' : 'Add the effective date and an optional remark for this change.' }}" data-submit-label="Update Stage" data-min-date="{{ $stageChangeMinDate ?? '' }}" data-min-date-label="{{ $stageChangeMinDateLabel ?? '' }}" data-requires-remarks="{{ ($stageOption->requires_remarks ?? false) ? '1' : '0' }}" data-warning-message="{{ $stageOption->warning_message ?? '' }}">
+                                        <button type="button" class="flex w-full items-center justify-between px-5 py-2 text-left text-sm font-semibold text-bgray-900 transition hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600" data-project-change-option data-url="{{ $projectStageUpdateUrl }}" data-field="project_stage_id" data-value="{{ $stageOption->id }}" data-item-name="{{ $stageOption->name }}" data-item-color="{{ $stageOption->color ?: '#9CA3AF' }}" data-current-value="{{ $project->project_stage_id ?? '' }}" data-modal-title="Change Project Stage" data-modal-description="{{ $stageOption->requires_remarks ?? false ? 'Add the effective date and a mandatory remark for this change.' : 'Add the effective date and an optional remark for this change.' }}" data-submit-label="Update Stage" data-min-date="{{ $stageChangeMinDate ?? '' }}" data-min-date-label="{{ $stageChangeMinDateLabel ?? '' }}" data-requires-remarks="{{ $stageOption->requires_remarks ?? false ? '1' : '0' }}" data-warning-message="{{ $stageOption->warning_message ?? '' }}">
                                             <span class="flex items-center gap-2 @if ((int) $project->project_stage_id === (int) $stageOption->id) text-success-400 dark:text-success-300 @endif">
                                                 <span class="inline-flex h-3 w-3 rounded-md" style="background-color: {{ $stageOption->color ?: '#9CA3AF' }}"></span>
                                                 <span>{{ $stageOption->name }}</span>
@@ -212,7 +212,7 @@
                     <x-edit-button class="project-edit-btn" data-project="{{ json_encode($project) }}" title="Edit project" />
                 @endif
 
-                <button type="button" class="inline-flex h-9 w-9 items-center justify-center rounded-md border border-bgray-500 bg-bgray-50 text-bgray-600 transition duration-200 hover:border-success-300 hover:text-success-400 dark:border-darkblack-300 dark:bg-darkblack-500 dark:text-bgray-300 dark:hover:border-success-300 dark:hover:text-success-300" data-project-header-collapse-toggle aria-expanded="{{ $isExpanded ? 'true' : 'false' }}" aria-label="{{ $isExpanded ? 'Collapse project header details' : 'Expand project header details' }}">
+                <button type="button" class="inline-flex h-9 w-9 items-center justify-center rounded-md border border-bgray-500 bg-bgray-50 text-bgray-600 transition duration-200 hover:border-success-300 hover:text-success-400 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-300 dark:hover:border-success-300 dark:hover:text-success-300" data-project-header-collapse-toggle aria-expanded="{{ $isExpanded ? 'true' : 'false' }}" aria-label="{{ $isExpanded ? 'Collapse project header details' : 'Expand project header details' }}">
                     <svg class="h-4 w-4 transition duration-200 {{ $isExpanded ? 'rotate-180' : '' }}" data-project-header-collapse-icon style="{{ $isExpanded ? 'transform: rotate(180deg);' : '' }}" viewBox="0 0 24 24" fill="none" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
                     </svg>
@@ -292,7 +292,7 @@
                     <div class="mb-2 flex items-center justify-between gap-3">
                         <p class="shrink-0 text-sm font-semibold text-bgray-900 dark:text-white">Project Timeline</p>
                         <span class="truncate text-right text-sm font-bold {{ $projectTimeline['text_class'] }}">
-                            {{ $projectTimeline['display_text'] ?? ($projectTimeline['percentage'] . '%') }}
+                            {{ $projectTimeline['display_text'] ?? $projectTimeline['percentage'] . '%' }}
                         </span>
                     </div>
 
@@ -320,7 +320,7 @@
                         <div class="mb-2 flex items-center justify-between gap-3">
                             <p class="shrink-0 text-sm font-semibold text-bgray-900 dark:text-white">Customer Timeline</p>
                             <span class="truncate text-right text-sm font-bold {{ $customerTimeline['text_class'] }}">
-                                {{ $customerTimeline['display_text'] ?? ($customerTimeline['percentage'] . '%') }}
+                                {{ $customerTimeline['display_text'] ?? $customerTimeline['percentage'] . '%' }}
                             </span>
                         </div>
 

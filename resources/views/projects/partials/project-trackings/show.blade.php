@@ -11,7 +11,6 @@
             </div>
         </div>
     @elseif ($projectTrackings->isEmpty())
-
         <div class="p-5">
             <div class="rounded-xl border border-dashed border-bgray-300 px-4 py-8 text-center text-sm text-bgray-700 dark:border-darkblack-400 dark:text-bgray-300">
                 No project tracking entries available yet.
@@ -24,23 +23,23 @@
                     <th class="px-4 py-3">
                         <input type="checkbox" id="select-all-project-trackings" class="project-tracking-checkbox">
                     </th>
-                    <th class="px-5 py-3 text-left text-xs font-semibold uppercase text-bgray-900">
+                    <th class="px-5 py-3 text-left text-xs font-semibold uppercase text-bgray-900 dark:text-bgray-300">
                         Date
                     </th>
 
-                    <th class="px-5 py-3 text-left text-xs font-semibold uppercase text-bgray-900">
+                    <th class="px-5 py-3 text-left text-xs font-semibold uppercase text-bgray-900 dark:text-bgray-300">
                         Title
                     </th>
 
-                    <th class="px-5 py-3 text-left text-xs font-semibold uppercase text-bgray-900">
+                    <th class="px-5 py-3 text-left text-xs font-semibold uppercase text-bgray-900 dark:text-bgray-300">
                         Description
                     </th>
 
-                    <th class="px-5 py-3 text-left text-xs font-semibold uppercase text-bgray-900">
+                    <th class="px-5 py-3 text-left text-xs font-semibold uppercase text-bgray-900 dark:text-bgray-300">
                         Attachments
                     </th>
 
-                    <th class="px-5 py-3 text-right text-xs font-semibold uppercase text-bgray-900">
+                    <th class="px-5 py-3 text-right text-xs font-semibold uppercase text-bgray-900 dark:text-bgray-300">
                         Action
                     </th>
                 </tr>
@@ -54,12 +53,12 @@
                             <input type="checkbox" value="{{ $tracking->id }}" class="project-tracking-checkbox project-tracking-row-checkbox">
                         </td>
 
-                        <td>
+                        <td class="px-5 py-4 text-sm text-bgray-900 dark:text-bgray-300">
                             @appDate($tracking->date)
                         </td>
 
                         <td class="px-5 py-4">
-                            <div class="text-sm font-semibold text-bgray-900 dark:text-white">
+                            <div class="text-sm font-semibold text-bgray-900 dark:text-bgray-300">
                                 {{ $tracking->title }}
                             </div>
                         </td>
