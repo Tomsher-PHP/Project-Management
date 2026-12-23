@@ -90,17 +90,22 @@
                             Timelines
                         </button>
 
-                        @if (!$isDeletedProjectView)
-                            @can('project_smo.view')
-                                <button
-                                    type="button"
-                                    data-project-tab-trigger="smo"
-                                    class="border-b-2 border-transparent pb-2.5
-                                        text-[15px] font-semibold text-bgray-700
-                                        dark:text-bgray-300 transition">
-                                    SMO
-                                </button>
-                            @endcan
+                        @php
+                            $hasSmoService = $project->hasSmoService();
+                        @endphp
+                        @if ($hasSmoService)
+                            @if (!$isDeletedProjectView)
+                                @can('project_smo.view')
+                                    <button
+                                        type="button"
+                                        data-project-tab-trigger="smo"
+                                        class="border-b-2 border-transparent pb-2.5
+                                            text-[15px] font-semibold text-bgray-700
+                                            dark:text-bgray-300 transition">
+                                        SMO
+                                    </button>
+                                @endcan
+                            @endif
                         @endif
                         <button type="button" data-project-tab-trigger="history" class="border-b-2 border-transparent pb-2.5 text-[15px] font-semibold text-bgray-700 dark:text-bgray-300 transition">
                             History

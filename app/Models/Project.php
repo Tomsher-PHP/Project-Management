@@ -210,6 +210,15 @@ class Project extends Model
         )->withTimestamps()->withTrashed();
     }
 
+    public function hasSmoService(): bool
+    {
+        return $this->serviceTypes()
+            ->whereHas('serviceGroup', function (Builder $query) {
+                $query->where('name', 'SMO');
+            })
+            ->exists();
+    }
+
     /**
      * Get service types available for editing this project.
      * Returns all active service types, plus any soft-deleted or inactive service types
