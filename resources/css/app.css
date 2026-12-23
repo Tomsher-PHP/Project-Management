@@ -329,3 +329,37 @@ input:-webkit-autofill:focus,
 input:-webkit-autofill:active {
     transition: background-color 5000s ease-in-out 0s, color 5000s ease-in-out 0s !important;
 }
+
+.flatpickr-wrapper {
+    width:100% !important;
+}
+
+
+.smo-menu-delete form {
+    width: 100%;
+    margin: 0;
+}
+
+.smo-menu-delete form button {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    width: 100%;
+    height: auto;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #dc2626;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.smo-menu-delete form button::after {
+    content: "Delete";
+}
+
+.smo-menu-delete form button:hover {
+    background-color: #fef2f2;
+}

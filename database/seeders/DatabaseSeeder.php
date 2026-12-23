@@ -77,6 +77,10 @@ class DatabaseSeeder extends Seeder
             // Ticket related seeders
             TicketCategorySeeder::class,
             TicketStatusSeeder::class,
+
+            // SMO related seeders
+            SmoPlatformSeeder::class,
+            SmoContentTypeSeeder::class,
         ]);
     }
 }

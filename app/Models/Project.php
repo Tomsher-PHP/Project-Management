@@ -210,6 +210,15 @@ class Project extends Model
         )->withTimestamps()->withTrashed();
     }
 
+    public function hasSmoService(): bool
+    {
+        return $this->serviceTypes()
+            ->whereHas('serviceGroup', function (Builder $query) {
+                $query->where('name', 'SMO');
+            })
+            ->exists();
+    }
+
     /**
      * Get service types available for editing this project.
      * Returns all active service types, plus any soft-deleted or inactive service types
@@ -589,5 +598,15 @@ class Project extends Model
             'default_task_estimate_seconds' => $this->secondsToReadable($value),
             default => $value,
         };
+    }
+
+    public function smoSetting()
+    {
+        return $this->hasOne(ProjectSmoSetting::class);
+    }
+
+    public function smoContentConfigurations()
+    {
+        return $this->hasMany(ProjectSmoContentConfiguration::class);
     }
 }
