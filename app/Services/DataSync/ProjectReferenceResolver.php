@@ -7,7 +7,6 @@ use App\Models\Customer;
 use App\Models\Industry;
 use App\Models\Project;
 use App\Models\ProjectCategory;
-use App\Models\ProjectStage;
 use App\Models\ProjectStatus;
 use App\Models\ServiceType;
 use App\Models\Technology;
@@ -98,18 +97,6 @@ class ProjectReferenceResolver
                 $errors["projects.{$index}.status_code"] = ['Default project status is not configured.'];
             }
 
-            // Project Stage: specified -> default -> error if missing default
-            $stage = null;
-            if (! empty($project['stage_code'])) {
-                $stage = ProjectStage::query()->where('code', (string) $project['stage_code'])->first();
-            }
-            if (! $stage) {
-                $stage = ProjectStage::query()->where('is_default', 1)->first();
-            }
-            if (! $stage) {
-                $errors["projects.{$index}.stage_code"] = ['Default project stage is not configured.'];
-            }
-
             // Technologies: flexible resolution, invalid ignored
             $technologyIds = [];
             if (! empty($project['technology_codes']) && is_array($project['technology_codes'])) {
@@ -175,8 +162,6 @@ class ProjectReferenceResolver
                 'resolved' => [
                     'project_status_id' => $status?->id,
                     'project_status' => $status,
-                    'project_stage_id' => $stage?->id,
-                    'project_stage' => $stage,
                     'technology_ids' => $technologyIds,
                     'category_ids' => $categoryIds,
                     'service_type_ids' => $serviceTypeIds,
