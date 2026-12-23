@@ -35,6 +35,7 @@ class DatabaseSeeder extends Seeder
 
             // Project related seeders
             ServiceGroupSeeder::class,
+            ServiceTypeSeeder::class,
             ProjectStatusSeeder::class,
             TaskStatusSeeder::class,
             TaskTypeSeeder::class,
