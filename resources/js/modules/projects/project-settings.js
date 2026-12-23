@@ -244,6 +244,10 @@ document.addEventListener('DOMContentLoaded', function () {
                     detail: { tab: 'settings', html: data.settings_tab },
                 }));
             }
+
+            document.dispatchEvent(new CustomEvent('project-tab:invalidate', {
+                detail: { tab: 'overview' },
+            }));
         } catch (err) {
             console.error('Error saving stage template settings:', err);
             Alert.error('An unexpected error occurred while saving stage template settings.');

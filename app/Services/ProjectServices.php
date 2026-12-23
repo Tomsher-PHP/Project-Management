@@ -549,13 +549,36 @@ class ProjectServices
         return DB::transaction(function () use ($project, $projectStageId, $changeDate, $remarks, $actor) {
             $actor = $actor ?? auth()->user();
 
-            if ((int) ($project->project_stage_id ?? 0) !== (int) ($projectStageId ?? 0)) {
-                $fromStageId = $project->project_stage_id;
-                $stageNames = ProjectStage::withTrashed()
-                    ->whereIn('id', [$fromStageId, $projectStageId])
-                    ->pluck('name', 'id');
+            $lockedProject = Project::query()
+                ->whereKey($project->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
 
-                $project->update([
+            $roadmapService = app(ProjectStageRoadmapService::class);
+            $hasRoadmap = $lockedProject->stageRoadmaps()->exists();
+
+            if ($hasRoadmap) {
+                $roadmapService->validateTransition($lockedProject, $projectStageId, $remarks);
+            }
+
+            if ((int) ($lockedProject->project_stage_id ?? 0) !== (int) ($projectStageId ?? 0)) {
+                $fromStageId = $lockedProject->project_stage_id;
+
+                $stageNames = collect();
+                if ($hasRoadmap) {
+                    $stageNames = $lockedProject->stageRoadmaps()
+                        ->whereIn('project_stage_id', array_filter([$fromStageId, $projectStageId]))
+                        ->pluck('stage_name', 'project_stage_id');
+                }
+
+                if ($stageNames->isEmpty() || ($fromStageId && ! $stageNames->has($fromStageId)) || ($projectStageId && ! $stageNames->has($projectStageId))) {
+                    $masterStageNames = ProjectStage::withTrashed()
+                        ->whereIn('id', array_filter([$fromStageId, $projectStageId]))
+                        ->pluck('name', 'id');
+                    $stageNames = $masterStageNames->merge($stageNames);
+                }
+
+                $lockedProject->update([
                     'project_stage_id' => $projectStageId,
                     'updated_by' => $actor?->id,
                 ]);
@@ -563,7 +586,7 @@ class ProjectServices
                 $historyAddedAt = $this->resolveHistoryAddedAt($changeDate);
 
                 ProjectStageHistory::create([
-                    'project_id' => $project->id,
+                    'project_id' => $lockedProject->id,
                     'from_stage_id' => $fromStageId,
                     'stage_id' => $projectStageId,
                     'added_by' => $actor?->id,
@@ -572,16 +595,22 @@ class ProjectServices
                 ]);
 
                 if ($actor) {
-                    $this->notificationService->notifyProjectStageChanged(
-                        $project->fresh(),
-                        $actor,
-                        $stageNames->get($fromStageId, 'Unknown'),
-                        $stageNames->get($projectStageId, 'Unknown')
-                    );
+                    $updatedProject = $lockedProject->fresh();
+                    $fromName = $fromStageId ? $stageNames->get($fromStageId, 'Unknown') : 'Not Started';
+                    $toName = $projectStageId ? $stageNames->get($projectStageId, 'Unknown') : 'Not Started';
+
+                    DB::afterCommit(function () use ($updatedProject, $actor, $fromName, $toName) {
+                        $this->notificationService->notifyProjectStageChanged(
+                            $updatedProject,
+                            $actor,
+                            $fromName,
+                            $toName
+                        );
+                    });
                 }
             }
 
-            return $project->fresh();
+            return $lockedProject->fresh();
         });
     }
 

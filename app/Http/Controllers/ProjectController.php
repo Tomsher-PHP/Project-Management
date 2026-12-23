@@ -337,6 +337,7 @@ class ProjectController extends Controller
             'success' => true,
             'message' => 'Project status updated successfully.',
             'project_header' => $this->renderProjectHeader($project, $service),
+            'overview_roadmap' => $this->renderOverviewRoadmap($project),
             'history_tab' => $this->renderHistoryTab($project),
         ], Response::HTTP_OK);
     }
@@ -374,6 +375,7 @@ class ProjectController extends Controller
             'success' => true,
             'message' => 'Project stage updated successfully.',
             'project_header' => $this->renderProjectHeader($project, $service),
+            'overview_roadmap' => $this->renderOverviewRoadmap($project),
             'history_tab' => $this->renderHistoryTab($project),
         ], Response::HTTP_OK);
     }
@@ -658,14 +660,59 @@ class ProjectController extends Controller
         $taskAssigneeOverview = $this->analyticsService->getTaskAssigneeOverview($project);
         $milestoneBurnupChart = $this->analyticsService->getMilestoneBurnupChartData($project);
 
-        return view('projects.partials.tabs.overview', [
+        return view('projects.partials.tabs.overview', array_merge([
             'project' => $project,
             'timelineProgressbars' => $timelineProgressbars,
             'taskStatusOverview' => $taskStatusOverview,
             'taskAssigneeOverview' => $taskAssigneeOverview,
             'milestoneBurnupChart' => $milestoneBurnupChart,
             'totalTaskCount' => $taskStatusOverview->sum('count'),
-        ])->render();
+        ], $this->getOverviewRoadmapData($project)))->render();
+    }
+
+    private function getOverviewRoadmapData(Project $project): array
+    {
+        $roadmapService = app(ProjectStageRoadmapService::class);
+        $roadmapProgress = $roadmapService->getRoadmapProgress($project);
+
+        $canChangeProjectStage = !$project->trashed()
+            && !$project->is_system
+            && (auth()->user()?->can('project.edit') ?? false);
+
+        $stageChangeMinDate = $this->projectServices->getLatestProjectStageChangeDate($project);
+        $roadmapTransitions = [];
+
+        if ($roadmapProgress['has_roadmap'] && $canChangeProjectStage) {
+            foreach ($roadmapProgress['stages'] as $stage) {
+                $stageId = (int) $stage['project_stage_id'];
+                if ($project->project_stage_id !== null && (int) $project->project_stage_id === $stageId) {
+                    continue;
+                }
+
+                $roadmapTransitions[$stageId] = $roadmapService->analyzeTransition($project, $stageId);
+            }
+        }
+
+        return [
+            'roadmapProgress' => $roadmapProgress,
+            'roadmapTransitions' => $roadmapTransitions,
+            'canChangeProjectStage' => $canChangeProjectStage,
+            'projectStageUpdateUrl' => route('projects.updateProjectStage', $project),
+            'stageChangeMinDate' => $stageChangeMinDate?->toDateString(),
+            'stageChangeMinDateLabel' => $stageChangeMinDate ? AppServiceProvider::formatAppDate($stageChangeMinDate) : null,
+        ];
+    }
+
+    private function renderOverviewRoadmap(Project $project): string
+    {
+        $data = $this->getOverviewRoadmapData($project);
+        if (! ($data['roadmapProgress']['has_roadmap'] ?? false)) {
+            return '';
+        }
+
+        return view('projects.partials.tabs.overview-stage-roadmap', array_merge([
+            'project' => $project,
+        ], $data))->render();
     }
 
     private function getRecentProjectComments(Project $project, int $limit = 10): Collection
