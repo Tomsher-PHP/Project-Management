@@ -6,10 +6,12 @@ use App\Http\Requests\SmoContentTypeRequest;
 use App\Http\Requests\SmoPlatformRequest;
 use App\Models\SmoContentType;
 use App\Models\SmoPlatform;
+use App\Models\SmoStatus;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use RuntimeException;
 use Throwable;
 
@@ -72,7 +74,46 @@ class SmoSettingsController extends Controller
             $destroyRouteName = 'settings.smo-content-types.destroy';
             $toggleRoute = 'settings.smo_content_type.toggleStatus';
 
+        } elseif ($request->routeIs('settings.smo-statuses.index')) {
+
+            $query = SmoStatus::query();
+
+            if ($request->filled('search')) {
+
+                $query->where(
+                    'name',
+                    'like',
+                    '%' . $request->input('search') . '%'
+                );
+            }
+
+            if (in_array((string) $request->input('status'), ['0', '1'], true)) {
+
+                $query->where(
+                    'is_active',
+                    $request->boolean('status')
+                );
+            }
+
+            $records = $query
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->paginate($perPage)
+                ->withQueryString();
+
+            $nextSortOrder = ((int) SmoStatus::max('sort_order')) + 1;
+
+            $currentTab = 'statuses';
+            $entityLabel = 'Status';
+            $entityPluralLabel = 'Statuses';
+
+            $storeRoute = route('settings.smo-statuses.store');
+            $updateRouteName = 'settings.smo-statuses.update';
+            $destroyRouteName = 'settings.smo-statuses.destroy';
+            $toggleRoute = 'settings.smo_status.toggleStatus';
+
         } else {
+
             abort(403);
         }
 
@@ -145,6 +186,22 @@ class SmoSettingsController extends Controller
             ]);
         }
 
+        elseif ($request->routeIs('settings.smo-statuses.store')) {
+
+            $data = $this->validateSmoStatus($request);
+
+            $record = SmoStatus::create([
+                ...$data,
+                'is_system' => false,
+            ]);
+
+            return $this->smoStatusResponse(
+                $request,
+                'SMO status created successfully.',
+                $record
+            );
+        }
+
         abort(403);
     }
 
@@ -208,6 +265,20 @@ class SmoSettingsController extends Controller
                 'data' => $record->refresh(),
             ]);
         }
+        elseif ($request->routeIs('settings.smo-statuses.update')) {
+
+            $record = SmoStatus::findOrFail($id);
+
+            $data = $this->validateSmoStatus($request, $record);
+
+            $record->update($data);
+
+            return $this->smoStatusResponse(
+                $request,
+                'SMO status updated successfully.',
+                $record->refresh()
+            );
+        }
 
         abort(403);
     }
@@ -232,6 +303,25 @@ class SmoSettingsController extends Controller
             $routeName = 'settings.smo-content-types.index';
             $entityName = 'Content type';
 
+        } elseif ($request->routeIs('settings.smo-statuses.destroy')) {
+
+            $record = SmoStatus::findOrFail($id);
+
+            abort_if(
+                $record->is_system,
+                403,
+                'System workflow statuses cannot be deleted.'
+            );
+
+            $record->update([
+                'is_active' => false,
+            ]);
+
+            return $this->smoStatusResponse(
+                $request,
+                'SMO status deactivated successfully.',
+                $record
+            );
         } else {
             abort(403);
         }
@@ -300,5 +390,102 @@ class SmoSettingsController extends Controller
             'is_active' => $record->is_active,
             'message' => 'Status updated successfully',
         ], Response::HTTP_OK);
+    }
+
+    public function toggleStatusSmoStatus(Request $request)
+    {
+        $request->validate([
+            'id' => ['required', 'integer'],
+        ]);
+
+        $record = SmoStatus::findOrFail($request->id);
+
+        if ($record->is_system) {
+            return response()->json([
+                'success' => false,
+                'is_active' => $record->is_active,
+                'message' => 'System workflow statuses cannot be deactivated.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $record->update([
+            'is_active' => ! $record->is_active,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'is_active' => $record->is_active,
+            'message' => 'Status updated successfully.',
+        ], Response::HTTP_OK);
+    }
+
+    private function validateSmoStatus(
+    Request $request,
+    ?SmoStatus $record = null
+): array {
+    if ($record?->is_system) {
+        $request->merge([
+            'code' => $record->code,
+            'is_active' => true,
+        ]);
+    }
+
+    $uniqueCode = Rule::unique('smo_statuses', 'code');
+
+    if ($record) {
+        $uniqueCode->ignore($record->id);
+    }
+
+    return $request->validate([
+        'name' => [
+            'required',
+            'string',
+            'max:100',
+        ],
+
+        'code' => [
+            'required',
+            'string',
+            'max:60',
+            'regex:/^[a-z][a-z0-9_]*$/',
+            $uniqueCode,
+        ],
+
+        'color' => [
+            'required',
+            'regex:/^#[0-9a-fA-F]{6}$/',
+        ],
+
+        'sort_order' => [
+            'required',
+            'integer',
+            'min:0',
+            'max:10000',
+        ],
+
+        'is_active' => [
+            'required',
+            'boolean',
+        ],
+    ]);
+}
+
+private function smoStatusResponse(
+    Request $request,
+    string $message,
+    ?SmoStatus $record = null
+) {
+    if ($request->expectsJson()) {
+        return response()->json([
+            'status' => true,
+            'success' => true,
+            'message' => $message,
+            'data' => $record,
+        ]);
+    }
+
+    return redirect()
+        ->route('settings.smo-statuses.index')
+        ->with('success', $message);
     }
 }

@@ -14,6 +14,12 @@
             'url' => route('settings.smo-content-types.index'),
             'permission' => 'smo_settings.view',
         ],
+        [
+            'key' => 'statuses',
+            'label' => 'Statuses',
+            'url' => route('settings.smo-statuses.index'),
+            'permission' => 'smo_settings.view',
+        ],
     ];
 @endphp
 
@@ -153,6 +159,15 @@
 
                                                 </div>
 
+                                            @elseif ($currentTab === 'statuses')
+
+                                                <span
+                                                    class="inline-block h-3.5 w-3.5 shrink-0 rounded-full"
+                                                    style="background-color: {{ preg_match('/^#[0-9a-fA-F]{6}$/', $record->color ?? '')
+                                                        ? $record->color
+                                                        : '#64748B' }}">
+                                                </span>
+
                                             @endif
 
                                             <div>
@@ -164,6 +179,12 @@
                                                 <p class="mt-1 text-sm font-medium text-bgray-700 dark:text-bgray-300">
                                                     {{ $record->code }}
                                                 </p>
+
+                                                @if ($currentTab === 'statuses' && $record->is_system)
+                                                    <p class="mt-1 text-xs text-bgray-500 dark:text-bgray-400">
+                                                        System Status
+                                                    </p>
+                                                @endif
 
                                             </div>
 
@@ -204,7 +225,7 @@
 
                                             @can($editPermission)
 
-                                                @php
+                                               @php
                                                     $editData = [
                                                         'data-name' => $record->name,
                                                         'data-code' => $record->code,
@@ -212,9 +233,14 @@
                                                     ];
 
                                                     if ($currentTab === 'platforms') {
+
                                                         $editData['data-icon-url'] = $record->icon
                                                             ? \Illuminate\Support\Facades\Storage::disk('public')->url($record->icon)
                                                             : '';
+
+                                                    } elseif ($currentTab === 'statuses') {
+
+                                                        $editData['data-color'] = $record->color;
                                                     }
                                                 @endphp
 
@@ -231,12 +257,11 @@
                                             @endcan
 
                                             @can($deletePermission)
-
-                                                <x-delete-form
-                                                    :action="route($destroyRouteName, $record->id)" />
-
+                                                @unless ($currentTab === 'statuses' && $record->is_system)
+                                                    <x-delete-form
+                                                        :action="route($destroyRouteName, $record->id)" />
+                                                @endunless
                                             @endcan
-
                                         </div>
 
                                     </td>
@@ -285,7 +310,7 @@
             <input
                 type="text"
                 name="name"
-                maxlength="150"
+                maxlength="{{ $currentTab === 'statuses' ? 100 : 150 }}"
                 class="w-full rounded-lg border border-gray-300 p-2 focus:border focus:border-success-300 focus:ring-0 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white"
                 data-auto-code-source
                 required>
@@ -302,7 +327,7 @@
             <input
                 type="text"
                 name="code"
-                maxlength="100"
+                maxlength="{{ $currentTab === 'statuses' ? 60 : 100 }}"
                 class="w-full rounded-lg border border-gray-300 p-2 focus:border focus:border-success-300 focus:ring-0 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white"
                 data-auto-code-target
                 required>
@@ -364,6 +389,37 @@
             </div>
         @endif
 
+        @if ($currentTab === 'statuses')
+
+            <div>
+
+                <label class="mb-2.5 block text-left text-sm text-bgray-700 dark:text-bgray-50">
+                    Status Color <x-red-star />
+                </label>
+
+                <div class="flex items-center gap-3">
+
+                    <input
+                        type="color"
+                        name="color"
+                        id="smo_status_color"
+                        value="#64748B"
+                        required
+                        class="h-10 w-16 cursor-pointer rounded-lg border border-gray-300 bg-white p-1 dark:border-darkblack-400 dark:bg-darkblack-500">
+
+                    <span
+                        id="smo_status_color_value"
+                        class="text-sm font-medium text-bgray-700 dark:text-bgray-300">
+
+                        #64748B
+
+                    </span>
+
+                </div>
+
+            </div>
+
+        @endif
         <!-- Sort Order -->
         <div>
 
@@ -402,7 +458,7 @@
                 type="number"
                 name="sort_order"
                 min="0"
-                max="4294967295"
+                max="{{ $currentTab === 'statuses' ? 10000 : 4294967295 }}"
                 class="w-full rounded-lg border border-gray-300 p-2 focus:border focus:border-success-300 focus:ring-0 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white"
                 required>
 
@@ -520,4 +576,63 @@
     </script>
 @endif
 
+@if ($currentTab === 'statuses')
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+
+            const colorInput = document.getElementById('smo_status_color');
+
+            const colorLabel = document.getElementById(
+                'smo_status_color_value'
+            );
+
+            if (!colorInput || !colorLabel) {
+                return;
+            }
+
+            function setColor(color = '#64748B') {
+
+                const validColor = /^#[0-9a-fA-F]{6}$/.test(color)
+                    ? color
+                    : '#64748B';
+
+                colorInput.value = validColor;
+                colorLabel.textContent = validColor.toUpperCase();
+            }
+
+            colorInput.addEventListener('input', function () {
+
+                colorLabel.textContent = this.value.toUpperCase();
+
+            });
+
+            document.addEventListener('click', function (event) {
+
+                const editButton = event.target.closest(
+                    '.edit-record[data-modal="multi-step-modal"]'
+                );
+
+                const createButton = event.target.closest(
+                    '.modal-open[data-target="#multi-step-modal"]'
+                );
+
+                if (editButton) {
+
+                    const color = editButton.dataset.color || '#64748B';
+
+                    setTimeout(() => setColor(color), 0);
+
+                } else if (createButton) {
+
+                    setTimeout(() => setColor(), 0);
+
+                }
+
+            });
+
+        });
+    </script>
+
+@endif
 @endsection

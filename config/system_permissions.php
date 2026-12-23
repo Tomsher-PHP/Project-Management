@@ -80,6 +80,11 @@ return [
     ['name' => 'project_hosting.edit',    'label' => 'Project Hosting', 'sort_order' => 6340, 'default_checked' => false],
     ['name' => 'project_hosting.delete',  'label' => 'Project Hosting', 'sort_order' => 6360, 'default_checked' => false],
 
+    // PROJECT - SMO MANAGEMENT
+    ['name' => 'project_smo.view','label' => 'Project SMO', 'sort_order' => 6370, 'default_checked' => false],
+    ['name' => 'project_smo.manage_settings','label' => 'Project SMO', 'sort_order' => 6380, 'default_checked' => false],
+    ['name' => 'project_smo.manage_configurations','label' => 'Project SMO', 'sort_order' => 6390, 'default_checked' => false],
+
     // TASK
     ['name' => 'task.view_all_tasks',     'label' => 'Task', 'sort_order' => 7000, 'default_checked' => false],
     ['name' => 'task.view',               'label' => 'Task', 'sort_order' => 7020, 'default_checked' => true],
@@ -349,10 +354,16 @@ return [
     ['name' => 'data_sync_settings.delete', 'label' => 'Settings - Data Sync', 'sort_order' => 69360, 'default_checked' => false],
 
     // Ticket Settings
-    ['name' => 'ticket_settings.view',          'label' => 'Settings - Ticket Settings',          'sort_order' => 69400, 'default_checked' => false],
-    ['name' => 'ticket_settings.create',        'label' => 'Settings - Ticket Settings',        'sort_order' => 69410, 'default_checked' => false],
-    ['name' => 'ticket_settings.edit',          'label' => 'Settings - Ticket Settings',          'sort_order' => 69420, 'default_checked' => false],
-    ['name' => 'ticket_settings.delete',        'label' => 'Settings - Ticket Settings',        'sort_order' => 69440, 'default_checked' => false],
+    ['name' => 'ticket_settings.view', 'label' => 'Settings - Ticket Settings', 'sort_order' => 69400, 'default_checked' => false],
+    ['name' => 'ticket_settings.create', 'label' => 'Settings - Ticket Settings', 'sort_order' => 69410, 'default_checked' => false],
+    ['name' => 'ticket_settings.edit', 'label' => 'Settings - Ticket Settings', 'sort_order' => 69420, 'default_checked' => false],
+    ['name' => 'ticket_settings.delete', 'label' => 'Settings - Ticket Settings', 'sort_order' => 69440, 'default_checked' => false],
+
+    // SMO SETTINGS
+    ['name' => 'smo_settings.view', 'label' => 'Settings - SMO Settings', 'sort_order' => 69500, 'default_checked' => false,],
+    ['name' => 'smo_settings.create', 'label' => 'Settings - SMO Settings', 'sort_order' => 69510, 'default_checked' => false,],
+    ['name' => 'smo_settings.edit', 'label' => 'Settings - SMO Settings', 'sort_order' => 69520, 'default_checked' => false,],
+    ['name' => 'smo_settings.delete', 'label' => 'Settings - SMO Settings', 'sort_order' => 69530, 'default_checked' => false,],
 
     // ---------------------------------------------------------------------------------------------------------------------------------
     // CONFIGURATION  -- Last Settings Module

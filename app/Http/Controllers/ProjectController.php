@@ -4,23 +4,23 @@ namespace App\Http\Controllers;
 
 use App\Exports\ProjectExport;
 use App\Http\Controllers\Concerns\BuildsProjectActivityQueries;
-use App\Http\Requests\ProjectFileRequest;
 use App\Http\Requests\ProjectCommentRequest;
+use App\Http\Requests\ProjectFileRequest;
 use App\Http\Requests\ProjectNoteRequest;
 use App\Http\Requests\ProjectPaymentStatusRequest;
 use App\Http\Requests\ProjectRequest;
-use App\Models\Attachment;
-use App\Models\Meeting;
-use App\Models\MeetingStatus;
 use App\Models\AgileMilestone;
 use App\Models\AgileMilestoneStatus;
 use App\Models\AgileSprint;
+use App\Models\Attachment;
 use App\Models\Customer;
+use App\Models\Meeting;
+use App\Models\MeetingStatus;
 use App\Models\Project;
+use App\Models\ProjectCategory;
 use App\Models\ProjectMilestone;
 use App\Models\ProjectNote;
 use App\Models\ProjectNotificationPreference;
-use App\Models\ProjectCategory;
 use App\Models\ProjectSprint;
 use App\Models\ProjectStatus;
 use App\Models\ServiceType;
@@ -30,6 +30,7 @@ use App\Services\AttachmentService;
 use App\Services\ProjectAnalyticsService;
 use App\Services\ProjectPaymentServices;
 use App\Services\ProjectServices;
+use App\Services\ProjectSmoViewService;
 use App\Services\TaskFormService;
 use App\Services\UserService;
 use App\Traits\ProjectHeaderTrait;
@@ -260,7 +261,8 @@ class ProjectController extends Controller
             'hosting',
             'timelines',
             'settings',
-            'payments'
+            'payments',
+            'smo',
         ];
         abort_unless(in_array($tab, $allowedTabs, true), Response::HTTP_NOT_FOUND);
 
@@ -634,6 +636,7 @@ class ProjectController extends Controller
             'settings' => $this->renderSettingsTab($project),
             'payments' => app(ProjectPaymentController::class)->renderPaymentsTab($project),
             'checklists' => app(ProjectChecklistController::class)->renderChecklistsTab($project),
+            'smo' => $this->renderSmoTab($project),
             default => abort(Response::HTTP_NOT_FOUND),
         };
     }
@@ -1160,5 +1163,24 @@ class ProjectController extends Controller
             'subtype' => $p->project_code ?: '--',
             'project_code' => $p->project_code ?: '--',
         ]));
+    }
+
+    /**
+     * Function to render the SMO tab.
+     * 
+     * @param Project $project
+     * @return string
+     */
+    private function renderSmoTab(Project $project): string
+    {
+        abort_if($project->trashed(), 404);
+
+        abort_unless(
+            auth()->user()->can('project_smo.view'),
+            403
+        );
+
+        return app(ProjectSmoViewService::class)
+            ->render($project);
     }
 }

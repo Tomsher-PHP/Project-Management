@@ -574,4 +574,14 @@ class Project extends Model
             default => $value,
         };
     }
+
+    public function smoSetting()
+    {
+        return $this->hasOne(ProjectSmoSetting::class);
+    }
+
+    public function smoContentConfigurations()
+    {
+        return $this->hasMany(ProjectSmoContentConfiguration::class);
+    }
 }

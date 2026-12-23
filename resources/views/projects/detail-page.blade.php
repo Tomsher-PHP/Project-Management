@@ -90,6 +90,18 @@
                             Timelines
                         </button>
 
+                        @if (!$isDeletedProjectView)
+                            @can('project_smo.view')
+                                <button
+                                    type="button"
+                                    data-project-tab-trigger="smo"
+                                    class="border-b-2 border-transparent pb-2.5
+                                        text-[15px] font-semibold text-bgray-700
+                                        dark:text-bgray-300 transition">
+                                    SMO
+                                </button>
+                            @endcan
+                        @endif
                         <button type="button" data-project-tab-trigger="history" class="border-b-2 border-transparent pb-2.5 text-[15px] font-semibold text-bgray-700 dark:text-bgray-300 transition">
                             History
                         </button>
@@ -156,6 +168,15 @@
                     <div class="hidden" data-project-tab-panel="hosting" data-loaded="false"></div>
                 @endcan
                 <div class="hidden" data-project-tab-panel="timelines" data-loaded="false"></div>
+                @if (!$isDeletedProjectView)
+                    @can('project_smo.view')
+                        <div
+                            class="hidden"
+                            data-project-tab-panel="smo"
+                            data-loaded="false">
+                        </div>
+                    @endcan
+                @endif
                 <div class="hidden" data-project-tab-panel="settings" data-loaded="false"></div>
             </div>
         </div>
