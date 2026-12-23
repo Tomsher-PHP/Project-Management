@@ -314,6 +314,24 @@
                 </a>
             @endcan
 
+            @can('smo_settings.view')
+                <a href="{{ route('settings.smo-platforms.index') }}" class="block group transition duration-300">
+                    <div class="mx-auto max-w-[200px] min-w-[200px] rounded-lg bg-white dark:bg-darkblack-600 p-3 aspect-square hover:shadow-lg hover:-translate-y-1 transition duration-300 cursor-pointer">
+                        <div class="flex flex-col items-center justify-center text-center h-full">
+                            <div class="flex h-12 w-12 items-center justify-center rounded-lg bg-blue-100 dark:bg-blue-900 shrink-0">
+                                <svg class="h-8 w-8 text-blue-600 dark:text-blue-300" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                    <circle cx="6" cy="12" r="3" />
+                                    <circle cx="18" cy="5" r="3" />
+                                    <circle cx="18" cy="19" r="3" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4" />
+                                </svg>
+                            </div>
+                            <h3 class="mt-2 text-md font-semibold text-bgray-900 dark:text-white">SMO Settings</h3>
+                        </div>
+                    </div>
+                </a>
+            @endcan
+
             @can('data_sync_settings.view')
                 <a href="{{ route('settings.data-sync.index') }}" class="block group transition duration-300" title="Manage API connections and synchronization settings.">
                     <div class="mx-auto max-w-[200px] min-w-[200px] rounded-lg bg-white dark:bg-darkblack-600 p-3 aspect-square hover:shadow-lg hover:-translate-y-1 transition duration-300 cursor-pointer">

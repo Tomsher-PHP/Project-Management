@@ -16,3 +16,5 @@ import './project-tracking';
 import './project-hosting';
 import './project-settings';
 import '../task-list-create';
+import './project-smo';
+import './project-smo-calendar';

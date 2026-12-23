@@ -53,6 +53,14 @@ use App\Http\Controllers\ProjectNotificationSettingController;
 use App\Http\Controllers\ProjectPaymentController;
 use App\Http\Controllers\ProjectReportSettingsController;
 use App\Http\Controllers\ProjectRestoreController;
+use App\Http\Controllers\ProjectSmoAdditionalRequirementController;
+use App\Http\Controllers\ProjectSmoCalendarAllocationController;
+use App\Http\Controllers\ProjectSmoCalendarController;
+use App\Http\Controllers\ProjectSmoContentConfigurationController;
+use App\Http\Controllers\ProjectSmoHistoryController;
+use App\Http\Controllers\ProjectSmoPostsController;
+use App\Http\Controllers\ProjectSmoSettingController;
+use App\Http\Controllers\ProjectSmoWorkflowController;
 use App\Http\Controllers\ProjectSprintController;
 use App\Http\Controllers\ProjectStageController;
 use App\Http\Controllers\ProjectStatusController;
@@ -70,6 +78,7 @@ use App\Http\Controllers\ServerHostingNotificationSettingController;
 use App\Http\Controllers\ServiceTypeController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\ShiftController;
+use App\Http\Controllers\SmoSettingsController;
 use App\Http\Controllers\SprintGroupController;
 use App\Http\Controllers\TaskController;
 use App\Http\Controllers\TaskRequestController;
@@ -478,6 +487,237 @@ Route::middleware([
         Route::resource('ticket-statuses', TicketStatusController::class)->middleware('permission.type:ticket_settings.create')->only(['create', 'store']);
         Route::resource('ticket-statuses', TicketStatusController::class)->middleware('permission.type:ticket_settings.edit')->only(['edit', 'update']);
         Route::resource('ticket-statuses', TicketStatusController::class)->middleware('permission.type:ticket_settings.delete')->only(['destroy']);
+
+        // SMO Settings
+        Route::controller(SmoSettingsController::class)
+            ->prefix('smo-settings')
+            ->middleware('can:smo_settings.view')
+            ->group(function () {
+
+                // Social Media Platforms
+                Route::get('/platforms', 'index')
+                    ->name('smo-platforms.index');
+
+                Route::post('/platforms', 'store')
+                    ->middleware('can:smo_settings.create')
+                    ->name('smo-platforms.store');
+
+                Route::put('/platforms/{id}', 'update')
+                    ->whereNumber('id')
+                    ->middleware('can:smo_settings.edit')
+                    ->name('smo-platforms.update');
+
+                Route::delete('/platforms/{id}', 'destroy')
+                    ->whereNumber('id')
+                    ->middleware('can:smo_settings.delete')
+                    ->name('smo-platforms.destroy');
+
+                Route::post('/platforms/toggle-status', 'toggleStatusSmoPlatform')
+                    ->middleware('can:smo_settings.edit')
+                    ->name('smo_platform.toggleStatus');
+
+
+                // Content Types
+                Route::get('/content-types', 'index')
+                    ->name('smo-content-types.index');
+
+                Route::post('/content-types', 'store')
+                    ->middleware('can:smo_settings.create')
+                    ->name('smo-content-types.store');
+
+                Route::put('/content-types/{id}', 'update')
+                    ->whereNumber('id')
+                    ->middleware('can:smo_settings.edit')
+                    ->name('smo-content-types.update');
+
+                Route::delete('/content-types/{id}', 'destroy')
+                    ->whereNumber('id')
+                    ->middleware('can:smo_settings.delete')
+                    ->name('smo-content-types.destroy');
+
+                Route::post('/content-types/toggle-status', 'toggleStatusSmoContentType')
+                    ->middleware('can:smo_settings.edit')
+                    ->name('smo_content_type.toggleStatus');
+
+
+                // SMO Workflow Statuses
+                Route::get('/statuses', 'index')
+                    ->name('smo-statuses.index');
+
+                Route::post('/statuses', 'store')
+                    ->middleware('can:smo_settings.create')
+                    ->name('smo-statuses.store');
+
+                Route::put('/statuses/{id}', 'update')
+                    ->whereNumber('id')
+                    ->middleware('can:smo_settings.edit')
+                    ->name('smo-statuses.update');
+
+                Route::delete('/statuses/{id}', 'destroy')
+                    ->whereNumber('id')
+                    ->middleware('can:smo_settings.delete')
+                    ->name('smo-statuses.destroy');
+
+                Route::post('/statuses/toggle-status', 'toggleStatusSmoStatus')
+                    ->middleware('can:smo_settings.edit')
+                    ->name('smo_status.toggleStatus');
+            });
+    });
+
+
+    // Project SMO Management
+Route::prefix('projects/{project}/smo')
+    ->name('projects.smo.')
+    ->middleware([
+        'permission.type:project.view',
+        'can:view,project',
+        'can:project_smo.view',
+    ])
+    ->group(function () {
+
+        // SMO Settings and Content Configuration
+        Route::middleware([
+            'permission.type:project.edit',
+            'can:update,project',
+        ])->group(function () {
+
+            // SMO General Settings
+            Route::put(
+                'settings',
+                [ProjectSmoSettingController::class, 'update']
+            )
+                ->middleware('can:project_smo.manage_settings')
+                ->name('settings.update');
+
+
+            // Content Configuration and Additional Requirements
+            Route::middleware('can:project_smo.manage_configurations')
+                ->group(function () {
+
+                    // Create Content Configuration
+                    Route::post(
+                        'configurations',
+                        [ProjectSmoContentConfigurationController::class, 'store']
+                    )->name('configurations.store');
+
+                    // Update Content Configuration
+                    Route::patch(
+                        'configurations/{configuration}',
+                        [ProjectSmoContentConfigurationController::class, 'update']
+                    )->name('configurations.update');
+
+                    // Delete Content Configuration
+                    Route::delete(
+                        'configurations/{configuration}',
+                        [ProjectSmoContentConfigurationController::class, 'destroy']
+                    )->name('configurations.destroy');
+
+
+                    // Additional Posting Requirements
+                    Route::prefix('additional-requirements')
+                        ->name('additional.')
+                        ->group(function () {
+
+                            // Create Additional Requirement
+                            Route::post(
+                                '/',
+                                [ProjectSmoAdditionalRequirementController::class, 'store']
+                            )->name('store');
+
+                            // Update Additional Requirement
+                            Route::patch(
+                                '{requirement}',
+                                [ProjectSmoAdditionalRequirementController::class, 'update']
+                            )->name('update');
+
+                            // Cancel Additional Requirement
+                            Route::patch(
+                                '{requirement}/cancel',
+                                [ProjectSmoAdditionalRequirementController::class, 'cancel']
+                            )->name('cancel');
+                        });
+                });
+        });
+
+
+        // SMO Content Calendar
+        Route::prefix('calendar')
+            ->name('calendar.')
+            ->group(function () {
+
+                // View Content Calendar
+                Route::get(
+                    '/',
+                    [ProjectSmoCalendarController::class, 'index']
+                )->name('index');
+
+
+                // Calendar Configuration Management
+                Route::middleware([
+                    'permission.type:project.edit',
+                    'can:update,project',
+                    'can:project_smo.manage_configurations',
+                ])->group(function () {
+
+                    // Generate / Synchronize Posting Allocations
+                    Route::post(
+                        'sync',
+                        [ProjectSmoCalendarController::class, 'sync']
+                    )->name('sync');
+
+                    // Create Single-Date Content Configuration
+                    Route::post(
+                        'allocations',
+                        [ProjectSmoCalendarAllocationController::class, 'store']
+                    )->name('allocations.store');
+                });
+
+
+                // Create / Update Post Details
+                Route::patch(
+                    'posts/{post}',
+                    [ProjectSmoCalendarController::class, 'update']
+                )->name('posts.update');
+
+                // Download Post Attachment
+                Route::get(
+                    'posts/{post}/attachments/{attachment}',
+                    [ProjectSmoCalendarController::class, 'attachment']
+                )->name('posts.attachments.download');
+            });
+
+
+        // SMO Posts Management
+        Route::prefix('posts')
+            ->name('posts.')
+            ->group(function () {
+
+                // View Created Posts
+                Route::get(
+                    '/',
+                    [ProjectSmoPostsController::class, 'index']
+                )->name('index');
+
+                // Delete Created Post
+                Route::delete(
+                    '{post}',
+                    [ProjectSmoPostsController::class, 'destroy']
+                )->name('destroy');
+
+                // Manually Change Post Status
+                Route::patch(
+                    '{post}/workflow',
+                    [ProjectSmoWorkflowController::class, 'update']
+                )->name('workflow');
+            });
+
+
+        // SMO History
+        // Status History and Requirement Change History
+        Route::get(
+            'history',
+            [ProjectSmoHistoryController::class, 'index']
+        )->name('history.index');
     });
 
     Route::get('/daily-work-report/preview', DailyWorkReportPreviewController::class)->middleware(['auth'])->name('daily-work-report.preview');
