@@ -14,11 +14,11 @@
 
     <!-- 2. Customer -->
     <div>
-        <label for="customer_id" class="mb-2.5 block text-left text-sm text-bgray-800 dark:text-bgray-50">Customer <x-red-star /></label>
+        <label class="mb-2.5 block text-left text-sm text-bgray-800 dark:text-bgray-50">Customer <x-red-star /></label>
         <select name="customer_id" id="customer_id" class="tom-select w-full">
             <option value="">Select Customer</option>
             @foreach ($customers as $customer)
-                <option value="{{ $customer->id }}">{{ $customer->name }}</option>
+                <option value="{{ $customer->id }}" @if (!empty($customer->customer_code)) data-subtype="{{ $customer->customer_code }}" @endif>{{ $customer->name }}</option>
             @endforeach
         </select>
         @error('customer_id')
@@ -30,7 +30,7 @@
 
     <!-- 3. Project Flow -->
     <div>
-        <label for="project_flow" class="mb-2.5 block text-left text-sm text-bgray-800 dark:text-bgray-50">Project Flow <x-red-star /></label>
+        <label class="mb-2.5 block text-left text-sm text-bgray-800 dark:text-bgray-50">Project Flow <x-red-star /></label>
         <select name="project_flow" id="project_flow" class="tom-select-no-search w-full">
             @php
                 $defaultProjectFlow = old('project_flow', 'agile');
@@ -48,11 +48,11 @@
 
     <!-- 4. Service Types -->
     <div>
-        <label for="create_project_service_type_ids" class="mb-2.5 block text-left text-sm text-bgray-800 dark:text-bgray-50">Service Types</label>
+        <label class="mb-2.5 block text-left text-sm text-bgray-800 dark:text-bgray-50">Service Types</label>
         <select name="service_type_ids[]" id="create_project_service_type_ids" multiple class="tom-select-multiple w-full">
             <option value="">Select Service Types</option>
             @foreach ($serviceTypes as $serviceType)
-                <option value="{{ $serviceType->id }}">{{ $serviceType->name }}</option>
+                <option value="{{ $serviceType->id }}" @if (!empty($serviceType->code)) data-subtype="{{ $serviceType->code }}" @endif>{{ $serviceType->serviceGroup ? $serviceType->serviceGroup->name . ' · ' . $serviceType->name : $serviceType->name }}</option>
             @endforeach
         </select>
         @error('service_type_ids')
@@ -64,11 +64,11 @@
 
     <!-- 5. Project Categories -->
     <div>
-        <label for="create_project_category_ids" class="mb-2.5 block text-left text-sm text-bgray-800 dark:text-bgray-50">Project Categories</label>
+        <label class="mb-2.5 block text-left text-sm text-bgray-800 dark:text-bgray-50">Project Categories</label>
         <select name="project_category_ids[]" id="create_project_category_ids" multiple class="tom-select-multiple w-full">
             <option value="">Select Project Categories</option>
             @foreach ($projectCategories->where('is_active', true) as $category)
-                <option value="{{ $category->id }}">{{ $category->name }}</option>
+                <option value="{{ $category->id }}" @if (!empty($category->code)) data-subtype="{{ $category->code }}" @endif>{{ $category->name }}</option>
             @endforeach
         </select>
         @error('project_category_ids')
@@ -80,7 +80,7 @@
 
     <!-- 6. Priority -->
     <div>
-        <label for="priority" class="mb-2.5 block text-left text-sm text-bgray-800 dark:text-bgray-50">Priority <x-red-star /></label>
+        <label class="mb-2.5 block text-left text-sm text-bgray-800 dark:text-bgray-50">Priority <x-red-star /></label>
         <select name="priority" id="priority" class="tom-select-no-search w-full">
             @php
                 $defaultProjectPriority = old('priority', 'medium');
@@ -98,7 +98,7 @@
 
     <!-- 7. Stage Template -->
     <div>
-        <label for="create_project_stage_template_id" class="mb-2.5 block text-left text-sm text-bgray-800 dark:text-bgray-50">Stage Template <x-red-star /></label>
+        <label class="mb-2.5 block text-left text-sm text-bgray-800 dark:text-bgray-50">Stage Template <x-red-star /></label>
         <select name="stage_template_id" id="create_project_stage_template_id" class="tom-select w-full">
             <option value="">Select Stage Template</option>
             @foreach ($stageTemplates as $stageTemplate)

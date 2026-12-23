@@ -74,7 +74,7 @@ class ProjectController extends Controller
         );
 
         $projects = Project::accessibleBy(auth()->user(), true)
-            ->with(['customer.profileGrade', 'technologies', 'parentProject', 'projectTimelines', 'serviceTypes'])
+            ->with(['customer.profileGrade', 'technologies', 'parentProject', 'projectTimelines', 'serviceTypes.serviceGroup'])
             ->filter($request->all())
             ->sort($request->all())
             ->orderBy('projects.id', 'desc')
@@ -102,6 +102,7 @@ class ProjectController extends Controller
         $projectCategories = ProjectCategory::orderBy('name', 'asc')->get();
 
         $serviceTypes = ServiceType::active()
+            ->with('serviceGroup')
             ->orderBy('sort_order', 'asc')
             ->get();
 

@@ -153,7 +153,7 @@
                                             @forelse ($project->serviceTypes as $serviceType)
                                                 <span class="inline-flex w-fit items-center gap-1.5 rounded-full border border-bgray-200 px-2.5 py-1 text-xs font-semibold text-bgray-700 dark:border-darkblack-400 dark:text-bgray-300" title="{{ $serviceType->code }}">
                                                     <span class="h-2 w-2 rounded-full" style="background-color: {{ $serviceType->color ?: '#9a9996' }}"></span>
-                                                    <span>{{ $serviceType->name }}</span>
+                                                    <span>{{ $serviceType->serviceGroup ? $serviceType->serviceGroup->name . ' · ' . $serviceType->name : $serviceType->name }}</span>
                                                 </span>
                                             @empty
                                                 <span class="text-sm font-semibold leading-[22px] text-bgray-700 dark:text-bgray-50">--</span>
@@ -221,26 +221,37 @@
                 'name' => $value['label'],
             ],
         );
+        $serviceTypesFilter = collect($serviceTypes)->map(
+            fn($serviceType) => (object) [
+                'id' => $serviceType->id,
+                'name' => $serviceType->serviceGroup
+                    ? $serviceType->serviceGroup->name . ' · ' . $serviceType->name
+                    : $serviceType->name,
+                'code' => $serviceType->code,
+            ],
+        );
         $categoriesFilter = collect($projectCategories)
             ->map(
                 fn($cat) => (object) [
                     'id' => (string) $cat->id,
                     'name' => $cat->name,
+                    'code' => $cat->code,
                 ],
             )
             ->push(
                 (object) [
                     'id' => 'others',
                     'name' => 'Others',
+                    'code' => null,
                 ],
             );
     @endphp
     <x-filters.drawer>
         <x-filters.input-search name="name" label="Name" />
-        <x-filters.multi-select name="customer_id" label="Customer" :options="$customers" />
+        <x-filters.multi-select name="customer_id" label="Customer" :options="$customers" subtype-field="customer_code" />
         <x-filters.select name="project_flow" label="Project Flow" :options="$types" />
-        <x-filters.multi-select name="service_type_ids" label="Service Type" :options="$serviceTypes" />
-        <x-filters.multi-select name="project_category_ids" label="Project Category" :options="$categoriesFilter" />
+        <x-filters.multi-select name="service_type_ids" label="Service Type" :options="$serviceTypesFilter" subtype-field="code" />
+        <x-filters.multi-select name="project_category_ids" label="Project Category" :options="$categoriesFilter" subtype-field="code" />
         <x-filters.multi-select name="priority" label="Priority" :options="$prioritiesFilter" />
         <x-filters.multi-select name="status_id" label="Project Status" :options="$statuses" />
     </x-filters.drawer>
