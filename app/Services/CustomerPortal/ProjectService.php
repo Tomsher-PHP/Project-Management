@@ -9,6 +9,7 @@ use App\Models\ProjectStatus;
 use App\Models\ProjectTimeline;
 use App\Models\ServiceType;
 use App\Providers\AppServiceProvider;
+use App\Services\ProjectStageRoadmapService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -105,6 +106,9 @@ class ProjectService
                 'projects.project_code',
                 'projects.name',
                 'projects.status_id',
+                'projects.project_stage_id',
+                'projects.stage_template_id',
+                'projects.stage_template_name',
                 'projects.project_category_ids',
                 'projects.start_date',
                 'projects.customer_end_date',
@@ -112,6 +116,11 @@ class ProjectService
             ->with([
                 'projectStatus:id,name,color,type,is_completed,is_active,deleted_at',
                 'serviceTypes:id,name,color,is_active,deleted_at',
+                'stageRoadmaps' => function ($roadmapQuery) {
+                    $roadmapQuery
+                        ->orderBy('sort_order')
+                        ->select(['id', 'project_id', 'project_stage_id', 'stage_name', 'stage_color', 'sort_order']);
+                },
                 'projectTimelines' => function ($timelineQuery) {
                     $timelineQuery
                         ->whereIn('status', [ProjectTimeline::STATUS_ACTIVE, ProjectTimeline::STATUS_COMPLETED])
@@ -550,6 +559,22 @@ class ProjectService
 
         $base['start_date'] = AppServiceProvider::formatAppDate($startDate, '—');
         $base['customer_timeline'] = $this->buildCustomerScheduleTimeline($startDate, $customerEndDate);
+
+        $progress = app(ProjectStageRoadmapService::class)->getRoadmapProgress($project);
+        $base['roadmap'] = [
+            'has_roadmap' => (bool) ($progress['has_roadmap'] ?? false),
+            'summary' => $progress['summary'] ?? [],
+            'stages' => collect($progress['stages'] ?? [])->map(function (array $stage): array {
+                return [
+                    'stage_name' => (string) ($stage['stage_name'] ?? ''),
+                    'stage_color' => $this->sanitizeColor($stage['stage_color'] ?? null, '#9CA3AF'),
+                    'sort_order' => (int) ($stage['sort_order'] ?? 0),
+                    'status' => (string) ($stage['status'] ?? 'upcoming'),
+                    'latest_entry_at' => $stage['latest_entry_at'] ?? null,
+                    'is_current' => (bool) ($stage['is_current'] ?? false),
+                ];
+            })->values()->all(),
+        ];
 
         return $base;
     }

@@ -29,6 +29,8 @@ class Project extends Model
         'priority',
         'status_id',
         'project_stage_id',
+        'stage_template_id',
+        'stage_template_name',
         'start_date',
         'end_date',
         'customer_end_date',
@@ -54,6 +56,8 @@ class Project extends Model
         'customer_estimate_seconds' => 'integer',
         'default_task_estimate_seconds' => 'integer',
         'project_category_ids' => 'array',
+        'stage_template_id' => 'integer',
+        'stage_template_name' => 'string',
         'default_billable' => 'boolean',
         'is_public' => 'boolean',
         'added_by' => 'integer',
@@ -165,6 +169,17 @@ class Project extends Model
     public function projectStage()
     {
         return $this->belongsTo(ProjectStage::class)->withTrashed();
+    }
+
+    public function stageTemplate()
+    {
+        return $this->belongsTo(StageTemplate::class, 'stage_template_id')->withTrashed();
+    }
+
+    public function stageRoadmaps()
+    {
+        return $this->hasMany(ProjectStageRoadmap::class, 'project_id')
+            ->orderBy('sort_order');
     }
 
     public function salesPerson()

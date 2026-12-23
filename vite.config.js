@@ -18,6 +18,7 @@ export default defineConfig({
                 'resources/js/settings/report-settings/project-report.js',
                 'resources/js/settings/ticket-categories.js',
                 'resources/js/settings/ticket-statuses.js',
+                'resources/js/settings/stages-settings.js',
                 'resources/js/modules/ticket/ticket.js',
 
                 'resources/js/modules/team.js',
@@ -77,6 +78,7 @@ export default defineConfig({
                 'resources/js/modules/meetings/meetings.js',
                 'resources/js/modules/meetings/meeting-form.js',
                 'resources/js/modules/projects/project-edit.js',
+                'resources/js/modules/projects/project-create.js',
                 'resources/js/modules/projects/project-timelines.js',
                 'resources/js/modules/projects/imports/project-imports.js',
                 'resources/js/login/login.js',

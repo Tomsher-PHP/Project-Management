@@ -168,7 +168,7 @@
                                             </span>
                                             <span class="inline-flex w-fit items-center gap-2 rounded-full border border-bgray-200 px-3 py-1 text-xs font-semibold text-bgray-700 dark:border-darkblack-400 dark:text-bgray-300">
                                                 <span class="h-2.5 w-2.5 rounded-full" style="background-color: {{ $projectStageColor }}"></span>
-                                                {{ $project->projectStage->name ?? 'No Stage' }}
+                                                {{ $project->projectStage->name ?? 'Not Started' }}
                                             </span>
                                         </div>
                                     </td>
@@ -246,73 +246,7 @@
     </x-filters.drawer>
     <!-- Filter drawer end -->
 
-    <!-- Create Project Modal content start -->
-    <x-form-modal modalId="multi-step-modal" module="Project" formId="projectForm" action="{{ route('projects.store') }}" button="Create Project">
-
-        <!-- Project Name -->
-        <div>
-            <label for="name" class="mb-2.5 block text-left text-sm text-bgray-600 dark:text-bgray-50">Project Name <x-red-star /></label>
-            <input type="text" name="name" id="name" class="w-full rounded-lg border border-gray-300 p-2 focus:border focus:border-success-300 focus:ring-0 dark:bg-darkblack-500 dark:text-white dark:border-darkblack-400" placeholder="Enter project name">
-            @error('name')
-                <p class="mt-2 text-sm text-error-300">
-                    {{ $message }}
-                </p>
-            @enderror
-        </div>
-
-        <!-- Customer -->
-        <div>
-            <label for="customer_id" class="mb-2.5 block text-left text-sm text-bgray-600 dark:text-bgray-50">Customer <x-red-star /></label>
-            <select name="customer_id" id="customer_id" class="tom-select w-full">
-                <option value="">Select Customer</option>
-                @foreach ($customers as $customer)
-                    <option value="{{ $customer->id }}">{{ $customer->name }}</option>
-                @endforeach
-            </select>
-            @error('customer_id')
-                <p class="mt-2 text-sm text-error-300">
-                    {{ $message }}
-                </p>
-            @enderror
-        </div>
-
-        <!-- Project Flow -->
-        <div>
-            <label for="project_flow" class="mb-2.5 block text-left text-sm text-bgray-600 dark:text-bgray-50">Project Flow <x-red-star /></label>
-            <select name="project_flow" id="project_flow" class="tom-select-no-search w-full">
-                @php
-                    $defaultProjectFlow = old('project_flow', 'agile');
-                @endphp
-                @foreach ($types as $key => $type)
-                    <option value="{{ $key }}" {{ (string) $defaultProjectFlow === (string) $key ? 'selected' : '' }}>{{ $type }}</option>
-                @endforeach
-            </select>
-            @error('project_flow')
-                <p class="mt-2 text-sm text-error-300">
-                    {{ $message }}
-                </p>
-            @enderror
-        </div>
-
-        <!-- Project Priority -->
-        <div>
-            <label for="priority" class="mb-2.5 block text-left text-sm text-bgray-600 dark:text-bgray-50">Priority <x-red-star /></label>
-            <select name="priority" id="priority" class="tom-select-no-search w-full">
-                @php
-                    $defaultProjectPriority = old('priority', 'medium');
-                @endphp
-                @foreach ($priorities as $key => $priority)
-                    <option value="{{ $key }}" {{ (string) $defaultProjectPriority === (string) $key ? 'selected' : '' }}>{{ $priority['label'] }}</option>
-                @endforeach
-            </select>
-            @error('priority')
-                <p class="mt-2 text-sm text-error-300">
-                    {{ $message }}
-                </p>
-            @enderror
-        </div>
-
-    </x-form-modal>
+    @include('projects.create-modal')
 
     @push('modals')
         <!-- Edit Project Modal -->
@@ -321,4 +255,5 @@
 
     @vite('resources/js/modules/projects/project-delete.js')
     @vite('resources/js/modules/projects/project-edit.js')
+    @vite('resources/js/modules/projects/project-create.js')
 @endsection

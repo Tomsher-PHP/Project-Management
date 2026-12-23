@@ -35,11 +35,13 @@ class DatabaseSeeder extends Seeder
 
             // Project related seeders
             ServiceGroupSeeder::class,
+            ServiceTypeSeeder::class,
             ProjectStatusSeeder::class,
             TaskStatusSeeder::class,
             TaskTypeSeeder::class,
             TaskModeSeeder::class,
             ProjectStageSeeder::class,
+            StageTemplateSeeder::class,
             TagsSeeder::class,
             AgileMilestoneSeeder::class,
             SprintGroupSeeder::class,

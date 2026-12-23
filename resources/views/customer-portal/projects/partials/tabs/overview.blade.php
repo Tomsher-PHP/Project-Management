@@ -1,4 +1,8 @@
 <div class="space-y-6">
+    @include('customer-portal.projects.partials.tabs.overview-stage-roadmap', [
+        'roadmap' => $project['roadmap'] ?? [],
+    ])
+
     <div>
         <h2 class="text-lg font-semibold text-bgray-900 dark:text-white">
             Project Information

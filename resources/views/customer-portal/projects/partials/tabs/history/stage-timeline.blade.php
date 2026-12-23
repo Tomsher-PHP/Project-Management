@@ -10,7 +10,7 @@
         <div class="flex flex-wrap items-center gap-2">
             <span class="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-semibold text-bgray-700 dark:bg-darkblack-600 dark:text-bgray-300">
                 <span class="h-2.5 w-2.5 rounded-full" style="background-color: {{ $project['stage']['color'] ?? '#6B7280' }}"></span>
-                {{ $project['stage']['name'] ?? 'No Stage' }}
+                {{ $project['stage']['name'] ?? 'Not Started' }}
             </span>
 
             <span class="inline-flex rounded-full bg-white px-3 py-1 text-xs font-semibold text-bgray-700 dark:bg-darkblack-600 dark:text-bgray-300">

@@ -24,6 +24,7 @@ use App\Models\ProjectNotificationPreference;
 use App\Models\ProjectSprint;
 use App\Models\ProjectStatus;
 use App\Models\ServiceType;
+use App\Models\StageTemplate;
 use App\Models\User;
 use App\Providers\AppServiceProvider;
 use App\Services\AttachmentService;
@@ -31,6 +32,7 @@ use App\Services\ProjectAnalyticsService;
 use App\Services\ProjectPaymentServices;
 use App\Services\ProjectServices;
 use App\Services\ProjectSmoViewService;
+use App\Services\ProjectStageRoadmapService;
 use App\Services\TaskFormService;
 use App\Services\UserService;
 use App\Traits\ProjectHeaderTrait;
@@ -103,6 +105,16 @@ class ProjectController extends Controller
             ->orderBy('sort_order', 'asc')
             ->get();
 
+        $stageTemplates = StageTemplate::query()
+            ->active()
+            ->whereHas('items')
+            ->with(['items.projectStage'])
+            ->orderByDesc('is_default')
+            ->orderBy('name')
+            ->get();
+
+        $defaultStageTemplateId = $stageTemplates->firstWhere('is_default', true)?->id;
+
         return view('projects.index', compact(
             'projects',
             'perPage',
@@ -111,7 +123,9 @@ class ProjectController extends Controller
             'priorities',
             'types',
             'projectCategories',
-            'serviceTypes'
+            'serviceTypes',
+            'stageTemplates',
+            'defaultStageTemplateId'
         ));
     }
 
@@ -325,6 +339,7 @@ class ProjectController extends Controller
             'success' => true,
             'message' => 'Project status updated successfully.',
             'project_header' => $this->renderProjectHeader($project, $service),
+            'overview_roadmap' => $this->renderOverviewRoadmap($project),
             'history_tab' => $this->renderHistoryTab($project),
         ], Response::HTTP_OK);
     }
@@ -362,6 +377,7 @@ class ProjectController extends Controller
             'success' => true,
             'message' => 'Project stage updated successfully.',
             'project_header' => $this->renderProjectHeader($project, $service),
+            'overview_roadmap' => $this->renderOverviewRoadmap($project),
             'history_tab' => $this->renderHistoryTab($project),
         ], Response::HTTP_OK);
     }
@@ -647,14 +663,59 @@ class ProjectController extends Controller
         $taskAssigneeOverview = $this->analyticsService->getTaskAssigneeOverview($project);
         $milestoneBurnupChart = $this->analyticsService->getMilestoneBurnupChartData($project);
 
-        return view('projects.partials.tabs.overview', [
+        return view('projects.partials.tabs.overview', array_merge([
             'project' => $project,
             'timelineProgressbars' => $timelineProgressbars,
             'taskStatusOverview' => $taskStatusOverview,
             'taskAssigneeOverview' => $taskAssigneeOverview,
             'milestoneBurnupChart' => $milestoneBurnupChart,
             'totalTaskCount' => $taskStatusOverview->sum('count'),
-        ])->render();
+        ], $this->getOverviewRoadmapData($project)))->render();
+    }
+
+    private function getOverviewRoadmapData(Project $project): array
+    {
+        $roadmapService = app(ProjectStageRoadmapService::class);
+        $roadmapProgress = $roadmapService->getRoadmapProgress($project);
+
+        $canChangeProjectStage = !$project->trashed()
+            && !$project->is_system
+            && (auth()->user()?->can('project.edit') ?? false);
+
+        $stageChangeMinDate = $this->projectServices->getLatestProjectStageChangeDate($project);
+        $roadmapTransitions = [];
+
+        if ($roadmapProgress['has_roadmap'] && $canChangeProjectStage) {
+            foreach ($roadmapProgress['stages'] as $stage) {
+                $stageId = (int) $stage['project_stage_id'];
+                if ($project->project_stage_id !== null && (int) $project->project_stage_id === $stageId) {
+                    continue;
+                }
+
+                $roadmapTransitions[$stageId] = $roadmapService->analyzeTransition($project, $stageId);
+            }
+        }
+
+        return [
+            'roadmapProgress' => $roadmapProgress,
+            'roadmapTransitions' => $roadmapTransitions,
+            'canChangeProjectStage' => $canChangeProjectStage,
+            'projectStageUpdateUrl' => route('projects.updateProjectStage', $project),
+            'stageChangeMinDate' => $stageChangeMinDate?->toDateString(),
+            'stageChangeMinDateLabel' => $stageChangeMinDate ? AppServiceProvider::formatAppDate($stageChangeMinDate) : null,
+        ];
+    }
+
+    private function renderOverviewRoadmap(Project $project): string
+    {
+        $data = $this->getOverviewRoadmapData($project);
+        if (! ($data['roadmapProgress']['has_roadmap'] ?? false)) {
+            return '';
+        }
+
+        return view('projects.partials.tabs.overview-stage-roadmap', array_merge([
+            'project' => $project,
+        ], $data))->render();
     }
 
     private function getRecentProjectComments(Project $project, int $limit = 10): Collection
@@ -941,7 +1002,7 @@ class ProjectController extends Controller
                 return [
                     'from_label' => $history->fromStage?->name ?? 'Start',
                     'from_color' => $history->fromStage?->color ?: '#CBD5E1',
-                    'to_label' => $history->stage?->name ?? 'No Stage',
+                    'to_label' => $history->stage?->name ?? 'Not Started',
                     'to_color' => $history->stage?->color ?: '#CBD5E1',
                     'changed_at' => $this->projectServices->convertStoredTimestampToConfigTimezone($history->getRawOriginal('added_at')),
                     'changed_by' => $history->addedBy?->name ?? '--',
@@ -966,7 +1027,7 @@ class ProjectController extends Controller
         ];
 
         $currentStage = [
-            'label' => $project->projectStage?->name ?? 'No Stage',
+            'label' => $project->projectStage?->name ?? 'Not Started',
             'color' => $project->projectStage?->color ?: '#CBD5E1',
         ];
 
@@ -1016,7 +1077,56 @@ class ProjectController extends Controller
             ->get()
             ->keyBy('notification_type');
 
-        return view('projects.partials.tabs.settings', compact('project', 'notificationTypes', 'preferences'))->render();
+        $roadmapService = app(ProjectStageRoadmapService::class);
+        $stageTemplates = StageTemplate::query()
+            ->active()
+            ->whereHas('items')
+            ->with(['items.projectStage'])
+            ->orderByDesc('is_default')
+            ->orderBy('name')
+            ->get();
+
+        $currentRoadmap = $roadmapService->getProjectRoadmap($project);
+        $canChangeStageTemplate = $roadmapService->canReplaceTemplate($project);
+
+        return view('projects.partials.tabs.settings', compact(
+            'project',
+            'notificationTypes',
+            'preferences',
+            'stageTemplates',
+            'currentRoadmap',
+            'canChangeStageTemplate'
+        ))->render();
+    }
+
+    public function updateStageTemplateSettings(Request $request, Project $project, ProjectStageRoadmapService $roadmapService): JsonResponse
+    {
+        if ($project->is_system) {
+            return response()->json([
+                'success' => false,
+                'message' => 'System projects cannot be edited.',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        $validated = $request->validate([
+            'stage_template_id' => ['required', 'integer', 'exists:stage_templates,id'],
+        ], [
+            'stage_template_id.required' => 'Please select a stage template.',
+            'stage_template_id.integer' => 'The selected stage template is invalid.',
+            'stage_template_id.exists' => 'The selected stage template is invalid.',
+        ]);
+
+        $roadmapService->replaceTemplate($project, (int) $validated['stage_template_id']);
+
+        $freshProject = $project->fresh(['stageTemplate', 'stageRoadmaps']);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Stage template updated successfully.',
+            'stage_template_id' => $freshProject->stage_template_id,
+            'stage_template_name' => $freshProject->stage_template_name,
+            'settings_tab' => $this->renderSettingsTab($freshProject),
+        ], Response::HTTP_OK);
     }
 
     public function updateNotificationSettings(Request $request, Project $project, ProjectServices $projectServices): JsonResponse
@@ -1166,7 +1276,7 @@ class ProjectController extends Controller
 
     /**
      * Function to render the SMO tab.
-     * 
+     *
      * @param Project $project
      * @return string
      */

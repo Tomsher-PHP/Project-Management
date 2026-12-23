@@ -25,6 +25,8 @@
 @endphp
 
 <div class="space-y-6" data-project-overview data-project-id="{{ $project->id }}">
+    @include('projects.partials.tabs.overview-stage-roadmap')
+
     @if ($timelineProgressbars->isNotEmpty())
         <section class="overflow-hidden rounded-[10px] border border-bgray-200 bg-white shadow-sm dark:border-darkblack-400 dark:bg-darkblack-600">
             <!-- Header -->

@@ -138,7 +138,7 @@ class ProjectListSheet extends DefaultValueBinder implements
         ];
     }
 
-    public function bindValue(Cell $cell, $value)
+    public function bindValue(Cell $cell, mixed $value): bool
     {
         if (is_string($value) && in_array($cell->getColumn(), ['A', 'C'], true)) {
             $cell->setValueExplicit($value, DataType::TYPE_STRING);

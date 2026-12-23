@@ -8,109 +8,23 @@
         @can('project_settings.create')
             <x-button.create-button type="button" class="modal-open" data-target="#multi-step-modal" data-module="Project Stage" data-url="{{ route('settings.project-stages.store') }}" data-method="POST" data-sort_order="{{ $nextSortOrder }}" data-color="#22C55E" label="Project Stage" />
         @endcan
-
-        <x-filters.button />
     </div>
 
     <!-- write your code here-->
     <div class="2xl:flex 2xl:space-x-[48px]">
         <section class="mb-6 2xl:mb-0 2xl:flex-1">
-            <!--list table-->
             <div class="w-full rounded-lg bg-white px-[24px] py-[20px] dark:bg-darkblack-600">
                 @include('settings.project-tabs', ['currentTab' => 'stages'])
 
-                <div class="flex flex-col space-y-5">
+                @php
+                    $canCreateStageSettings = auth()->user()?->can('project_settings.create') ?? false;
+                    $canEditStageSettings = auth()->user()?->can('project_settings.edit') ?? false;
+                    $canDeleteStageSettings = auth()->user()?->can('project_settings.delete') ?? false;
+                @endphp
 
-                    <div class="table-content w-full overflow-x-auto">
-                        <table class="w-full">
-                            <tr class="border-b border-bgray-300 dark:border-darkblack-400">
-                                <td class="">
-                                    <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">#</span>
-                                </td>
-                                <td class="inline-block w-[250px] px-6 py-5 lg:w-auto xl:px-0">
-                                    <div class="flex w-full items-center space-x-2.5">
-                                        <x-sorting.sortable-column column="name" label="Name" />
-                                    </div>
-                                </td>
-                                <td class="px-6 py-5 xl:w-[165px] xl:px-0">
-                                    <div class="flex w-full items-center space-x-2.5">
-                                        <x-sorting.sortable-column column="sort_order" label="Sort Order" />
-                                    </div>
-                                </td>
-                                <td class="px-6 py-5 xl:w-[165px] xl:px-0">
-                                    <div class="flex w-full items-center space-x-2.5">
-                                        <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">Is Active</span>
-                                    </div>
-                                </td>
-                                <td class="px-6 py-5 xl:w-[165px] xl:px-0">
-                                    <div class="flex w-full items-center space-x-2.5">
-                                        <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">Actions</span>
-                                    </div>
-                                </td>
-                            </tr>
-                            @php
-                                $startNumber = ($projectStages->currentPage() - 1) * $projectStages->perPage();
-                            @endphp
-                            @forelse ($projectStages as $key => $projectStage)
-                                <tr class="border-b border-bgray-300 dark:border-darkblack-400 {{ config('assets.classes.table_row_hover') }}">
-                                    <td class="px-6 py-5 xl:px-0">
-                                        <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">{{ $startNumber + $loop->iteration }}</span>
-                                    </td>
-                                    <td class="px-6 py-5 xl:px-0">
-                                        <div class="flex w-full items-center space-x-2.5">
-                                            <span class="inline-flex h-3 w-3 rounded-full border border-bgray-200 dark:border-darkblack-400" style="background-color: {{ $projectStage->color ?: '#E5E7EB' }}"></span>
-                                            <div class="space-y-1">
-                                                <div class="flex flex-wrap items-center gap-2">
-                                                    <p class="text-base font-semibold text-bgray-900 dark:text-white">
-                                                        {{ $projectStage->name }}
-                                                    </p>
-                                                    @if ($projectStage->is_system)
-                                                        <span class="inline-flex rounded-full bg-warning-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-warning-600 dark:bg-warning-900/30 dark:text-warning-200">
-                                                            System
-                                                        </span>
-                                                    @endif
-                                                    @if ($projectStage->is_default)
-                                                        <span class="inline-flex px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-success-300">
-                                                            Default
-                                                        </span>
-                                                    @endif
-                                                </div>
-                                                <p class="text-sm text-bgray-700 dark:text-bgray-300">
-                                                    {{ $projectStage->code ?: '--' }}
-                                                </p>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td class="px-6 py-5 xl:w-[165px] xl:px-0">
-                                        <div class="flex w-full items-center text-center">
-                                            <span class="block rounded-md bg-success-50 px-4 py-1.5 text-sm font-semibold leading-[22px] text-success-400 dark:bg-darkblack-500 dark:text-bgray-50">{{ $projectStage->sort_order }}</span>
-                                        </div>
-                                    </td>
-                                    <td class="px-6 py-5 xl:w-[165px] xl:px-0">
-                                        <div class="flex w-full items-center">
-                                            <x-status-toggle :model="$projectStage" route="settings.project_stage.toggleStatus" entity="project_stage" permission="project_settings.edit" />
-                                        </div>
-                                    </td>
-                                    <td class="px-6 py-5 xl:w-[165px] xl:px-0">
-                                        <div class="flex w-full items-center space-x-2">
-                                            @can('project_settings.edit')
-                                                <x-edit-button action="javascript:void(0)" class="edit-record" data-modal="multi-step-modal" data-url="{{ route('settings.project-stages.update', $projectStage->id) }}" data-name="{{ $projectStage->name }}" data-color="{{ $projectStage->color }}" data-is_default="{{ (int) $projectStage->is_default }}" data-sort_order="{{ $projectStage->sort_order }}" data-method="PUT" data-module="Project Stage" title="Edit Project Stage" />
-                                            @endcan
-                                            @can('project_settings.delete')
-                                                @if (!$projectStage->is_system)
-                                                    <x-delete-form :action="route('settings.project-stages.destroy', $projectStage->id)" />
-                                                @endif
-                                            @endcan
-
-                                        </div>
-                                    </td>
-                                </tr>
-                            @empty
-                                <x-table-no-data :col-span="5" message="No project stages found." />
-                            @endforelse
-                        </table>
-                    </div>
-                    <x-pagination :paginator="$projectStages" :per-page="$perPage" />
+                <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
+                    @include('settings.project-stages.partials.stages-list')
+                    @include('settings.project-stages.partials.stage-templates')
                 </div>
             </div>
         </section>
@@ -118,7 +32,7 @@
     <!-- write your code here-->
     <!-- Page ends -->
 
-    <!-- Modal content start -->
+    <!-- Project Stage Modal content start -->
     <x-form-modal modalId="multi-step-modal" module="Project Stage" formId="projectStageForm" action="{{ route('settings.project-stages.store') }}" button="Create Project Stage">
 
         <div>
@@ -163,14 +77,23 @@
 
     </x-form-modal>
 
-    <!-- Filter drawer -->
-    <x-filters.drawer>
-        <x-filters.input-search name="search" label="Project Stage Name" />
-        <x-filters.select name="is_active" label="Is Active" :options="[
-            1 => 'Active',
-            0 => 'Inactive',
-        ]" />
-    </x-filters.drawer>
-    <!-- Filter drawer end -->
+    @include('settings.project-stages.partials.stage-template-modal')
 
+    @php
+        $stageTemplatesConfig = [
+            'templates' => $templatesPayload,
+            'selectedTemplateId' => $selectedTemplate?->id,
+            'storeTemplateUrl' => route('settings.project_stages.templates.store'),
+            'canCreate' => $canCreateStageSettings,
+            'canEdit' => $canEditStageSettings,
+            'canDelete' => $canDeleteStageSettings,
+        ];
+    @endphp
+    <script type="application/json" id="stage-templates-config">
+        @json($stageTemplatesConfig)
+    </script>
+
+    @push('scripts')
+        @vite('resources/js/settings/stages-settings.js')
+    @endpush
 @endsection

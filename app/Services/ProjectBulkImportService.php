@@ -429,10 +429,6 @@ class ProjectBulkImportService implements ProjectImportHandlerInterface
             return true;
         }
 
-        if (array_key_exists('project_stage_id', $data) && (int) $data['project_stage_id'] !== (int) ($project->project_stage_id ?? 0)) {
-            return true;
-        }
-
         if (array_key_exists('domain', $data) && $data['domain'] !== $project->domain) {
             return true;
         }
