@@ -97,9 +97,10 @@ class ProjectServices
                     $usesStageTemplate = array_key_exists('stage_template_id', $data)
                         && $data['stage_template_id'] !== null
                         && $data['stage_template_id'] !== '';
+                    $skipInitialStageHistory = (bool) ($data['skip_initial_stage_history'] ?? false);
 
                     $statusId = $data['status_id'] ?? ProjectStatus::active()->where('is_default', true)->value('id');
-                    $projectStageId = $usesStageTemplate
+                    $projectStageId = ($usesStageTemplate || $skipInitialStageHistory)
                         ? null
                         : (array_key_exists('project_stage_id', $data) && $data['project_stage_id'] !== null
                             ? $data['project_stage_id']
@@ -170,7 +171,7 @@ class ProjectServices
                             $project,
                             (int) $data['stage_template_id']
                         );
-                    } else {
+                    } elseif (! $skipInitialStageHistory) {
                         //stage history
                         ProjectStageHistory::create([
                             'project_id' => $project->id,

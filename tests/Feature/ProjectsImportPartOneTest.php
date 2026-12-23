@@ -39,8 +39,8 @@ class ProjectsImportPartOneTest extends TestCase
         $this->assertSame('Projects', $modules['projects']['label']);
         $this->assertSame(['project.create', 'project.edit'], $modules['projects']['permission']);
         $this->assertSame('projects.import.modules.projects', $modules['projects']['view_partial']);
-        $this->assertSame('assets/templates/projects_import/bulk-projects-import-template-final.xlsx', $modules['projects']['template_path']);
-        $this->assertSame('bulk-projects-import-template-final.xlsx', $modules['projects']['template_filename']);
+        $this->assertSame('assets/templates/projects_import/Project_Import_Template.xlsx', $modules['projects']['template_path']);
+        $this->assertSame('Project_Import_Template.xlsx', $modules['projects']['template_filename']);
         $this->assertSame(\App\Services\ProjectBulkImportService::class, $modules['projects']['handler_class']);
         $this->assertTrue($modules['projects']['enabled']);
     }
@@ -57,7 +57,7 @@ class ProjectsImportPartOneTest extends TestCase
         $response->assertSee('Fill Project Details');
         $response->assertSee('Column Instructions &amp; Format Examples', false);
         $response->assertSee('19 Columns');
-        $response->assertSee('Project Stage Code');
+        $response->assertSee('Stage Template');
         $response->assertSee('Sales Person Email');
         $response->assertSee('Default Billable');
 
@@ -129,9 +129,9 @@ class ProjectsImportPartOneTest extends TestCase
         $response = $this->actingAs($user)->get(route('projects.import.template', 'projects'));
 
         $response->assertOk();
-        $response->assertDownload('bulk-projects-import-template-final.xlsx');
+        $response->assertDownload('Project_Import_Template.xlsx');
 
-        $expectedPath = public_path('assets/templates/projects_import/bulk-projects-import-template-final.xlsx');
+        $expectedPath = public_path('assets/templates/projects_import/Project_Import_Template.xlsx');
         $this->assertFileExists($expectedPath);
         $this->assertSame(
             filesize($expectedPath),

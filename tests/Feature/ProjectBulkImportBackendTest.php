@@ -429,7 +429,7 @@ class ProjectBulkImportBackendTest extends TestCase
         $this->assertSame('agile', $createdProject->project_flow);
         $this->assertSame('high', $createdProject->priority);
         $this->assertSame($this->statusInProgress->id, $createdProject->status_id);
-        $this->assertSame($this->stageExecution->id, $createdProject->project_stage_id);
+        $this->assertNull($createdProject->project_stage_id);
         $this->assertSame(45000, $createdProject->estimated_time_seconds);
         $this->assertSame(28800, $createdProject->customer_estimate_seconds);
         $this->assertSame($this->otherUser->id, $createdProject->sales_person_id);
@@ -469,10 +469,10 @@ class ProjectBulkImportBackendTest extends TestCase
             'status_id' => $this->statusInProgress->id,
             'added_by' => $this->creatorUser->id,
         ]);
-        $this->assertDatabaseHas('project_stage_histories', [
+        $this->assertSame($this->stagePlanning->id, $existingToUpdate->fresh()->project_stage_id);
+        $this->assertDatabaseMissing('project_stage_histories', [
             'project_id' => $existingToUpdate->id,
             'stage_id' => $this->stageExecution->id,
-            'added_by' => $this->creatorUser->id,
         ]);
 
         // Only 1 Original Timeline exists and was updated
@@ -601,7 +601,6 @@ class ProjectBulkImportBackendTest extends TestCase
         $msg = $meta['row_results'][0]['message'];
         $this->assertStringContainsString('Customer Code', $msg);
         $this->assertStringContainsString('Project Status Code', $msg);
-        $this->assertStringContainsString('Project Stage Code', $msg);
         $this->assertStringContainsString('Service Type Codes', $msg);
         $this->assertStringContainsString('Category Codes', $msg);
         $this->assertStringContainsString('Estimated Hours', $msg);
