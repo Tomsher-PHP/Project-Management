@@ -21,11 +21,31 @@ trait TaskFilterable
         foreach ($this->taskFilterableColumns() as $column) {
             $values = $this->normalizeTaskFilterValues($filters[$column] ?? null);
 
+            if ($column === 'project_id' && $values === [] && isset($filters['project_ids'])) {
+                $values = $this->normalizeTaskFilterValues($filters['project_ids']);
+            }
+
             if ($values === []) {
                 continue;
             }
 
             $query->whereIn($column, $values);
+        }
+
+        if (filled($filters['start_date'] ?? null)) {
+            $query->whereDate('tasks.created_at', '>=', trim((string) $filters['start_date']));
+        }
+
+        if (filled($filters['end_date'] ?? null)) {
+            $query->whereDate('tasks.created_at', '<=', trim((string) $filters['end_date']));
+        }
+
+        if (filled($filters['due_date_start'] ?? null)) {
+            $query->whereDate('tasks.due_date_time', '>=', trim((string) $filters['due_date_start']));
+        }
+
+        if (filled($filters['due_date_end'] ?? null)) {
+            $query->whereDate('tasks.due_date_time', '<=', trim((string) $filters['due_date_end']));
         }
 
         return $query;

@@ -47,11 +47,11 @@
                     @php
                         $ext = strtolower(pathinfo($attachment->original_name, PATHINFO_EXTENSION));
                         $isImage = in_array($ext, ['jpg', 'jpeg', 'png', 'webp']);
-                        $attachmentUrl = rescue(fn() => $attachment->url, null, false);
+                        $attachmentUrl = $attachment->file_path ? route('attachments.view', $attachment) : null;
                     @endphp
 
                     <div class="rounded-lg border border-bgray-200 p-3 transition hover:border-success-300 hover:bg-success-50/40 dark:border-darkblack-400 dark:hover:bg-darkblack-400" data-note-attachment-id="{{ $attachment->id }}">
-                        <a @if ($attachmentUrl) href="{{ $attachmentUrl }}" target="_blank" @endif class="flex items-center gap-3">
+                        <a @if ($attachmentUrl) href="{{ $attachmentUrl }}" target="_blank" rel="noopener noreferrer" @endif class="flex items-center gap-3">
                             <div class="flex h-12 w-12 items-center justify-center overflow-hidden rounded-lg bg-bgray-100 dark:bg-darkblack-600">
                                 @if ($isImage && $attachmentUrl)
                                     <img src="{{ $attachmentUrl }}" alt="{{ $attachment->original_name }}" class="h-full w-full object-cover" />

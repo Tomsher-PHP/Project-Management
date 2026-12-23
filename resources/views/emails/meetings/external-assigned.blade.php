@@ -22,10 +22,7 @@
                     <!-- Body -->
                     <tr>
                         <td style="padding:30px; color:#333333;">
-
-                            <h2 style="margin-top:0; font-size:18px; color:#111827;">
-                                Meeting Invitation
-                            </h2>
+                            <x-emails.notification.theme-summary :theme="$notificationTheme ?? []" />
 
                             <p style="font-size:14px; line-height:1.6; color:#4b5563;">
                                 Hello {{ $participantName ?: 'Guest' }},
@@ -105,11 +102,17 @@
                             </div>
 
                             @if ($meeting->url)
-                                <div style="margin:25px 0; text-align:center;">
-                                    <a href="{{ $meeting->url }}" target="_blank" style="background:#0CAF60; color:#ffffff; padding:12px 24px; text-decoration:none; border-radius:6px; font-size:14px; font-weight:bold; display:inline-block;">
-                                        Join Meeting
-                                    </a>
-                                </div>
+                                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:25px 0 0;">
+                                    <tr>
+                                        <td align="center">
+                                            <x-emails.notification.cta-button
+                                                :url="$meeting->url"
+                                                label="Join Meeting"
+                                                :color="($notificationTheme['color'] ?? config('notification_themes.default.color', '#64748B'))"
+                                            />
+                                        </td>
+                                    </tr>
+                                </table>
                             @endif
 
                             <p style="margin-top:30px; font-size:14px; color:#111827;">

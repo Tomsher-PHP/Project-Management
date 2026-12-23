@@ -375,6 +375,11 @@ class ProjectUpdateService
                 }
             }
 
+            $incomingComment = $data['comment'] ?? ($data['external_comment'] ?? null);
+            if (is_string($incomingComment) && trim($incomingComment) !== '' && $project->external_comment !== $incomingComment) {
+                $attributesToUpdate['external_comment'] = $incomingComment;
+            }
+
             if (! empty($attributesToUpdate)) {
                 $project->update($attributesToUpdate);
                 $hasChanges = true;

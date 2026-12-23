@@ -40,7 +40,7 @@ class TimeTrackingReportExport implements FromCollection, WithCustomStartCell, W
         $this->filterSummary = $this->buildFilterSummary();
     }
 
-    public function collection()
+    public function collection(): Collection
     {
         return $this->reports->values()->map(function ($report) {
             return collect($this->columns)
@@ -72,6 +72,7 @@ class TimeTrackingReportExport implements FromCollection, WithCustomStartCell, W
 
                 $this->writeHeaderSection($sheet, $lastColumn);
                 $this->styleTable($sheet, $lastColumn, $headerRow, $lastDataRow);
+                $this->styleRunningEndTimeCells($sheet, $headerRow);
                 $this->applyColumnLayout($sheet, $headerRow, $lastDataRow);
             },
         ];
@@ -89,7 +90,9 @@ class TimeTrackingReportExport implements FromCollection, WithCustomStartCell, W
             'user' => $report->user?->name ?? '-',
             'date' => AppServiceProvider::formatAppDate($report->started_at),
             'start_time' => AppServiceProvider::formatAppTime($report->started_at),
-            'end_time' => AppServiceProvider::formatAppTime($report->ended_at),
+            'end_time' => $report->is_running
+                ? 'Running'
+                : AppServiceProvider::formatAppTime($report->ended_at),
             'duration' => $report->duration_seconds ? formatSecondsToHMS($report->duration_seconds) : '-',
             default => '-',
         };
@@ -249,6 +252,32 @@ class TimeTrackingReportExport implements FromCollection, WithCustomStartCell, W
                     ? Alignment::HORIZONTAL_CENTER
                     : Alignment::HORIZONTAL_LEFT
             );
+        }
+    }
+
+    protected function styleRunningEndTimeCells($sheet, int $headerRow): void
+    {
+        $columnIndexes = array_flip(array_keys($this->columns));
+
+        if (! array_key_exists('end_time', $columnIndexes)) {
+            return;
+        }
+
+        $columnLetter = Coordinate::stringFromColumnIndex($columnIndexes['end_time'] + 1);
+
+        foreach ($this->reports->values() as $index => $report) {
+            if (! $report->is_running) {
+                continue;
+            }
+
+            $cell = $columnLetter . ($headerRow + $index + 1);
+
+            $sheet->getStyle($cell)->applyFromArray([
+                'font' => [
+                    'bold' => true,
+                    'color' => ['rgb' => '166534'],
+                ],
+            ]);
         }
     }
 

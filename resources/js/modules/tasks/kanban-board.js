@@ -510,6 +510,32 @@ document.addEventListener("DOMContentLoaded", () => {
         window.history.replaceState({}, '', url);
     };
 
+    const normalizeTaskIds = (taskIds = []) => {
+        if (!Array.isArray(taskIds)) {
+            return [];
+        }
+
+        const seen = new Set();
+        const normalized = [];
+
+        taskIds.forEach((taskId) => {
+            if (taskId === null || taskId === undefined) {
+                return;
+            }
+
+            const normalizedId = String(taskId).trim();
+
+            if (!normalizedId || seen.has(normalizedId)) {
+                return;
+            }
+
+            seen.add(normalizedId);
+            normalized.push(normalizedId);
+        });
+
+        return normalized;
+    };
+
     const getBoardTaskIds = (board) => {
         if (!board?.dataset.taskIds) {
             return [];
@@ -517,7 +543,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         try {
             const taskIds = JSON.parse(board.dataset.taskIds);
-            return Array.isArray(taskIds) ? taskIds.map(String) : [];
+            return normalizeTaskIds(taskIds);
         } catch (error) {
             return [];
         }
@@ -528,21 +554,26 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }
 
-        board.dataset.taskIds = JSON.stringify(taskIds.map(String));
+        board.dataset.taskIds = JSON.stringify(normalizeTaskIds(taskIds));
     };
 
     const getVisibleTaskIds = (board) => {
-        return [...board.querySelectorAll("[data-task-id]")]
-            .map((el) => String(el.dataset.taskId));
+        if (!board) {
+            return [];
+        }
+
+        return normalizeTaskIds(
+            [...board.querySelectorAll(":scope > [data-task-id]")]
+                .map((el) => el.dataset.taskId)
+        );
     };
 
     const buildBoardTaskIds = (board, previousTaskIds = []) => {
         const visibleTaskIds = getVisibleTaskIds(board);
-        const hiddenTaskIds = previousTaskIds
-            .map(String)
+        const hiddenTaskIds = normalizeTaskIds(previousTaskIds)
             .filter((taskId) => !visibleTaskIds.includes(taskId));
 
-        return [...visibleTaskIds, ...hiddenTaskIds];
+        return normalizeTaskIds([...visibleTaskIds, ...hiddenTaskIds]);
     };
 
     const appendCards = (board, html) => {

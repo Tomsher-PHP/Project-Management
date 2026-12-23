@@ -58,7 +58,8 @@ class NotificationEmailTemplateTest extends TestCase
             ],
         ])->render();
 
-        $this->assertStringContainsString('NOTIFICATION', $html);
+        $this->assertStringContainsString('System', $html);
+        $this->assertStringContainsString('Information Only', $html);
         $this->assertStringContainsString('PMS Workspace', $html);
         $this->assertStringContainsString(url(config('assets.icons.logo')), $html);
         $this->assertStringContainsString('Task Assigned to You', $html);
@@ -178,7 +179,7 @@ class NotificationEmailTemplateTest extends TestCase
             emailDetails: [
                 ['label' => 'Dates', 'value' => '2026-12-10 to 2026-12-12'],
             ],
-        ))->toMail(new AnonymousNotifiable())->render();
+        ))->toMail(new AnonymousNotifiable)->render();
 
         $this->assertStringContainsString('Dear User,', $leaveHtml);
         $this->assertStringContainsString('2026-12-10 to 2026-12-12', $leaveHtml);

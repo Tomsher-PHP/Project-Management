@@ -60,12 +60,6 @@
                                 <th class="border-b border-bgray-200 px-4 py-4 text-left dark:border-b-darkblack-400">
                                     <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">Status</span>
                                 </th>
-                                {{-- <th class="border-b border-bgray-200 px-4 py-4 text-left dark:border-b-darkblack-400">
-                                    <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">Type</span>
-                                </th>
-                                <th class="border-b border-bgray-200 px-4 py-4 text-left dark:border-b-darkblack-400">
-                                    <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">Mode</span>
-                                </th> --}}
                                 <th class="border-b border-bgray-200 px-4 py-4 text-left dark:border-b-darkblack-400">
                                     <x-sorting.sortable-column column="estimated_time_seconds" label="Estimate" />
                                 </th>
@@ -119,7 +113,18 @@
 
     <x-filters.drawer>
         <x-filters.input-search name="search" label="Task" />
-        <x-filters.multi-select name="project_id" label="Project" :options="$projects" />
+        <div class="flex flex-col gap-2">
+            <label for="task-list-project-filter" class="text-sm font-medium text-bgray-700 dark:text-bgray-50">
+                Project
+            </label>
+            <select name="project_ids[]" id="task-list-project-filter" class="tom-select-lazy w-full" multiple data-route="{{ route('reports.filters.projects', ['report' => 'tasks']) }}" data-placeholder="Search projects..." data-sort="0">
+                @foreach ($selectedProjects as $project)
+                    <option value="{{ $project->id }}" selected>
+                        {{ $project->name }}
+                    </option>
+                @endforeach
+            </select>
+        </div>
         <x-filters.multi-select name="project_milestone_id" label="Milestone" :options="$projectMilestones" />
         <x-filters.multi-select name="project_sprint_id" label="Sprint" :options="$projectSprints" />
         <x-filters.multi-select name="current_assignee_id" label="Assignee" :options="$assignees" />
@@ -127,13 +132,19 @@
         <x-filters.multi-select name="priority" label="Priority" :options="$priorityOptions" />
         <x-filters.multi-select name="task_type_id" label="Type" :options="$typeOptions" />
         <x-filters.multi-select name="task_mode_id" label="Task Mode" :options="$modeOptions" />
+        <x-filters.date-range label="Created Date Range" startName="start_date" endName="end_date" />
+        <x-filters.date-range label="Due Date Range" startName="due_date_start" endName="due_date_end" />
     </x-filters.drawer>
 
+    @php
+        $taskFilterDependencies = [
+            'milestonesUrl' => route('reports.filters.milestones', ['report' => 'tasks']),
+            'sprintsUrl' => route('reports.filters.sprints', ['report' => 'tasks']),
+        ];
+    @endphp
+
     <script id="task-filter-dependencies" type="application/json">
-        @json([
-            'milestones' => $projectMilestones->values(),
-            'sprints' => $projectSprints->values(),
-        ])
+        @json($taskFilterDependencies)
     </script>
 
     <script id="task-create-dependencies" type="application/json">

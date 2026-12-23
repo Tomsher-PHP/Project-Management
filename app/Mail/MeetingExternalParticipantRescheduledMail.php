@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Mail\Concerns\UsesNotificationTheme;
 use App\Models\Meeting;
 use App\Providers\AppServiceProvider;
 use Illuminate\Bus\Queueable;
@@ -13,7 +14,7 @@ use Illuminate\Queue\SerializesModels;
 
 class MeetingExternalParticipantRescheduledMail extends Mailable implements ShouldQueue
 {
-    use Queueable, SerializesModels;
+    use Queueable, SerializesModels, UsesNotificationTheme;
 
     public Meeting $originalMeeting;
     public Meeting $newMeeting;
@@ -66,7 +67,7 @@ class MeetingExternalParticipantRescheduledMail extends Mailable implements Shou
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: "Rescheduled: Meeting '{$this->originalMeeting->title}'",
+            subject: $this->themedSubject($this->newMeeting->title),
         );
     }
 
@@ -77,7 +78,13 @@ class MeetingExternalParticipantRescheduledMail extends Mailable implements Shou
     {
         return new Content(
             view: 'emails.meetings.external-rescheduled',
+            with: ['notificationTheme' => $this->notificationTheme()],
         );
+    }
+
+    protected function notificationThemeEvent(): string
+    {
+        return 'meeting_external_rescheduled';
     }
 
     /**

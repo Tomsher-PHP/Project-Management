@@ -155,7 +155,7 @@ class ProjectSyncRequest extends FormRequest
             'customer.is_active' => ['nullable', 'boolean'],
 
             // Customer Contacts
-            'customer.contacts' => [$isExisting ? 'nullable' : 'required', 'array'],
+            'customer.contacts' => ['nullable', 'array'],
             'customer.contacts.*' => ['required', 'array'],
             'customer.contacts.*.name' => ['required', 'string', 'max:255'],
             'customer.contacts.*.email' => ['nullable', 'email', 'max:150'],
@@ -165,7 +165,7 @@ class ProjectSyncRequest extends FormRequest
             'customer.contacts.*.whatsapp_number' => ['nullable', 'string', 'max:255'],
             'customer.contacts.*.landline_number' => ['nullable', 'string', 'max:255'],
             'customer.contacts.*.designation' => ['nullable', 'string', 'max:255'],
-            'customer.contacts.*.is_primary' => [$isExisting ? 'nullable' : 'required', 'boolean'],
+            'customer.contacts.*.is_primary' => ['nullable', 'boolean'],
             'customer.contacts.*.is_active' => ['nullable', 'boolean'],
 
             // Projects Array
@@ -195,6 +195,9 @@ class ProjectSyncRequest extends FormRequest
             'projects.*.is_active' => ['nullable', 'boolean'],
             'projects.*.external_scope_file_urls' => ['nullable', 'array'],
             'projects.*.external_scope_file_urls.*' => ['required', 'string', 'max:2048'],
+            'projects.*.notify_recipients' => ['nullable', 'array'],
+            'projects.*.notify_recipients.*' => ['required', 'string', 'email', 'max:255'],
+            'projects.*.comment' => ['nullable', 'string'],
         ];
     }
 
@@ -220,20 +223,10 @@ class ProjectSyncRequest extends FormRequest
             return;
         }
 
-        $isExisting = $this->isExistingCustomer();
         $contacts = $customer['contacts'] ?? null;
 
-        // If new customer and contacts is empty or not an array
-        if (! $isExisting) {
-            if (! is_array($contacts) || empty($contacts)) {
-                $validator->errors()->add('customer.contacts', 'At least one customer contact is required.');
-                return;
-            }
-        } else {
-            // Existing customer: contacts are optional
-            if (! is_array($contacts) || empty($contacts)) {
-                return;
-            }
+        if (! is_array($contacts) || empty($contacts)) {
+            return;
         }
 
         $primaryContacts = [];
@@ -253,17 +246,12 @@ class ProjectSyncRequest extends FormRequest
 
         $primaryCount = count($primaryContacts);
 
-        if (! $isExisting) {
-            if ($primaryCount === 0) {
-                $validator->errors()->add('customer.contacts', 'A primary contact is required.');
-                return;
-            }
+        if ($primaryCount > 1) {
+            $validator->errors()->add('customer.contacts', 'Multiple primary contacts are not allowed.');
+            return;
+        }
 
-            if ($primaryCount > 1) {
-                $validator->errors()->add('customer.contacts', 'Multiple primary contacts are not allowed.');
-                return;
-            }
-
+        if ($primaryCount === 1) {
             $primary = $primaryContacts[0]['contact'];
             $primaryIndex = $primaryContacts[0]['index'];
 
@@ -277,29 +265,6 @@ class ProjectSyncRequest extends FormRequest
                     "customer.contacts.{$primaryIndex}.email",
                     'The primary contact must contain at least one communication method (email, mobile, whatsapp, landline).'
                 );
-            }
-        } else {
-            // Existing customer: if contacts are supplied, reject multiple primary contacts
-            if ($primaryCount > 1) {
-                $validator->errors()->add('customer.contacts', 'Multiple primary contacts are not allowed.');
-                return;
-            }
-
-            if ($primaryCount === 1) {
-                $primary = $primaryContacts[0]['contact'];
-                $primaryIndex = $primaryContacts[0]['index'];
-
-                $hasCommunication = ! empty(trim((string) ($primary['email'] ?? '')))
-                    || ! empty(trim((string) ($primary['mobile'] ?? '')))
-                    || ! empty(trim((string) ($primary['whatsapp'] ?? '')))
-                    || ! empty(trim((string) ($primary['landline'] ?? '')));
-
-                if (! $hasCommunication) {
-                    $validator->errors()->add(
-                        "customer.contacts.{$primaryIndex}.email",
-                        'The primary contact must contain at least one communication method (email, mobile, whatsapp, landline).'
-                    );
-                }
             }
         }
     }
@@ -617,6 +582,10 @@ class ProjectSyncRequest extends FormRequest
                 'external_scope_file_urls' => ! empty($project['external_scope_file_urls']) && is_array($project['external_scope_file_urls'])
                     ? array_values(array_map(fn ($u) => ExternalScopeFileService::normalizeUrl((string) $u), $project['external_scope_file_urls']))
                     : [],
+                'notify_recipients' => $this->normalizeEmails($project['notify_recipients'] ?? []),
+                'external_comment' => isset($project['comment']) && trim((string) $project['comment']) !== ''
+                    ? (string) $project['comment']
+                    : null,
                 'raw_input' => $project,
             ];
         }
@@ -625,6 +594,32 @@ class ProjectSyncRequest extends FormRequest
             'customer' => $normalizedCustomer,
             'projects' => $normalizedProjects,
         ];
+    }
+
+    /**
+     * Normalize an array of email addresses to unique, lowercase, trimmed strings.
+     *
+     * @param  mixed  $emails
+     * @return array<int, string>
+     */
+    protected function normalizeEmails(mixed $emails): array
+    {
+        if (! is_array($emails)) {
+            return [];
+        }
+
+        $normalized = [];
+        foreach ($emails as $email) {
+            if (! is_string($email)) {
+                continue;
+            }
+            $clean = strtolower(trim($email));
+            if ($clean !== '' && ! in_array($clean, $normalized, true)) {
+                $normalized[] = $clean;
+            }
+        }
+
+        return $normalized;
     }
 }
 

@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\User;
+use App\Services\NotificationThemeService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -14,11 +15,17 @@ class DailyShiftHoursShortNotification extends Notification implements ShouldQue
     use Queueable;
 
     protected User $employee;
+
     protected string $workDate;
+
     protected string $shiftName;
+
     protected string $shiftTimeRange;
+
     protected int $requiredSeconds;
+
     protected int $workedSeconds;
+
     protected int $shortSeconds;
 
     /**
@@ -58,8 +65,13 @@ class DailyShiftHoursShortNotification extends Notification implements ShouldQue
      */
     public function toMail(object $notifiable): MailMessage
     {
-        $subjectPrefix = filled(env('APP_NAME', '')) ? env('APP_NAME') . ' - ' : '';
-        $subject = 'Daily Shift Hours Not Completed';
+        $themeService = app(NotificationThemeService::class);
+        $theme = $themeService->attributesForBlade(notification: self::class);
+        $subject = $themeService->formatSubject(
+            'Daily Shift Hours Not Completed',
+            $theme,
+            config('app.name'),
+        );
 
         $formattedWorkDate = Carbon::parse($this->workDate)->format('l, F j, Y');
         $formattedRequired = $this->formatDuration($this->requiredSeconds);
@@ -76,12 +88,14 @@ class DailyShiftHoursShortNotification extends Notification implements ShouldQue
         ];
 
         return (new MailMessage)
-            ->subject($subjectPrefix . $subject)
+            ->subject($subject)
             ->view('emails.notifications.custom', [
-                'title' => $subject,
+                'title' => $theme['title'],
                 'messageText' => "Daily shift hours were not completed for {$this->employee->name} on {$formattedWorkDate}.",
                 'url' => null,
                 'details' => $details,
+                'notificationTheme' => $theme,
+                'notification' => self::class,
             ]);
     }
 

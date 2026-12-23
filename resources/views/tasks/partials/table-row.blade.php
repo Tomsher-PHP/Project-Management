@@ -117,26 +117,17 @@
         </div>
     </td>
 
-    {{-- <td class="border-b border-bgray-200 px-4 py-4 align-top dark:border-b-darkblack-400">
-        <span class="inline-flex items-center gap-2 rounded-full border border-bgray-200 px-3 py-1 text-xs font-semibold text-bgray-700 dark:border-darkblack-400 dark:text-bgray-300">
-            <span class="h-2.5 w-2.5 rounded-full" style="background-color: {{ $typeColor }}"></span>
-            {{ $typeLabel }}
-        </span>
-    </td>
-
-    <td class="border-b border-bgray-200 px-4 py-4 align-top dark:border-b-darkblack-400">
-        <span class="inline-flex items-center gap-2 rounded-full border border-bgray-200 px-3 py-1 text-xs font-semibold text-bgray-700 dark:border-darkblack-400 dark:text-bgray-300">
-            <span class="h-2.5 w-2.5 rounded-full" style="background-color: {{ $modeColor }}"></span>
-            {{ $modeLabel }}
-        </span>
-    </td> --}}
-
     <td class="border-b border-bgray-200 px-4 py-4 align-top dark:border-b-darkblack-400">
         <div class="text-sm font-semibold text-bgray-900 dark:text-white">{{ $task->estimated_time_formatted }}</div>
         <div class="text-xs text-bgray-700 dark:text-bgray-300">Actual {{ $task->actual_time_formatted }}</div>
     </td>
 
     <td class="border-b border-bgray-200 px-4 py-4 align-top dark:border-b-darkblack-400">
+        @if ($task->created_at)
+            <div class="mb-0.5 whitespace-nowrap text-[11px] leading-tight text-bgray-600 dark:text-bgray-300">
+                created @appDateTime($task->created_at)
+            </div>
+        @endif
         @if ($task->due_date_time)
             <div class="inline-flex items-center gap-0.5 text-sm font-medium {{ taskDueDateClass($task->due_date_time, $task->estimated_time_seconds, $task) }}">
                 {!! taskDueDateIcon($task->due_date_time, $task->estimated_time_seconds, $task) !!}
@@ -148,16 +139,6 @@
     </td>
 
     <td class="border-b border-bgray-200 px-4 py-4 align-top dark:border-b-darkblack-400">
-        <x-task-action-context-menu
-            :task="$task"
-            :project="$project"
-            context="task-index"
-            :can-add-sub-task="$canAddSubTask"
-            :can-edit-task="$canEditTask"
-            :can-view-logs="$canViewLogs"
-            :can-move-task="$canMoveTask"
-            :can-delete-task="$canDeleteTask"
-            :should-prefill-placement="$shouldPrefillPlacement"
-        />
+        <x-task-action-context-menu :task="$task" :project="$project" context="task-index" :can-add-sub-task="$canAddSubTask" :can-edit-task="$canEditTask" :can-view-logs="$canViewLogs" :can-move-task="$canMoveTask" :can-delete-task="$canDeleteTask" :should-prefill-placement="$shouldPrefillPlacement" />
     </td>
 </tr>

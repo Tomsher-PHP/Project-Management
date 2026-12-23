@@ -5,6 +5,7 @@ namespace App\Exports;
 use App\Models\Customer;
 use App\Models\Project;
 use App\Models\ProjectStatus;
+use App\Models\ServiceType;
 use App\Providers\AppServiceProvider;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -48,7 +49,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
         $this->filterSummary = $this->buildFilterSummary();
     }
 
-    public function collection()
+    public function collection(): Collection
     {
         return $this->rows->values()->map(function (array $row) {
             return collect($this->columns)
@@ -106,6 +107,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
             'project_name' => $project->name ?? '-',
             'customer' => $project->customer?->name ?? '-',
             'sales_person' => $project->salesPerson?->name ?? '-',
+            'service' => $project->serviceTypes->pluck('name')->filter()->implode(', ') ?: '-',
             'timeline' => $timeline?->name ?? '-',
             'timeline_status' => $timeline?->report_status_label ?? '-',
             'start_date' => AppServiceProvider::formatAppDate($timeline?->start_date, '-'),
@@ -124,6 +126,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
             ),
             'status' => $project->projectStatus?->name ?? '-',
             'stage' => $project->projectStage?->name ?? '-',
+            'created_at' => AppServiceProvider::formatAppDate($project->created_at, '-'),
             default => '-',
         };
     }
@@ -278,7 +281,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
             $range = "{$columnLetter}{$headerRow}:{$columnLetter}" . max($lastDataRow, $headerRow);
 
             $sheet->getStyle($range)->getAlignment()->setHorizontal(
-                in_array($columnKey, ['start_date', 'end_date', 'customer_end_date', 'estimated_hours', 'customer_estimated_hours', 'actual_hours', 'progress', 'customer_progress', 'milestone_status'], true)
+                in_array($columnKey, ['start_date', 'end_date', 'customer_end_date', 'created_at', 'estimated_hours', 'customer_estimated_hours', 'actual_hours', 'progress', 'customer_progress', 'milestone_status'], true)
                     ? Alignment::HORIZONTAL_CENTER
                     : Alignment::HORIZONTAL_LEFT
             );
@@ -289,7 +292,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
     {
         $minWidth = $this->convertInchesToColumnWidth(self::MIN_COLUMN_WIDTH_INCHES);
         $maxWidth = $this->convertInchesToColumnWidth(self::MAX_COLUMN_WIDTH_INCHES);
-        $wrapColumns = ['project_name', 'customer', 'sales_person', 'timeline', 'timeline_status', 'status', 'stage'];
+        $wrapColumns = ['project_name', 'customer', 'sales_person', 'service', 'timeline', 'timeline_status', 'status', 'stage'];
 
         foreach (array_keys($this->columns) as $index => $columnKey) {
             $columnLetter = Coordinate::stringFromColumnIndex($index + 1);
@@ -399,10 +402,16 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
             $summary['Name'] = trim((string) $this->filters['name']);
         }
 
+        $createdDateSummary = $this->buildDateRangeSummary('created_start_date', 'created_end_date');
+
+        if ($createdDateSummary !== null) {
+            $summary['Created Date Range'] = $createdDateSummary;
+        }
+
         $dateSummary = $this->buildDateRangeSummary();
 
         if ($dateSummary !== null) {
-            $summary['Date Range'] = $dateSummary;
+            $summary['Timeline'] = $dateSummary;
         }
 
         $projectFlows = $this->resolveProjectFlowLabels();
@@ -415,6 +424,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
             [
                 'Project' => [Project::class, 'id'],
                 'Customer' => [Customer::class, 'customer_id'],
+                'Service Type' => [ServiceType::class, 'service_type_ids'],
                 'Project Status' => [ProjectStatus::class, 'status_id'],
             ] as $label => [$modelClass, $requestKey]
         ) {
@@ -434,10 +444,10 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
         return $summary;
     }
 
-    protected function buildDateRangeSummary(): ?string
+    protected function buildDateRangeSummary(string $startKey = 'start_date', string $endKey = 'end_date'): ?string
     {
-        $startDate = $this->parseDateInput($this->filters['start_date'] ?? null);
-        $endDate = $this->parseDateInput($this->filters['end_date'] ?? null);
+        $startDate = $this->parseDateInput($this->filters[$startKey] ?? null);
+        $endDate = $this->parseDateInput($this->filters[$endKey] ?? null);
 
         if ($startDate && $endDate) {
             if ($startDate->gt($endDate)) {

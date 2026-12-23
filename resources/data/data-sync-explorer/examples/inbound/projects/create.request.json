@@ -62,6 +62,10 @@
                 "https://crm.example.com/uploads/project-scope.pdf",
                 "https://crm.example.com/uploads/requirements.docx"
             ],
+            "notify_recipients": [
+                "salesperson1@sample.com",
+                "salesperson2@sample.com"
+            ],
             "default_billable": true,
             "is_active": true
         },

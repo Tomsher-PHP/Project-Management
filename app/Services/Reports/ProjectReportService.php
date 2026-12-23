@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 class ProjectReportService
@@ -24,6 +25,7 @@ class ProjectReportService
             ->with([
                 'customer:id,name',
                 'salesPerson:id,name',
+                'serviceTypes:id,name,color,code',
                 'projectStatus:id,name,color',
                 'projectStage:id,name,color',
                 'projectTimelines' => fn($query) => $query
@@ -69,6 +71,7 @@ class ProjectReportService
             'project_name' => 'Project Name',
             'customer' => 'Customer',
             'sales_person' => 'Sales Person',
+            'service' => 'Service',
             'timeline' => 'Timeline',
             'start_date' => 'Start Date',
             'end_date' => 'End Date',
@@ -96,6 +99,7 @@ class ProjectReportService
             'milestone_status' => 'Milestone Status',
             'status' => 'Status',
             'stage' => 'Stage',
+            'created_at' => 'Created At',
         ]);
     }
 
@@ -239,16 +243,102 @@ class ProjectReportService
         return $project;
     }
 
+    public function getFilterProjects(Request $request): Collection
+    {
+        $selectedFlows = array_values(array_filter((array) $request->input('project_flow', [])));
+        $search = trim((string) $request->input('q', ''));
+        $escapedSearch = addcslashes($search, '%_\\');
+
+        return Project::select('id', 'name')
+            ->accessibleBy(auth()->user())
+            ->when($selectedFlows !== [], function ($query) use ($selectedFlows) {
+                $query->whereIn('project_flow', $selectedFlows);
+            })
+            ->when($search !== '', function ($query) use ($escapedSearch) {
+                $query->where('name', 'like', "%{$escapedSearch}%");
+            })
+            ->orderBy('name')
+            ->limit(50)
+            ->get();
+    }
+
+    public function getSelectedFilterProjects(Request $request): Collection
+    {
+        $projectIds = collect($request->input('id', []))
+            ->flatten()
+            ->filter(fn($value) => filled($value))
+            ->map(fn($value) => (int) $value)
+            ->filter(fn(int $value) => $value > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($projectIds === []) {
+            return collect();
+        }
+
+        return Project::select('id', 'name')
+            ->accessibleBy(auth()->user())
+            ->whereIn('id', $projectIds)
+            ->orderBy('name')
+            ->get();
+    }
+
     protected function filteredProjectQuery(Request $request): Builder
     {
         $filters = $request->all();
         $query = Project::query()
             ->accessibleBy(auth()->user())
-            ->filter(Arr::except($filters, ['start_date', 'end_date']));
+            ->filter(Arr::except($filters, [
+                'start_date',
+                'end_date',
+                'created_start_date',
+                'created_end_date',
+            ]));
+
+        $this->applyProjectCreatedDateFilter($query, $filters);
 
         $this->applyPrimaryTimelineDateFilter($query, $filters);
 
         return $query;
+    }
+
+    private function applyProjectCreatedDateFilter(Builder $query, array $filters): void
+    {
+        if (empty($filters['created_start_date']) || empty($filters['created_end_date'])) {
+            return;
+        }
+
+        $rawStartDate = trim((string) $filters['created_start_date']);
+        $rawEndDate = trim((string) $filters['created_end_date']);
+
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawStartDate) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawEndDate)) {
+            return;
+        }
+
+        $appTimezone = (string) config('constants.timezone', config('app.timezone', 'UTC'));
+        $dbTimezone = (string) config('app.timezone', 'UTC');
+
+        try {
+            $startDate = Carbon::createFromFormat('!Y-m-d', $rawStartDate, $appTimezone);
+            $endDate = Carbon::createFromFormat('!Y-m-d', $rawEndDate, $appTimezone);
+        } catch (\Throwable) {
+            return;
+        }
+
+        if (! $startDate || ! $endDate || $startDate->format('Y-m-d') !== $rawStartDate || $endDate->format('Y-m-d') !== $rawEndDate) {
+            return;
+        }
+
+        if ($endDate->lt($startDate)) {
+            return;
+        }
+
+        $startBoundary = $startDate->copy()->startOfDay()->setTimezone($dbTimezone);
+        $endBoundary = $endDate->copy()->addDay()->startOfDay()->setTimezone($dbTimezone);
+
+        $query->where('projects.created_at', '>=', $startBoundary)
+            ->where('projects.created_at', '<', $endBoundary);
     }
 
     protected function applyPrimaryTimelineDateFilter(Builder $query, array $filters): void

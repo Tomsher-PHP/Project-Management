@@ -274,7 +274,11 @@
                             </td>
 
                             <td class="px-4 py-2 text-sm text-bgray-700 dark:text-bgray-300 col-end_time">
-                                @appTime($report->ended_at)
+                                @if ($report->is_running)
+                                    <span class="font-semibold text-success-300">Running</span>
+                                @else
+                                    @appTime($report->ended_at)
+                                @endif
                             </td>
 
                             <td class="px-4 py-2 text-sm font-medium text-bgray-900 dark:text-bgray-300 col-duration">
@@ -314,9 +318,20 @@
     <!-- FILTER DRAWER -->
     <x-filters.drawer>
         <x-filters.date-range label="Date Range" startName="start_date" endName="end_date" />
-        <x-filters.multi-select name="project_id" label="Project" :options="$projects" />
-        <x-filters.multi-select name="project_milestone_id" label="Milestone" :options="$projectMilestones" />
-        <x-filters.multi-select name="project_sprint_id" label="Sprint" :options="$projectSprints" />
+        <div class="flex flex-col gap-2">
+            <label for="time-tracking-project-filter" class="text-sm font-medium text-bgray-700 dark:text-bgray-50">
+                Project
+            </label>
+            <select name="project_ids[]" id="time-tracking-project-filter" class="tom-select-lazy w-full" multiple data-route="{{ route('reports.time_tracking.filter_projects') }}" data-placeholder="Search projects..." data-sort="0">
+                @foreach ($selectedProjects as $project)
+                    <option value="{{ $project->id }}" selected>
+                        {{ $project->name }}
+                    </option>
+                @endforeach
+            </select>
+        </div>
+        <x-filters.multi-select name="project_milestone_id" label="Milestone" :options="$projectMilestones" id="time-tracking-milestone-filter" />
+        <x-filters.multi-select name="project_sprint_id" label="Sprint" :options="$projectSprints" id="time-tracking-sprint-filter" />
         <x-filters.multi-select name="teams" label="Teams" :options="$teams" id="time-tracking-team-filter" />
         <input type="hidden" name="user_filter_applied" id="time-tracking-user-filter-applied" value="{{ $isUserFilterApplied ? '1' : '0' }}">
         <x-filters.multi-select name="user_id" label="Users" :options="$users" id="time-tracking-user-filter" />
@@ -324,320 +339,37 @@
     </x-filters.drawer>
 
     @php
-        $taskFilterDependencies = [
-            'milestones' => $projectMilestones->values(),
-            'sprints' => $projectSprints->values(),
-            'teams' => $teams->map(fn($team) => [
-                'id' => $team->id,
-                'name' => $team->name,
-                'users' => $team->users->map(fn($user) => [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                ])->values(),
-            ])->values(),
+        $timeTrackingFilterDependencies = [
+            'projectsBaseUrl' => route('reports.time_tracking.filter_projects'),
+            'milestonesUrl' => route('reports.filters.milestones'),
+            'sprintsUrl' => route('reports.filters.sprints'),
+            'teams' => $teams
+                ->map(
+                    fn($team) => [
+                        'id' => $team->id,
+                        'name' => $team->name,
+                        'users' => $team->users
+                            ->map(
+                                fn($user) => [
+                                    'id' => $user->id,
+                                    'name' => $user->name,
+                                ],
+                            )
+                            ->values(),
+                    ],
+                )
+                ->values(),
             'hasExplicitUserFilter' => $isUserFilterApplied,
             'hasUserFilterAppliedParameter' => request()->has('user_filter_applied'),
         ];
     @endphp
 
-    <script id="task-filter-dependencies" type="application/json">
-        @json($taskFilterDependencies)
-    </script>
-
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            const exportForm = document.getElementById('time-tracking-report-export-form');
-            const columnManager = document.querySelector('.column-manager[data-report="time_tracking_report"]');
-
-            if (!columnManager) {
-                return;
-            }
-
-            const visibleColumnsInput = exportForm?.querySelector('input[name="visible_columns"]');
-            const columnOrder = JSON.parse(exportForm?.dataset.columnOrder || '@json(array_keys($columns))');
-            const storageKey = 'column_manager_time_tracking_report';
-            const minimumVisibleColumns = 3;
-
-            const syncVisibleColumns = () => {
-                if (!visibleColumnsInput) {
-                    return;
-                }
-
-                let saved = {};
-
-                try {
-                    saved = JSON.parse(localStorage.getItem(storageKey) || '{}') || {};
-                } catch (error) {
-                    saved = {};
-                }
-
-                const visibleColumns = columnOrder.filter((column) => saved[column] !== false);
-                visibleColumnsInput.value = visibleColumns.join(',');
-            };
-
-            const getColumnCheckboxes = () => Array.from(columnManager.querySelectorAll('.cm-toggle'));
-
-            const getCheckedColumns = () => getColumnCheckboxes().filter((checkbox) => checkbox.checked);
-
-            const toggleColumnVisibility = (column, show) => {
-                document.querySelectorAll('.col-' + column).forEach((element) => {
-                    element.style.display = show ? '' : 'none';
-                });
-            };
-
-            const readSavedColumns = () => {
-                try {
-                    return JSON.parse(localStorage.getItem(storageKey) || '{}') || {};
-                } catch (error) {
-                    return {};
-                }
-            };
-
-            const writeSavedColumns = (saved) => {
-                localStorage.setItem(storageKey, JSON.stringify(saved));
-            };
-
-            const enforceMinimumColumns = () => {
-                if (!columnManager) {
-                    return;
-                }
-
-                const checkboxes = getColumnCheckboxes();
-                const checkedColumns = getCheckedColumns();
-
-                if (checkedColumns.length < minimumVisibleColumns) {
-                    const saved = readSavedColumns();
-
-                    checkboxes
-                        .filter((checkbox) => !checkbox.checked)
-                        .slice(0, minimumVisibleColumns - checkedColumns.length)
-                        .forEach((checkbox) => {
-                            checkbox.checked = true;
-                            saved[checkbox.dataset.column] = true;
-                            toggleColumnVisibility(checkbox.dataset.column, true);
-                        });
-
-                    writeSavedColumns(saved);
-                }
-
-                const nextCheckedColumns = getCheckedColumns();
-                const shouldLockChecked = nextCheckedColumns.length <= minimumVisibleColumns;
-
-                checkboxes.forEach((checkbox) => {
-                    checkbox.disabled = shouldLockChecked && checkbox.checked;
-                });
-
-                syncVisibleColumns();
-            };
-
-            const checkboxes = getColumnCheckboxes();
-
-            checkboxes.forEach((checkbox) => {
-                checkbox.addEventListener('change', function() {
-                    if (this.checked) {
-                        enforceMinimumColumns();
-                        return;
-                    }
-
-                    if (getCheckedColumns().length < minimumVisibleColumns) {
-                        const saved = readSavedColumns();
-
-                        this.checked = true;
-                        saved[this.dataset.column] = true;
-                        toggleColumnVisibility(this.dataset.column, true);
-                        writeSavedColumns(saved);
-                    }
-
-                    enforceMinimumColumns();
-                });
-            });
-
-            columnManager.querySelector('.cm-select-all')?.addEventListener('click', () => {
-                window.requestAnimationFrame(enforceMinimumColumns);
-            });
-
-            columnManager.querySelector('.cm-reset')?.addEventListener('click', () => {
-                window.requestAnimationFrame(enforceMinimumColumns);
-            });
-
-            enforceMinimumColumns();
-            syncVisibleColumns();
-            exportForm?.addEventListener('submit', syncVisibleColumns);
-        });
-    </script>
-
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            const dependenciesNode = document.getElementById('task-filter-dependencies');
-            const teamSelect = document.getElementById('time-tracking-team-filter');
-            const userSelect = document.getElementById('time-tracking-user-filter');
-            const userFilterAppliedInput = document.getElementById('time-tracking-user-filter-applied');
-
-            if (!dependenciesNode || !teamSelect || !userSelect) {
-                return;
-            }
-
-            let dependencies = {
-                teams: []
-            };
-
-            try {
-                dependencies = JSON.parse(dependenciesNode.textContent || '{}');
-            } catch (error) {
-                return;
-            }
-
-            const teams = Array.isArray(dependencies.teams) ? dependencies.teams : [];
-            const hasExplicitUserFilter = dependencies.hasExplicitUserFilter === true;
-            const hasUserFilterAppliedParameter = dependencies.hasUserFilterAppliedParameter === true;
-            let isSyncingUsersFromTeams = false;
-
-            const normalizeValues = (value) => {
-                if (Array.isArray(value)) {
-                    return value.map((item) => String(item)).filter(Boolean);
-                }
-
-                if (value === null || value === undefined || value === '') {
-                    return [];
-                }
-
-                return [String(value)];
-            };
-
-            const getSelectedValues = (select) => {
-                if (select.tomselect) {
-                    return normalizeValues(select.tomselect.getValue());
-                }
-
-                return Array.from(select.selectedOptions)
-                    .map((option) => String(option.value))
-                    .filter(Boolean);
-            };
-
-            const setSelectedValues = (select, values) => {
-                const normalizedValues = normalizeValues(values);
-
-                if (select.tomselect) {
-                    normalizedValues.forEach((value) => {
-                        if (!select.tomselect.options[value]) {
-                            const option = Array.from(select.options).find((item) => item.value === value);
-
-                            if (option) {
-                                select.tomselect.addOption({
-                                    value,
-                                    text: option.textContent
-                                });
-                            }
-                        }
-                    });
-
-                    select.tomselect.setValue(normalizedValues, true);
-                    select.tomselect.refreshItems();
-                    select.tomselect.refreshOptions(false);
-                }
-
-                Array.from(select.options).forEach((option) => {
-                    option.selected = normalizedValues.includes(String(option.value));
-                });
-
-                select.dispatchEvent(new Event('change', {
-                    bubbles: true
-                }));
-            };
-
-            const syncUserFilterApplied = () => {
-                if (userFilterAppliedInput) {
-                    userFilterAppliedInput.value = getSelectedValues(userSelect).length ? '1' : '0';
-                }
-            };
-
-            const ensureUserOptions = (users) => {
-                const existingOptions = new Set(Array.from(userSelect.options).map((option) => String(option.value)));
-
-                users.forEach((user) => {
-                    const value = String(user.id);
-
-                    if (!existingOptions.has(value)) {
-                        const option = document.createElement('option');
-                        option.value = value;
-                        option.textContent = user.name;
-                        userSelect.appendChild(option);
-                        existingOptions.add(value);
-                    }
-
-                    if (userSelect.tomselect && !userSelect.tomselect.options[value]) {
-                        userSelect.tomselect.addOption({
-                            value,
-                            text: user.name
-                        });
-                    }
-                });
-
-                userSelect.tomselect?.refreshOptions(false);
-            };
-
-            let previousTeamIds = getSelectedValues(teamSelect);
-            let savedUserIds = previousTeamIds.length ? [] : getSelectedValues(userSelect);
-
-            const syncUsersFromTeams = () => {
-                const selectedTeamIds = getSelectedValues(teamSelect);
-
-                if (!previousTeamIds.length && selectedTeamIds.length) {
-                    savedUserIds = getSelectedValues(userSelect);
-                }
-
-                if (!selectedTeamIds.length) {
-                    isSyncingUsersFromTeams = true;
-                    setSelectedValues(userSelect, savedUserIds);
-                    isSyncingUsersFromTeams = false;
-                    savedUserIds = getSelectedValues(userSelect);
-                    previousTeamIds = selectedTeamIds;
-                    syncUserFilterApplied();
-                    return;
-                }
-
-                const usersById = new Map();
-
-                teams
-                    .filter((team) => selectedTeamIds.includes(String(team.id)))
-                    .forEach((team) => {
-                        (Array.isArray(team.users) ? team.users : []).forEach((user) => {
-                            usersById.set(String(user.id), user);
-                        });
-                    });
-
-                const users = Array.from(usersById.values()).sort((first, second) => {
-                    return String(first.name).localeCompare(String(second.name));
-                });
-
-                ensureUserOptions(users);
-                isSyncingUsersFromTeams = true;
-                setSelectedValues(userSelect, users.map((user) => String(user.id)));
-                isSyncingUsersFromTeams = false;
-                previousTeamIds = selectedTeamIds;
-                syncUserFilterApplied();
-            };
-
-            teamSelect.addEventListener('change', syncUsersFromTeams);
-            userSelect.addEventListener('change', () => {
-                if (!isSyncingUsersFromTeams) {
-                    savedUserIds = getSelectedValues(userSelect);
-                    syncUserFilterApplied();
-                }
-            });
-
-            const initializeTeamUserSync = () => {
-                if (!hasExplicitUserFilter && !hasUserFilterAppliedParameter && getSelectedValues(teamSelect).length) {
-                    syncUsersFromTeams();
-                }
-            };
-
-            document.addEventListener('tomselect:ready', initializeTeamUserSync, {
-                once: true
-            });
-            window.requestAnimationFrame(initializeTeamUserSync);
-            window.requestAnimationFrame(syncUserFilterApplied);
-        });
+    <script id="time-tracking-filter-dependencies" type="application/json">
+        @json($timeTrackingFilterDependencies)
     </script>
 
 @endsection
+
+@push('scripts')
+    @vite('resources/js/reports/time-tracking.js')
+@endpush

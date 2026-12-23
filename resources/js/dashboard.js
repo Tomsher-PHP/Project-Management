@@ -88,6 +88,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const filterButtons = workedTimeSection.querySelectorAll('[data-worked-time-filter]');
         const datepickerContainer = document.getElementById('custom-datepicker-container');
         const datepickerInput = document.getElementById('worked-time-datepicker');
+        const loadMoreBtn = workedTimeSection.querySelector('[data-worked-time-load-more-btn]');
+        const loadMoreContainer = workedTimeSection.querySelector('[data-worked-time-load-more-container]');
+        let isLoadingWorkedTime = false;
 
         const getLocalDateString = (offsetDays = 0) => {
             const d = new Date();
@@ -107,21 +110,66 @@ document.addEventListener('DOMContentLoaded', () => {
                 .replace(/'/g, '&#039;');
         };
 
-        const loadWorkedTime = async (dateString) => {
-            const tableBody = document.getElementById('worked-time-table-body');
-            if (!tableBody) return;
+        const renderWorkedTimeRows = (rows) => rows.map(row => {
+            const endHtml = row.end_time === 'Running'
+                ? '<span class="text-success-300 font-semibold">Running</span>'
+                : escapeHtml(row.end_time);
 
-            tableBody.innerHTML = `
-                <tr>
-                    <td colspan="6" class="py-8 text-center text-sm text-bgray-500 dark:text-bgray-300">
-                        <span class="inline-block animate-pulse">Loading worked time...</span>
+            const shiftHtml = row.shift_working_hour === 'Day Off'
+                ? '<span class="inline-flex items-center text-xs font-bold text-amber-700 dark:text-amber-400">Day Off</span>'
+                : escapeHtml(row.shift_working_hour);
+
+            return `
+                <tr class="hover:bg-bgray-50/50 dark:hover:bg-darkblack-500/20 transition duration-150">
+                    <td class="py-3.5 text-sm text-bgray-900 dark:text-white font-semibold">
+                        <div class="flex items-center gap-2">
+                            ${row.user_avatar_html || ''}
+                            <span>${escapeHtml(row.user_name)}</span>
+                        </div>
                     </td>
+                    <td class="py-3.5 text-sm text-bgray-900 dark:text-white font-semibold">${escapeHtml(row.date)}</td>
+                    <td class="py-3.5 text-sm font-semibold text-bgray-900 dark:text-white">${escapeHtml(row.start_time)}</td>
+                    <td class="py-3.5 text-sm font-semibold text-bgray-900 dark:text-white">${endHtml}</td>
+                    <td class="py-3.5 text-sm font-semibold text-bgray-900 dark:text-white">${escapeHtml(row.total_worked_time)}</td>
+                    <td class="py-3.5 text-sm font-semibold text-bgray-900 dark:text-white">${shiftHtml}</td>
                 </tr>
             `;
+        }).join('');
+
+        const updateWorkedTimePagination = (hasMorePages, nextPage) => {
+            workedTimeSection.setAttribute('data-worked-time-has-more', hasMorePages ? 'true' : 'false');
+            workedTimeSection.setAttribute('data-worked-time-next-page', nextPage || '');
+            if (loadMoreContainer) {
+                loadMoreContainer.classList.toggle('hidden', !hasMorePages);
+            }
+        };
+
+        const loadWorkedTime = async (dateString, page = 1, append = false) => {
+            const tableBody = document.getElementById('worked-time-table-body');
+            if (!tableBody || isLoadingWorkedTime) return;
+
+            isLoadingWorkedTime = true;
+            workedTimeSection.setAttribute('data-worked-time-date', dateString);
+
+            if (append) {
+                if (loadMoreBtn) {
+                    loadMoreBtn.disabled = true;
+                    loadMoreBtn.textContent = 'Loading More...';
+                }
+            } else {
+                updateWorkedTimePagination(false, '');
+                tableBody.innerHTML = `
+                    <tr>
+                        <td colspan="6" class="py-8 text-center text-sm text-bgray-500 dark:text-bgray-300">
+                            <span class="inline-block animate-pulse">Loading worked time...</span>
+                        </td>
+                    </tr>
+                `;
+            }
 
             try {
                 const workedTimeUrl = workedTimeSection.getAttribute('data-worked-time-url');
-                const response = await fetch(`${workedTimeUrl}?date=${dateString}`, {
+                const response = await fetch(`${workedTimeUrl}?date=${encodeURIComponent(dateString)}&page=${page}`, {
                     headers: {
                         'X-Requested-With': 'XMLHttpRequest',
                         'Accept': 'application/json'
@@ -132,49 +180,52 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const result = await response.json();
                 if (result.success && Array.isArray(result.data)) {
-                    if (result.data.length === 0) {
+                    if (append) {
+                        if (result.data.length > 0) {
+                            tableBody.insertAdjacentHTML('beforeend', renderWorkedTimeRows(result.data));
+                        }
+                    } else if (result.data.length === 0) {
                         tableBody.innerHTML = `
                             <tr>
                                 <td colspan="6" class="py-8 text-center text-sm text-bgray-500 dark:text-bgray-300">No worked time logged for this date.</td>
                             </tr>
                         `;
                     } else {
-                        tableBody.innerHTML = result.data.map(row => {
-                            const endHtml = row.end_time === 'Running'
-                                ? '<span class="text-success-300 font-semibold">Running</span>'
-                                : escapeHtml(row.end_time);
-
-                            const shiftHtml = row.shift_working_hour === 'Day Off'
-                                ? '<span class="inline-flex items-center text-xs font-bold text-amber-700 dark:text-amber-400">Day Off</span>'
-                                : escapeHtml(row.shift_working_hour);
-
-                            return `
-                                <tr class="hover:bg-bgray-50/50 dark:hover:bg-darkblack-500/20 transition duration-150">
-                                    <td class="py-3.5 text-sm text-bgray-900 dark:text-white font-semibold">
-                                         <div class="flex items-center gap-2">
-                                             ${row.user_avatar_html || ''}
-                                             <span>${escapeHtml(row.user_name)}</span>
-                                         </div>
-                                    </td>
-                                    <td class="py-3.5 text-sm text-bgray-900 dark:text-white font-semibold">${escapeHtml(row.date)}</td>
-                                    <td class="py-3.5 text-sm font-semibold text-bgray-900 dark:text-white">${escapeHtml(row.start_time)}</td>
-                                    <td class="py-3.5 text-sm font-semibold text-bgray-900 dark:text-white">${endHtml}</td>
-                                    <td class="py-3.5 text-sm font-semibold text-bgray-900 dark:text-white">${escapeHtml(row.total_worked_time)}</td>
-                                    <td class="py-3.5 text-sm font-semibold text-bgray-900 dark:text-white">${shiftHtml}</td>
-                                </tr>
-                            `;
-                        }).join('');
+                        tableBody.innerHTML = renderWorkedTimeRows(result.data);
                     }
+
+                    updateWorkedTimePagination(Boolean(result.has_more_pages), result.next_page);
                 }
             } catch (error) {
                 console.error('Worked Time Load Error:', error);
-                tableBody.innerHTML = `
-                    <tr>
-                        <td colspan="6" class="py-8 text-center text-sm text-red-500">Failed to load worked time.</td>
-                    </tr>
-                `;
+                if (!append) {
+                    tableBody.innerHTML = `
+                        <tr>
+                            <td colspan="6" class="py-8 text-center text-sm text-red-500">Failed to load worked time.</td>
+                        </tr>
+                    `;
+                }
+            } finally {
+                isLoadingWorkedTime = false;
+                if (loadMoreBtn) {
+                    loadMoreBtn.disabled = false;
+                    loadMoreBtn.textContent = 'Load More';
+                }
             }
         };
+
+        if (loadMoreBtn) {
+            loadMoreBtn.addEventListener('click', () => {
+                const hasMore = workedTimeSection.getAttribute('data-worked-time-has-more') === 'true';
+                if (!hasMore) return;
+
+                const currentDate = workedTimeSection.getAttribute('data-worked-time-date') || getLocalDateString(0);
+                const nextPage = parseInt(workedTimeSection.getAttribute('data-worked-time-next-page'), 10);
+                if (!nextPage) return;
+
+                loadWorkedTime(currentDate, nextPage, true);
+            });
+        }
 
         const setActiveFilterButton = (activeFilter) => {
             filterButtons.forEach(btn => {

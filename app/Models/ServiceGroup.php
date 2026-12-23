@@ -47,6 +47,7 @@ class ServiceGroup extends Model
     public const MAINTENANCE = 'maintenance';
     public const SEO = 'seo';
     public const SMO = 'smo';
+    public const SMM = 'smm';
     public const SUPPORT = 'support';
     public const OTHER = 'other';
 
@@ -57,6 +58,7 @@ class ServiceGroup extends Model
             self::MAINTENANCE => 'Maintenance',
             self::SEO => 'SEO',
             self::SMO => 'SMO',
+            self::SMM => 'SMM',
             self::SUPPORT => 'Support',
             self::OTHER => 'Other',
         ];

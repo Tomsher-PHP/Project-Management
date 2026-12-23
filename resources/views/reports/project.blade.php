@@ -123,7 +123,7 @@
     <!-- TABLE -->
     <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-darkblack-400 dark:bg-darkblack-600">
         <div class="overflow-x-auto">
-            <table class="project-table w-full {{ $canViewCustomerColumns ? 'min-w-[2780px]' : 'min-w-[2230px]' }}">
+            <table class="project-table w-full {{ $canViewCustomerColumns ? 'min-w-[3110px]' : 'min-w-[2560px]' }}">
                 <!-- TABLE HEADER -->
                 <thead class="bg-bgray-50/80 dark:bg-darkblack-500">
                     <tr class="border-b border-bgray-300 dark:border-darkblack-400">
@@ -141,6 +141,10 @@
 
                         <th scope="col" class="px-2 py-5 text-left text-sm font-semibold text-bgray-600 dark:text-bgray-50 xl:w-[165px] col-sales_person">
                             Sales Person
+                        </th>
+
+                        <th scope="col" class="px-2 py-5 text-left text-sm font-semibold text-bgray-600 dark:text-bgray-50 xl:w-[165px] col-service">
+                            Service
                         </th>
 
                         <th scope="col" class="px-2 py-5 text-left text-sm font-semibold text-bgray-600 dark:text-bgray-50 xl:w-[180px] col-timeline">
@@ -200,6 +204,10 @@
                         <th scope="col" class="px-2 py-5 text-left text-sm font-semibold text-bgray-600 dark:text-bgray-50 xl:w-[165px] col-stage">
                             <x-sorting.sortable-column column="stage_id" label="Status" />
                             Stage
+                        </th>
+
+                        <th scope="col" class="px-2 py-5 text-left text-sm font-semibold text-bgray-600 dark:text-bgray-50 xl:w-[165px] col-created_at">
+                            Created At
                         </th>
                     </tr>
                 </thead>
@@ -261,6 +269,19 @@
 
                             <td class="px-2 py-2 text-sm text-bgray-700 dark:text-bgray-300 col-sales_person">
                                 {{ $project->salesPerson->name ?? '-' }}
+                            </td>
+
+                            <td class="px-2 py-2 text-sm text-bgray-700 dark:text-bgray-300 col-service">
+                                <div class="flex w-full flex-wrap gap-1.5">
+                                    @forelse ($project->serviceTypes as $serviceType)
+                                        <span class="inline-flex w-fit items-center gap-1.5 rounded-full border border-bgray-200 px-2.5 py-1 text-xs font-semibold text-bgray-700 dark:border-darkblack-400 dark:text-bgray-300" title="{{ $serviceType->code }}">
+                                            <span class="h-2 w-2 rounded-full" style="background-color: {{ $serviceType->color ?: '#9a9996' }}"></span>
+                                            <span>{{ $serviceType->name }}</span>
+                                        </span>
+                                    @empty
+                                        -
+                                    @endforelse
+                                </div>
                             </td>
 
                             <td class="px-2 py-2 text-sm text-bgray-700 dark:text-bgray-300 col-timeline">
@@ -352,6 +373,10 @@
                                     {{ $project->projectStage->name ?? 'No Stage' }}
                                 </span>
                             </td>
+
+                            <td class="px-2 py-2 text-sm text-bgray-700 dark:text-bgray-300 whitespace-nowrap col-created_at">
+                                @appDate($project->created_at)
+                            </td>
                         </tr>
 
                         @include('reports.partials.project-timelines')
@@ -395,14 +420,27 @@
             );
     @endphp
     <x-filters.drawer>
+        <x-filters.date-range label="Created Date Range" startName="created_start_date" endName="created_end_date" />
         {{-- <x-filters.input-search name="name" label="Name" /> --}}
         <x-filters.multi-select name="customer_id" label="Customer" :options="$customers" />
         <x-filters.multi-select id="project-flow-filter" name="project_flow" label="Project Flow" :options="$typesFilter" />
-        <x-filters.multi-select id="project-filter" name="id" label="Project" :options="$projectsFilter" />
+        <div class="flex flex-col gap-2">
+            <label for="project-filter" class="text-sm font-medium text-bgray-700 dark:text-bgray-50">
+                Project
+            </label>
+            <select name="id[]" id="project-filter" class="tom-select-lazy w-full" multiple data-route="{{ route('reports.project.filter_projects') }}" data-base-route="{{ route('reports.project.filter_projects') }}" data-placeholder="Search projects..." data-sort="0">
+                @foreach ($selectedProjects as $project)
+                    <option value="{{ $project->id }}" selected>
+                        {{ $project->name }}
+                    </option>
+                @endforeach
+            </select>
+        </div>
+        <x-filters.multi-select name="service_type_ids" label="Service Type" :options="$serviceTypes" />
         <x-filters.multi-select name="project_category_ids" label="Project Category" :options="$categoriesFilter" />
         <x-filters.multi-select name="priority" label="Priority" :options="$prioritiesFilter" />
         <x-filters.multi-select name="status_id" label="Project Status" :options="$statuses" />
-        <x-filters.date-range label="Project Date Range" startName="start_date" endName="end_date" />
+        <x-filters.date-range label="Timeline" startName="start_date" endName="end_date" />
     </x-filters.drawer>
     <!-- Filter drawer end -->
 
@@ -412,159 +450,8 @@
         };
     </script>
 
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            document.querySelectorAll('.project-timeline-toggle').forEach((button) => {
-                button.addEventListener('click', function() {
-                    const projectId = this.dataset.projectId;
-                    const panel = document.querySelector(`[data-timeline-panel="${projectId}"]`);
-                    const projectRow = document.querySelector(`[data-project-row="${projectId}"]`);
-                    const chevron = this.querySelector('[data-timeline-chevron]');
-
-                    if (!panel) {
-                        return;
-                    }
-
-                    const isExpanded = this.getAttribute('aria-expanded') === 'true';
-                    this.setAttribute('aria-expanded', String(!isExpanded));
-                    this.setAttribute('aria-label', `${isExpanded ? 'Show' : 'Hide'} timelines`);
-                    panel.setAttribute('aria-hidden', String(isExpanded));
-                    panel.classList.toggle('grid-rows-[0fr]', isExpanded);
-                    panel.classList.toggle('opacity-0', isExpanded);
-                    panel.classList.toggle('grid-rows-[1fr]', !isExpanded);
-                    panel.classList.toggle('opacity-100', !isExpanded);
-                    chevron?.classList.toggle('rotate-90', !isExpanded);
-                    projectRow?.classList.toggle('bg-blue-50/70', !isExpanded);
-                    projectRow?.classList.toggle('dark:bg-blue-950/20', !isExpanded);
-                });
-            });
-        });
-    </script>
-
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            const exportForm = document.getElementById('project-report-export-form');
-            const columnManager = document.querySelector('.column-manager[data-report="project_report"]');
-
-            if (!exportForm) {
-                return;
-            }
-
-            const visibleColumnsInput = exportForm.querySelector('input[name="visible_columns"]');
-            const columnOrder = JSON.parse(exportForm.dataset.columnOrder || '[]');
-            const storageKey = 'column_manager_project_report';
-            const minimumVisibleColumns = 3;
-
-            const syncVisibleColumns = () => {
-                let saved = {};
-
-                try {
-                    saved = JSON.parse(localStorage.getItem(storageKey) || '{}') || {};
-                } catch (error) {
-                    saved = {};
-                }
-
-                const visibleColumns = columnOrder.filter((column) => saved[column] !== false);
-                visibleColumnsInput.value = visibleColumns.join(',');
-            };
-
-            const getColumnCheckboxes = () => columnManager ?
-                Array.from(columnManager.querySelectorAll('.cm-toggle')) : [];
-
-            const getCheckedColumns = () => getColumnCheckboxes().filter((checkbox) => checkbox.checked);
-
-            const toggleColumnVisibility = (column, show) => {
-                document.querySelectorAll('.col-' + column).forEach((element) => {
-                    element.style.display = show ? '' : 'none';
-                });
-            };
-
-            const readSavedColumns = () => {
-                try {
-                    return JSON.parse(localStorage.getItem(storageKey) || '{}') || {};
-                } catch (error) {
-                    return {};
-                }
-            };
-
-            const writeSavedColumns = (saved) => {
-                localStorage.setItem(storageKey, JSON.stringify(saved));
-            };
-
-            const enforceMinimumColumns = () => {
-                if (!columnManager) {
-                    return;
-                }
-
-                const checkboxes = getColumnCheckboxes();
-                const checkedColumns = getCheckedColumns();
-
-                if (checkedColumns.length < minimumVisibleColumns) {
-                    const saved = readSavedColumns();
-
-                    checkboxes
-                        .filter((checkbox) => !checkbox.checked)
-                        .slice(0, minimumVisibleColumns - checkedColumns.length)
-                        .forEach((checkbox) => {
-                            checkbox.checked = true;
-                            saved[checkbox.dataset.column] = true;
-                            toggleColumnVisibility(checkbox.dataset.column, true);
-                        });
-
-                    writeSavedColumns(saved);
-                }
-
-                const nextCheckedColumns = getCheckedColumns();
-                const shouldLockChecked = nextCheckedColumns.length <= minimumVisibleColumns;
-
-                checkboxes.forEach((checkbox) => {
-                    checkbox.disabled = shouldLockChecked && checkbox.checked;
-                });
-
-                syncVisibleColumns();
-            };
-
-            if (columnManager) {
-                const checkboxes = getColumnCheckboxes();
-
-                checkboxes.forEach((checkbox) => {
-                    checkbox.addEventListener('change', function() {
-                        if (this.checked) {
-                            enforceMinimumColumns();
-                            return;
-                        }
-
-                        if (getCheckedColumns().length < minimumVisibleColumns) {
-                            const saved = readSavedColumns();
-
-                            this.checked = true;
-                            saved[this.dataset.column] = true;
-                            toggleColumnVisibility(this.dataset.column, true);
-                            writeSavedColumns(saved);
-                        }
-
-                        enforceMinimumColumns();
-                    });
-                });
-
-                columnManager.querySelector('.cm-select-all')?.addEventListener('click', () => {
-                    window.requestAnimationFrame(enforceMinimumColumns);
-                });
-
-                columnManager.querySelector('.cm-reset')?.addEventListener('click', () => {
-                    window.requestAnimationFrame(enforceMinimumColumns);
-                });
-            }
-
-            enforceMinimumColumns();
-            syncVisibleColumns();
-            exportForm.addEventListener('submit', syncVisibleColumns);
-        });
-    </script>
-
 @endsection
 
-
 @push('scripts')
-    @vite('resources/js/project-flow.js')
+    @vite(['resources/js/project-flow.js', 'resources/js/reports/projects.js'])
 @endpush

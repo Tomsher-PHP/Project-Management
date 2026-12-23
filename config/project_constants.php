@@ -3,7 +3,7 @@
 return [
     'project_roles' => [
         'manager' => 'Manager',
-        'team_leader' => 'Team Leader',
+        'team_leader' => 'Project Lead',
         'coordinator' => 'Coordinator',
         'member' => 'Member',
         'qa' => 'Quality Assurance',

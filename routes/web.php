@@ -5,17 +5,17 @@ use App\Http\Controllers\AgileMilestoneController;
 use App\Http\Controllers\AgileSprintController;
 use App\Http\Controllers\AppraisalCategoryController;
 use App\Http\Controllers\AppraisalController;
+use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BreakRequestController;
 use App\Http\Controllers\BroadcastCategoryController;
 use App\Http\Controllers\BroadcastController;
 use App\Http\Controllers\ChecklistController;
-use App\Http\Controllers\ChequeController;
 use App\Http\Controllers\CommonController;
-use App\Http\Controllers\CompanyExpensesSettingsController;
 use App\Http\Controllers\ConfigurationController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\CustomerImportController;
 use App\Http\Controllers\CustomerRestoreController;
 use App\Http\Controllers\DailyWorkReportPreviewController;
 use App\Http\Controllers\DailyWorkReportSettingsController;
@@ -23,7 +23,6 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataSyncSettingsController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\DesignationController;
-use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\FeatureSettingsAuthController;
 use App\Http\Controllers\FeatureUpdateController;
 use App\Http\Controllers\FeatureUpdateUserStatusController;
@@ -70,7 +69,7 @@ use App\Http\Controllers\ProjectTicketController;
 use App\Http\Controllers\ProjectTimelineController;
 use App\Http\Controllers\ProjectTrackingController;
 use App\Http\Controllers\QuickNoteController;
-use App\Http\Controllers\ReimbursementController;
+use App\Http\Controllers\LeaveReportController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RolePermissionController;
 use App\Http\Controllers\ScheduleShiftController;
@@ -183,7 +182,7 @@ Route::middleware([
     Route::put('/users/{user}/modal-update', [UserController::class, 'updateModal'])->name('users.modal.update');
     Route::patch('/users/toggle-status', [UserController::class, 'toggleStatus'])->name('users.toggleStatus')->middleware('permission.type:user.edit');
     Route::get('/users/export', [UserController::class, 'exportExcel'])->name('users.export')->middleware(['permission.type:user.view', 'permission.type:user.export']);
-    Route::resource('users', UserController::class)->middleware('permission.type:user.view')->only(['index']);
+    Route::resource('manage-users', UserController::class)->middleware('permission.type:user.view')->only(['index'])->names(['index' => 'users.index']);
     Route::resource('users', UserController::class)->middleware('permission.type:user.create')->only(['create', 'store']);
     Route::resource('users', UserController::class)->middleware('can:view,user')->only(['show']);
     Route::resource('users', UserController::class)->middleware(['permission.type:user.edit', 'can:update,user'])->only(['edit', 'update']);
@@ -287,6 +286,8 @@ Route::middleware([
         Route::resource('project-notifications', ProjectNotificationSettingController::class)->middleware('permission.type:project_settings.view')->only(['index']);
         Route::post('project-notifications', [ProjectNotificationSettingController::class, 'store'])->middleware('permission.type:project_settings.create')->name('project-notifications.store');
         Route::put('project-notifications/{project_notification}', [ProjectNotificationSettingController::class, 'update'])->middleware('permission.type:project_settings.edit')->name('project-notifications.update');
+        Route::post('project-notifications/project-create', [ProjectNotificationSettingController::class, 'storeProjectCreate'])->middleware('permission.type:project_settings.create')->name('project-notifications.project-create.store');
+        Route::put('project-notifications/project-create/{project_notification}', [ProjectNotificationSettingController::class, 'updateProjectCreate'])->middleware('permission.type:project_settings.edit')->name('project-notifications.project-create.update');
 
         // Server & Hosting Routes
         Route::patch('/hosting-providers/toggle-status', [HostingProviderController::class, 'toggleStatus'])->middleware('permission.type:server_hosting.edit')->name('hosting-providers.toggleStatus');
@@ -390,31 +391,6 @@ Route::middleware([
         Route::resource('broadcast-categories', BroadcastCategoryController::class)->middleware('permission.type:broadcast_settings.edit')->only(['update']);
         Route::resource('broadcast-categories', BroadcastCategoryController::class)->middleware('permission.type:broadcast_settings.delete')->only(['destroy']);
 
-        // Company Expenses Settings Routes
-        Route::patch('/expense-payment-modes/toggle-status', [CompanyExpensesSettingsController::class, 'toggleStatusPaymentMode'])->middleware('permission.type:company_expenses.edit')->name('company_expenses_payment_mode.toggleStatus');
-        Route::resource('expense-payment-modes', CompanyExpensesSettingsController::class)->middleware('permission.type:company_expenses.view')->only(['index']);
-        Route::resource('expense-payment-modes', CompanyExpensesSettingsController::class)->middleware('permission.type:company_expenses.create')->only(['store']);
-        Route::resource('expense-payment-modes', CompanyExpensesSettingsController::class)->middleware('permission.type:company_expenses.edit')->only(['update']);
-        Route::resource('expense-payment-modes', CompanyExpensesSettingsController::class)->middleware('permission.type:company_expenses.delete')->only(['destroy']);
-
-        Route::patch('/expense-service-providers/toggle-status', [CompanyExpensesSettingsController::class, 'toggleStatusServiceProvider'])->middleware('permission.type:company_expenses.edit')->name('company_expenses_service_provider.toggleStatus');
-        Route::resource('expense-service-providers', CompanyExpensesSettingsController::class)->middleware('permission.type:company_expenses.view')->only(['index']);
-        Route::resource('expense-service-providers', CompanyExpensesSettingsController::class)->middleware('permission.type:company_expenses.create')->only(['store']);
-        Route::resource('expense-service-providers', CompanyExpensesSettingsController::class)->middleware('permission.type:company_expenses.edit')->only(['update']);
-        Route::resource('expense-service-providers', CompanyExpensesSettingsController::class)->middleware('permission.type:company_expenses.delete')->only(['destroy']);
-
-        Route::patch('/expense-categories/toggle-status', [CompanyExpensesSettingsController::class, 'toggleStatusCategory'])->middleware('permission.type:company_expenses.edit')->name('company_expenses_category.toggleStatus');
-        Route::resource('expense-categories', CompanyExpensesSettingsController::class)->middleware('permission.type:company_expenses.view')->only(['index']);
-        Route::resource('expense-categories', CompanyExpensesSettingsController::class)->middleware('permission.type:company_expenses.create')->only(['store']);
-        Route::resource('expense-categories', CompanyExpensesSettingsController::class)->middleware('permission.type:company_expenses.edit')->only(['update']);
-        Route::resource('expense-categories', CompanyExpensesSettingsController::class)->middleware('permission.type:company_expenses.delete')->only(['destroy']);
-
-        Route::patch('/vendors/toggle-status', [CompanyExpensesSettingsController::class, 'toggleStatusVendor'])->middleware('permission.type:company_expenses.edit')->name('vendor.toggleStatus');
-        Route::resource('vendors', CompanyExpensesSettingsController::class)->middleware('permission.type:company_expenses.view')->only(['index']);
-        Route::resource('vendors', CompanyExpensesSettingsController::class)->middleware('permission.type:company_expenses.create')->only(['store']);
-        Route::resource('vendors', CompanyExpensesSettingsController::class)->middleware('permission.type:company_expenses.edit')->only(['update']);
-        Route::resource('vendors', CompanyExpensesSettingsController::class)->middleware('permission.type:company_expenses.delete')->only(['destroy']);
-
         // General Report Settings
         Route::prefix('daily-work-reports')->name('daily-work-reports.')->controller(DailyWorkReportSettingsController::class)->group(function () {
             Route::get('/', 'index')->middleware('permission.type:report_settings.manage')->name('index');
@@ -427,6 +403,7 @@ Route::middleware([
             Route::patch('/users/individual-preference', 'updateUserPreference')->middleware('permission.type:report_settings.manage')->name('users.individual-preference');
         });
 
+        // Project Report Settings
         Route::prefix('project-reports')->name('project-reports.')->controller(ProjectReportSettingsController::class)->group(function () {
             Route::get('/', 'index')->middleware('permission.type:report_settings.manage')->name('index');
             Route::post('/', 'store')->middleware('permission.type:report_settings.manage')->name('store');
@@ -763,6 +740,16 @@ Route::prefix('projects/{project}/smo')
     Route::get('/notifications/{notification}/read', [NotificationController::class, 'markRead'])->name('notifications.markRead');
 
     // Customer Routes
+    Route::get('/customers/export', [CustomerController::class, 'export'])->name('customers.export')->middleware(['permission.type:customer.view', 'permission.type:customer.export']);
+    Route::prefix('customers/import')->as('customers.import.')->group(function () {
+        Route::get('/', [CustomerImportController::class, 'index'])->name('index');
+        Route::get('history', [CustomerImportController::class, 'history'])->name('history');
+        Route::get('{module}/template', [CustomerImportController::class, 'downloadTemplate'])->name('template');
+        Route::post('{module}/process', [CustomerImportController::class, 'startImport'])->name('process');
+        Route::get('{module}/status/{import}', [CustomerImportController::class, 'importStatus'])->name('status');
+        Route::get('{module}/download-failed/{import}', [CustomerImportController::class, 'downloadFailedRows'])->name('download.failed');
+        Route::get('{module}/download-results/{import}', [CustomerImportController::class, 'downloadAllResults'])->name('download.results');
+    });
     Route::patch('/customers/toggle-status', [CustomerController::class, 'toggleStatus'])->name('customers.toggleStatus')->middleware('permission.type:customer.edit');
     Route::patch('/customers/{customer}/profile-grade', [CustomerController::class, 'updateProfileGrade'])->name('customers.profile-grade.update')->middleware('permission.type:customer.edit');
     Route::resource('customers', CustomerController::class)->middleware('permission.type:customer.create')->only(['create', 'store']);
@@ -779,6 +766,9 @@ Route::prefix('projects/{project}/smo')
     Route::get('/countries/search', [CommonController::class, 'search'])->name('countries.search');
     Route::get('/timezones/search', [CommonController::class, 'searchTimezones'])->name('timezones.search');
     Route::get('/currencies/search', [CommonController::class, 'searchCurrencies'])->name('currencies.search');
+
+    // Attachment Access Routes
+    Route::get('/attachments/{attachment}/view', [AttachmentController::class, 'view'])->whereNumber('attachment')->name('attachments.view');
 
     // Project Routes
     Route::get('projects/export', [ProjectController::class, 'export'])->middleware(['permission.type:project.view', 'permission.type:project.export'])->name('projects.export');
@@ -1040,23 +1030,37 @@ Route::prefix('projects/{project}/smo')
 
         // PROJECT:: PROJECT REPORT
         Route::get('/projects-report', [ReportController::class, 'project'])->middleware('permission.type:reports.project_view')->name('projects');
+        Route::get('/projects/filter-projects', [ReportController::class, 'projectFilterProjects'])->middleware('permission.type:reports.project_view')->name('project.filter_projects');
         Route::get('/project/export', [ReportController::class, 'projectExport'])->middleware('permission.type:reports.project_export')->name('project.export');
 
         // MILESTONE:: PROJECT REPORT
         Route::get('/milestones-report', [ReportController::class, 'milestone'])->middleware('permission.type:reports.milestone_view')->name('milestones');
+        Route::get('/milestones/filter-projects', [ReportController::class, 'milestoneFilterProjects'])->middleware('permission.type:reports.milestone_view')->name('milestone.filter_projects');
         Route::get('/milestones/export', [ReportController::class, 'milestoneExport'])->middleware('permission.type:reports.milestone_export')->name('milestone.export');
 
         // SPRINT:: PROJECT REPORT
         Route::get('/sprints-report', [ReportController::class, 'sprint'])->middleware('permission.type:reports.sprint_view')->name('sprints');
+        Route::get('/sprints/filter-projects', [ReportController::class, 'sprintFilterProjects'])->middleware('permission.type:reports.sprint_view')->name('sprint.filter_projects');
         Route::get('/sprints/export', [ReportController::class, 'sprintExport'])->middleware('permission.type:reports.sprint_export')->name('sprint.export');
 
         // TASK:: PROJECT REPORT
         Route::get('/tasks-report', [ReportController::class, 'taskReport'])->middleware('permission.type:reports.task_view')->name('tasks');
+        Route::get('/tasks/filter-projects', [ReportController::class, 'taskFilterProjects'])->middleware('permission.type:reports.task_view')->name('task.filter_projects');
         Route::get('/tasks/export', [ReportController::class, 'taskReportExport'])->middleware('permission.type:reports.task_export')->name('task.export');
+
+        // COMMON REPORT FILTER OPTIONS
+        Route::get('/filters/projects', [ReportController::class, 'filterProjects'])->name('filters.projects');
+        Route::get('/filters/milestones', [ReportController::class, 'filterMilestones'])->name('filters.milestones');
+        Route::get('/filters/sprints', [ReportController::class, 'filterSprints'])->name('filters.sprints');
 
         // TIME TRACKING::PERFORMANCE REPORT
         Route::get('/time-tracking-report', [ReportController::class, 'timeTracking'])->middleware('permission.type:reports.time_tracking_view')->name('time_tracking');
+        Route::get('/time-tracking/filter-projects', [ReportController::class, 'timeTrackingFilterProjects'])->middleware('permission.type:reports.time_tracking_view')->name('time_tracking.filter_projects');
         Route::get('/time-tracking/export', [ReportController::class, 'timeTrackingExport'])->middleware('permission.type:reports.time_tracking_export')->name('time_tracking.export');
+
+        // BREAK WORK::PERFORMANCE REPORT
+        Route::get('/break-work-report', [ReportController::class, 'breakWork'])->middleware('permission.type:reports.break_work_view')->name('break_work');
+        Route::get('/break-work/export', [ReportController::class, 'breakWorkExport'])->middleware('permission.type:reports.break_work_export')->name('break_work.export');
 
         // DAILY TIME::PERFORMANCE REPORT
         Route::get('/daily-time-report', [ReportController::class, 'dailyTime'])->middleware('permission.type:reports.daily_time_view')->name('daily_time');
@@ -1064,7 +1068,12 @@ Route::prefix('projects/{project}/smo')
 
         // PRODUCTIVITY::PERFORMANCE REPORT
         Route::get('/productivity-report', [ReportController::class, 'productivity'])->middleware('permission.type:reports.productivity_view')->name('productivity');
+        Route::get('/productivity/filter-projects', [ReportController::class, 'productivityFilterProjects'])->middleware('permission.type:reports.productivity_view')->name('productivity.filter_projects');
         Route::get('/productivity/export', [ReportController::class, 'productivityExport'])->middleware('permission.type:reports.productivity_export')->name('productivity.export');
+
+        // LEAVE BALANCE::LEAVE REPORT
+        Route::get('/leave-balance', [LeaveReportController::class, 'leaveBalance'])->middleware('permission.type:reports.leave_balance_view')->name('leave_balance');
+        Route::get('/leave-balance/export', [LeaveReportController::class, 'leaveBalanceExport'])->middleware('permission.type:reports.leave_balance_export')->name('leave_balance.export');
     });
 
     // User login activity routes
@@ -1232,24 +1241,6 @@ Route::prefix('projects/{project}/smo')
     Route::resource('meetings', MeetingController::class)->middleware('permission.type:meeting.edit')->only(['edit', 'update']);
     Route::delete('/meetings/{meeting}/attachments/{attachment}', [MeetingController::class, 'deleteAttachment'])->middleware('permission.type:meeting.edit')->name('meetings.attachments.delete');
     Route::resource('meetings', MeetingController::class)->middleware('permission.type:meeting.delete')->only(['destroy']);
-
-    // Expense Transaction Routes
-    Route::resource('expenses', ExpenseController::class)->middleware('permission.type:expense.view')->only(['index', 'show']);
-    Route::resource('expenses', ExpenseController::class)->middleware('permission.type:expense.create')->only(['store']);
-    Route::resource('expenses', ExpenseController::class)->middleware('permission.type:expense.edit')->only(['edit', 'update']);
-    Route::resource('expenses', ExpenseController::class)->middleware('permission.type:expense.delete')->only(['destroy']);
-
-    // Cheque Expense Routes
-    Route::resource('cheques', ChequeController::class)->middleware('permission.type:check_expense.view')->only(['index', 'show']);
-    Route::resource('cheques', ChequeController::class)->middleware('permission.type:check_expense.create')->only(['store']);
-    Route::resource('cheques', ChequeController::class)->middleware('permission.type:check_expense.edit')->only(['edit', 'update']);
-    Route::resource('cheques', ChequeController::class)->middleware('permission.type:check_expense.delete')->only(['destroy']);
-
-    // Reimbursement Routes
-    Route::resource('reimbursements', ReimbursementController::class)->middleware('permission.type:reimbursement.view')->only(['index', 'show']);
-    Route::resource('reimbursements', ReimbursementController::class)->middleware('permission.type:reimbursement.create')->only(['store']);
-    Route::resource('reimbursements', ReimbursementController::class)->middleware('permission.type:reimbursement.edit')->only(['edit', 'update']);
-    Route::resource('reimbursements', ReimbursementController::class)->middleware('permission.type:reimbursement.delete')->only(['destroy']);
 
     // Ticket Management Routes
     Route::get('tickets', [TicketController::class, 'index'])->middleware('permission.type:ticket.view|ticket.view_all')->name('tickets.index');

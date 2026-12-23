@@ -31,6 +31,8 @@
 
                     <tr>
                         <td style="padding:36px 32px 24px;">
+                            <x-emails.notification.theme-summary :theme="$notificationTheme ?? []" />
+
                             <p style="margin:0 0 16px; font-size:16px; line-height:1.7; color:#111827;">
                                 Hello {{ $companyName }},
                             </p>

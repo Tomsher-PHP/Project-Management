@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\TaskAssignmentLog;
 use App\Models\TaskTimeLog;
 use App\Models\TaskTimeLogChangeRequest;
 use App\Models\User;
@@ -214,11 +215,28 @@ class TaskTimeLogChangeRequestService
 
         $approvedAt = now();
 
+        $newDurationSeconds = $newStartedAt->diffInSeconds($newEndedAt);
+
         $timeLog->update([
             'started_at' => $newStartedAt,
             'ended_at' => $newEndedAt,
-            'duration_seconds' => $newStartedAt->diffInSeconds($newEndedAt),
+            'duration_seconds' => $newDurationSeconds,
         ]);
+
+        if ($timeLog->task_assignment_log_id) {
+            $assignmentLog = TaskAssignmentLog::query()->find($timeLog->task_assignment_log_id);
+
+            if ($assignmentLog) {
+                $workedTimeSeconds = (int) TaskTimeLog::query()
+                    ->where('task_assignment_log_id', $assignmentLog->id)
+                    ->where('is_approved', true)
+                    ->sum('duration_seconds');
+
+                $assignmentLog->update([
+                    'worked_time_seconds' => $workedTimeSeconds,
+                ]);
+            }
+        }
 
         $changeRequest->update([
             'new_started_at' => $newStartedAt,

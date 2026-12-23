@@ -36,6 +36,7 @@
     $canViewProjectReports = $authUser?->can('reports.project_view');
     $canViewTaskReports = $authUser?->can('reports.task_view');
     $canViewTimeTrackingReports = $authUser?->can('reports.time_tracking_view');
+    $canViewBreakWorkReports = $authUser?->can('reports.break_work_view');
     $canViewAttendanceReports = $authUser?->can('reports.attendance_view');
     $canViewDailyReports = $authUser?->can('reports.daily_time_view');
     $canViewShiftScheduleReports = $authUser?->can('reports.shift_schedule_view');
@@ -43,6 +44,7 @@
     $canViewSprintReports = $authUser?->can('reports.sprint_view');
     $canViewMilestoneReports = $authUser?->can('reports.milestone_view');
     $canViewLeaveReports = $authUser?->can('reports.leave_view');
+    $canViewLeaveBalanceReports = $authUser?->can('reports.leave_balance_view');
 
     $canViewAppraisal = $authUser?->can('appraisal.view');
     $canViewBroadcasts = $authUser?->can('broadcast.view');
@@ -52,23 +54,11 @@
     $canViewMeetings = $authUser?->canAny(['meeting.view', 'meeting.view_all', 'meeting.create']);
     $canViewTickets = $isSuperAdmin || ($authUser?->canAny(['ticket.view', 'ticket.view_all']) ?? false);
     $internalTicketUnreadCount = (int) ($internalTicketUnreadCount ?? 0);
-    $canViewCompanyExpenses = $authUser?->canAny(['expense.view', 'expense.view_all']) ?? false;
-    $canViewChequeExpenses = $authUser?->canAny(['check_expense.view', 'check_expense.view_all']) ?? false;
-    $canViewReimbursements = $authUser?->canAny(['reimbursement.view', 'reimbursement.view_all']) ?? false;
-
-    $canViewExpenses = $canViewCompanyExpenses || $canViewChequeExpenses || $canViewReimbursements;
-
-    $expensesRoute = match (true) {
-        $canViewCompanyExpenses => route('expenses.index'),
-        $canViewChequeExpenses => route('cheques.index'),
-        $canViewReimbursements => route('reimbursements.index'),
-        default => route('expenses.index'),
-    };
 
     $hasManagementLinks = $canViewUsers || $canViewTeams || $canViewCustomers;
-    $hasWorkspaceLinks = $canViewProjects || $canViewTasks || $canViewMeetings || $canViewTickets || $canViewTaskRequests || $canViewTaskTimeLogChangeRequests || $canViewBreakRequests || $canViewLeaveRequests || $canViewAttendance || $canViewAppraisal || $canViewBroadcasts || $canViewHolidays || $canViewExpenses;
+    $hasWorkspaceLinks = $canViewProjects || $canViewTasks || $canViewMeetings || $canViewTickets || $canViewTaskRequests || $canViewTaskTimeLogChangeRequests || $canViewBreakRequests || $canViewLeaveRequests || $canViewAttendance || $canViewAppraisal || $canViewBroadcasts || $canViewHolidays;
     $hasConfigurationLinks = $canViewScheduleShift || $canViewSettings || $canViewActivityLog;
-    $canViewReports = $canViewProductivityReports || $canViewTimeTrackingReports || $canViewDailyReports || $canViewAttendanceReports || $canViewLeaveReports || $canViewShiftScheduleReports || $canViewProjectReports || $canViewMilestoneReports || $canViewSprintReports || $canViewTaskReports;
+    $canViewReports = $canViewProductivityReports || $canViewTimeTrackingReports || $canViewBreakWorkReports || $canViewDailyReports || $canViewAttendanceReports || $canViewLeaveReports || $canViewLeaveBalanceReports || $canViewShiftScheduleReports || $canViewProjectReports || $canViewMilestoneReports || $canViewSprintReports || $canViewTaskReports;
 
     $isDashboardActive = request()->routeIs('dashboard');
     $isWorkspaceActive = request()->routeIs('user.workspace');
@@ -80,7 +70,6 @@
     $isProjectsActive = request()->routeIs('projects.*');
     $isMeetingsActive = request()->routeIs('meetings.*');
     $isTicketsActive = request()->routeIs('tickets.*');
-    $isExpensesActive = request()->routeIs('expenses.*', 'cheques.*', 'reimbursements.*');
     $isKanbanActive = request()->routeIs('tasks.kanban.view', 'tasks.kanbanMode');
     $isScheduleTasksActive = request()->routeIs('schedule-tasks.*');
 
@@ -98,8 +87,9 @@
 
     $isProductivityReportActive = request()->routeIs('reports.productivity', 'reports.productivity.*');
     $isTimeTrackingReportActive = request()->routeIs('reports.time_tracking', 'reports.time_tracking.export');
+    $isBreakWorkReportActive = request()->routeIs('reports.break_work', 'reports.break_work.export');
     $isDailyReportActive = request()->routeIs('reports.daily_time', 'reports.daily_time.export');
-    $isPerformanceReportsMenuActive = $isProductivityReportActive || $isTimeTrackingReportActive || $isDailyReportActive;
+    $isPerformanceReportsMenuActive = $isProductivityReportActive || $isTimeTrackingReportActive || $isBreakWorkReportActive || $isDailyReportActive;
 
     $isAttendanceReportActive = request()->routeIs('reports.attendance', 'reports.attendance.*');
     $isLeaveReportActive = request()->routeIs('reports.leave', 'reports.leave.*');
@@ -111,6 +101,7 @@
     $isSprintReportActive = request()->routeIs('reports.sprints', 'reports.sprint.export');
     $isTaskReportActive = request()->routeIs('reports.tasks', 'reports.task.export');
     $isProjectsReportsMenuActive = $isProjectReportActive || $isMilestoneReportActive || $isSprintReportActive || $isTaskReportActive;
+    $isLeaveBalanceReportActive = request()->routeIs('reports.leave_balance', 'reports.leave_balance.*');
 
     $isScheduleShiftActive = request()->routeIs('schedule.shift.*');
     $isSettingsActive = request()->routeIs('settings.*');
@@ -480,19 +471,6 @@
                                     </li>
                                 @endif
 
-                                {{-- @if ($canViewExpenses)
-                                    <li class="item px-[43px] py-[11px] {{ $isExpensesActive ? $sidebarItemActiveClass : $sidebarItemInactiveClass }}">
-                                        <a href="{{ $expensesRoute }}">
-                                            <span class="item-ico">
-                                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                                                    <path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" />
-                                                </svg>
-                                            </span>
-                                        </a>
-                                        <span class="sidebar-tooltip">Expenses</span>
-                                    </li>
-                                @endif --}}
-
                             </ul>
                         </div>
                     @endif
@@ -501,7 +479,7 @@
                     @if ($canViewReports)
                         <div class="item-wrapper mb-5">
                             <ul class="mt-2.5 flex flex-col items-center justify-center">
-                                @if ($canViewProductivityReports || $canViewTimeTrackingReports || $canViewDailyReports)
+                                @if ($canViewProductivityReports || $canViewTimeTrackingReports || $canViewBreakWorkReports || $canViewDailyReports)
                                     <li class="item px-[43px] py-[11px] {{ $isPerformanceReportsMenuActive ? $sidebarItemActiveClass : $sidebarItemInactiveClass }}">
                                         <a href="#">
                                             <span class="item-ico">
@@ -524,6 +502,13 @@
                                                 <li>
                                                     <a href="{{ route('reports.time_tracking') }}" class="text-md inline-block py-1.5 font-medium transition-all {{ $isTimeTrackingReportActive ? $sidebarSubLinkActiveClass : $sidebarSubLinkInactiveClass }}">
                                                         Time Tracking
+                                                    </a>
+                                                </li>
+                                            @endif
+                                            @if ($canViewBreakWorkReports)
+                                                <li>
+                                                    <a href="{{ route('reports.break_work') }}" class="text-md inline-block py-1.5 font-medium transition-all {{ $isBreakWorkReportActive ? $sidebarSubLinkActiveClass : $sidebarSubLinkInactiveClass }}">
+                                                        Break work
                                                     </a>
                                                 </li>
                                             @endif
@@ -579,6 +564,23 @@
                                                 </li>
                                             @endif
                                         </ul>
+                                    </li>
+                                @endif
+
+                                @if ($canViewLeaveBalanceReports)
+                                    <li class="item px-[43px] py-[11px] {{ $isLeaveBalanceReportActive ? $sidebarItemActiveClass : $sidebarItemInactiveClass }}">
+                                        <a href="{{ route('reports.leave_balance') }}">
+                                            <span class="item-ico">
+                                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                                                    <line x1="16" y1="2" x2="16" y2="6" />
+                                                    <line x1="8" y1="2" x2="8" y2="6" />
+                                                    <line x1="3" y1="10" x2="21" y2="10" />
+                                                    <path d="M9 16l2 2 4-4" />
+                                                </svg>
+                                            </span>
+                                        </a>
+                                        <span class="sidebar-tooltip">Leave Balance</span>
                                     </li>
                                 @endif
                             </ul>

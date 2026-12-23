@@ -2,11 +2,14 @@
 
 namespace App\Services;
 
+use App\Exports\CustomerExport;
 use App\Models\Customer;
 use App\Models\CustomerProfileGrade;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class CustomerServices
 {
@@ -236,5 +239,236 @@ class CustomerServices
         $customer->contacts()
             ->whereNotIn('id', $existingIds)
             ->delete();
+    }
+
+    /**
+     * @return array<string, array{heading: string, group: string, mandatory: bool, is_text: bool}>
+     */
+    public function getExportColumnDefinitions(): array
+    {
+        return [
+            'customer_code' => [
+                'heading' => 'Customer Code',
+                'group' => 'customer_details',
+                'mandatory' => true,
+                'is_text' => true,
+            ],
+            'name' => [
+                'heading' => 'Customer Name',
+                'group' => 'customer_details',
+                'mandatory' => true,
+                'is_text' => false,
+            ],
+            'email' => [
+                'heading' => 'Customer Email',
+                'group' => 'customer_details',
+                'mandatory' => false,
+                'is_text' => false,
+            ],
+            'industry' => [
+                'heading' => 'Industry',
+                'group' => 'customer_details',
+                'mandatory' => false,
+                'is_text' => false,
+            ],
+            'profile_grade' => [
+                'heading' => 'Profile Grade',
+                'group' => 'customer_details',
+                'mandatory' => false,
+                'is_text' => false,
+            ],
+            'website' => [
+                'heading' => 'Website',
+                'group' => 'customer_details',
+                'mandatory' => false,
+                'is_text' => false,
+            ],
+            'registered_country' => [
+                'heading' => 'Registered Country',
+                'group' => 'customer_details',
+                'mandatory' => false,
+                'is_text' => false,
+            ],
+            'emirate' => [
+                'heading' => 'Emirate',
+                'group' => 'customer_details',
+                'mandatory' => false,
+                'is_text' => false,
+            ],
+            'google_map_link' => [
+                'heading' => 'Google Map Link',
+                'group' => 'customer_details',
+                'mandatory' => false,
+                'is_text' => false,
+            ],
+            'company_address' => [
+                'heading' => 'Company Address',
+                'group' => 'customer_details',
+                'mandatory' => false,
+                'is_text' => false,
+            ],
+            'sales_person_email' => [
+                'heading' => 'Sales Person Email',
+                'group' => 'customer_details',
+                'mandatory' => false,
+                'is_text' => false,
+            ],
+            'login_enabled' => [
+                'heading' => 'Login Enabled',
+                'group' => 'customer_details',
+                'mandatory' => false,
+                'is_text' => false,
+            ],
+            'username' => [
+                'heading' => 'Username',
+                'group' => 'customer_details',
+                'mandatory' => false,
+                'is_text' => false,
+            ],
+            'primary_contact_name' => [
+                'heading' => 'Primary Contact Name',
+                'group' => 'primary_contact_details',
+                'mandatory' => false,
+                'is_text' => false,
+            ],
+            'primary_contact_email' => [
+                'heading' => 'Primary Contact Email',
+                'group' => 'primary_contact_details',
+                'mandatory' => false,
+                'is_text' => false,
+            ],
+            'primary_contact_designation' => [
+                'heading' => 'Primary Contact Designation',
+                'group' => 'primary_contact_details',
+                'mandatory' => false,
+                'is_text' => false,
+            ],
+            'primary_contact_landline' => [
+                'heading' => 'Primary Contact Landline',
+                'group' => 'primary_contact_details',
+                'mandatory' => false,
+                'is_text' => true,
+            ],
+            'primary_contact_mobile' => [
+                'heading' => 'Primary Contact Mobile',
+                'group' => 'primary_contact_details',
+                'mandatory' => false,
+                'is_text' => true,
+            ],
+            'primary_contact_whatsapp' => [
+                'heading' => 'Primary Contact WhatsApp',
+                'group' => 'primary_contact_details',
+                'mandatory' => false,
+                'is_text' => true,
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, array{label: string, columns: array<string, array{heading: string, group: string, mandatory: bool, is_text: bool}>}>
+     */
+    public function getExportColumnGroups(): array
+    {
+        $definitions = $this->getExportColumnDefinitions();
+
+        return [
+            'customer_details' => [
+                'label' => 'Customer Details',
+                'columns' => array_filter(
+                    $definitions,
+                    fn (array $definition): bool => $definition['group'] === 'customer_details'
+                ),
+            ],
+            'primary_contact_details' => [
+                'label' => 'Primary Contact Details',
+                'columns' => array_filter(
+                    $definitions,
+                    fn (array $definition): bool => $definition['group'] === 'primary_contact_details'
+                ),
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<int, mixed>  $requestedColumns
+     * @return array<int, string>
+     */
+    public function resolveExportColumns(array $requestedColumns): array
+    {
+        $definitions = $this->getExportColumnDefinitions();
+        $allowedKeys = array_keys($definitions);
+        $mandatoryKeys = array_keys(array_filter(
+            $definitions,
+            fn (array $definition): bool => $definition['mandatory'] === true
+        ));
+
+        foreach ($requestedColumns as $column) {
+            if (! is_string($column) || ! in_array($column, $allowedKeys, true)) {
+                throw ValidationException::withMessages([
+                    'columns' => ['One or more selected export columns are invalid.'],
+                ]);
+            }
+        }
+
+        $selectedSet = array_fill_keys($requestedColumns, true);
+        foreach ($mandatoryKeys as $mandatoryKey) {
+            $selectedSet[$mandatoryKey] = true;
+        }
+
+        $orderedColumns = $mandatoryKeys;
+        foreach ($allowedKeys as $key) {
+            if (! in_array($key, $mandatoryKeys, true) && isset($selectedSet[$key])) {
+                $orderedColumns[] = $key;
+            }
+        }
+
+        return $orderedColumns;
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @param  array<int, mixed>  $selectedColumns
+     */
+    public function exportCustomersToExcel(array $filters = [], array $selectedColumns = []): BinaryFileResponse
+    {
+        $definitions = $this->getExportColumnDefinitions();
+        $columns = $this->resolveExportColumns($selectedColumns);
+
+        $query = Customer::query()
+            ->select([
+                'customers.id',
+                'customers.customer_code',
+                'customers.name',
+                'customers.email',
+                'customers.industry_id',
+                'customers.customer_profile_grade_id',
+                'customers.website',
+                'customers.registered_country_id',
+                'customers.emirate',
+                'customers.google_map_link',
+                'customers.company_address',
+                'customers.sales_person_id',
+                'customers.login_enabled',
+                'customers.username',
+            ])
+            ->with([
+                'industry:id,name',
+                'profileGrade:id,name',
+                'country:id,name',
+                'salesPerson:id,email',
+                'primaryContact:id,customer_id,name,email,designation,landline,mobile,whatsapp',
+            ])
+            ->filter($filters)
+            ->sort($filters)
+            ->orderBy('customers.id', 'desc');
+
+        $timestamp = now((string) config('constants.timezone', config('app.timezone')))
+            ->format('Y-m-d_H-i-s');
+        $fileName = 'customers_export_' . $timestamp . '.xlsx';
+
+        return Excel::download(
+            new CustomerExport($query, $columns, $definitions),
+            $fileName
+        );
     }
 }

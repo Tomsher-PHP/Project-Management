@@ -32,6 +32,7 @@ return [
     ['name' => 'customer.edit',    'label' => 'Customer', 'sort_order' => 3040, 'default_checked' => false],
     ['name' => 'customer.delete',  'label' => 'Customer', 'sort_order' => 3060, 'default_checked' => false],
     ['name' => 'customer.restore', 'label' => 'Customer', 'sort_order' => 3080, 'default_checked' => false],
+    ['name' => 'customer.export',  'label' => 'Customer', 'sort_order' => 3090, 'default_checked' => false],
 
     // PROJECT
     ['name' => 'project.view_all_projects',     'label' => 'Project', 'sort_order' => 4000, 'default_checked' => false],
@@ -161,28 +162,6 @@ return [
     ['name' => 'meeting.edit',       'label' => 'Meeting', 'sort_order' => 14040, 'default_checked' => false],
     ['name' => 'meeting.delete',     'label' => 'Meeting', 'sort_order' => 14060, 'default_checked' => false],
 
-    // EXPENSE
-    ['name' => 'expense.view_all',   'label' => 'Expense', 'sort_order' => 15000, 'default_checked' => false],
-    ['name' => 'expense.view',       'label' => 'Expense', 'sort_order' => 15010, 'default_checked' => false],
-    ['name' => 'expense.create',     'label' => 'Expense', 'sort_order' => 15020, 'default_checked' => false],
-    ['name' => 'expense.edit',       'label' => 'Expense', 'sort_order' => 15030, 'default_checked' => false],
-    ['name' => 'expense.delete',     'label' => 'Expense', 'sort_order' => 15040, 'default_checked' => false],
-
-    // CHECK EXPENSE
-    ['name' => 'check_expense.view_all',   'label' => 'Check Expense', 'sort_order' => 15050, 'default_checked' => false],
-    ['name' => 'check_expense.view',       'label' => 'Check Expense', 'sort_order' => 15060, 'default_checked' => false],
-    ['name' => 'check_expense.create',     'label' => 'Check Expense', 'sort_order' => 15070, 'default_checked' => false],
-    ['name' => 'check_expense.edit',       'label' => 'Check Expense', 'sort_order' => 15080, 'default_checked' => false],
-    ['name' => 'check_expense.delete',     'label' => 'Check Expense', 'sort_order' => 15090, 'default_checked' => false],
-
-    // REIMBURSEMENT
-    ['name' => 'reimbursement.view_all',   'label' => 'Reimbursement', 'sort_order' => 15100, 'default_checked' => false],
-    ['name' => 'reimbursement.view',       'label' => 'Reimbursement', 'sort_order' => 15110, 'default_checked' => false],
-    ['name' => 'reimbursement.create',     'label' => 'Reimbursement', 'sort_order' => 15120, 'default_checked' => false],
-    ['name' => 'reimbursement.edit',       'label' => 'Reimbursement', 'sort_order' => 15130, 'default_checked' => false],
-    ['name' => 'reimbursement.status_change',       'label' => 'Reimbursement', 'sort_order' => 15140, 'default_checked' => false],
-    ['name' => 'reimbursement.delete',     'label' => 'Reimbursement', 'sort_order' => 15150, 'default_checked' => false],
-
     // BROADCAST
     ['name' => 'broadcast.view',          'label' => 'Broadcast', 'sort_order' => 15210, 'default_checked' => false],
     ['name' => 'broadcast.create',        'label' => 'Broadcast', 'sort_order' => 15220, 'default_checked' => false],
@@ -220,6 +199,10 @@ return [
     ['name' => 'reports.time_tracking_view',   'label' => 'Reports - Time Tracking', 'sort_order' => 30000, 'default_checked' => true],
     ['name' => 'reports.time_tracking_export', 'label' => 'Reports - Time Tracking', 'sort_order' => 30020, 'default_checked' => false],
 
+    // BREAK WORK REPORT
+    ['name' => 'reports.break_work_view',   'label' => 'Reports - Break Work', 'sort_order' => 30030, 'default_checked' => true],
+    ['name' => 'reports.break_work_export', 'label' => 'Reports - Break Work', 'sort_order' => 30040, 'default_checked' => false],
+
     // DAILY TIME REPORT
     ['name' => 'reports.daily_time_view',   'label' => 'Reports - Daily Time', 'sort_order' => 31000, 'default_checked' => true],
     ['name' => 'reports.daily_time_export', 'label' => 'Reports - Daily Time', 'sort_order' => 31020, 'default_checked' => false],
@@ -243,6 +226,10 @@ return [
     // TASK REPORT
     ['name' => 'reports.task_view',   'label' => 'Reports - Task', 'sort_order' => 36000, 'default_checked' => false],
     ['name' => 'reports.task_export', 'label' => 'Reports - Task', 'sort_order' => 36020, 'default_checked' => false],
+
+    // Leave Reports
+    ['name' => 'reports.leave_balance_view',   'label' => 'Reports - Leave Balance', 'sort_order' => 37000, 'default_checked' => false],
+    ['name' => 'reports.leave_balance_export', 'label' => 'Reports - Leave Balance', 'sort_order' => 37020, 'default_checked' => false],
 
     //======================================================================
     // Settings Modules Start
@@ -328,12 +315,6 @@ return [
     ['name' => 'leave_types.create', 'label' => 'Settings - Leave Types', 'sort_order' => 68020, 'default_checked' => false],
     ['name' => 'leave_types.edit',   'label' => 'Settings - Leave Types', 'sort_order' => 68040, 'default_checked' => false],
     ['name' => 'leave_types.delete', 'label' => 'Settings - Leave Types', 'sort_order' => 68060, 'default_checked' => false],
-
-    // Company Expenses
-    ['name' => 'company_expenses.view',   'label' => 'Settings - Company Expenses', 'sort_order' => 69000, 'default_checked' => false],
-    ['name' => 'company_expenses.create', 'label' => 'Settings - Company Expenses', 'sort_order' => 69020, 'default_checked' => false],
-    ['name' => 'company_expenses.edit',   'label' => 'Settings - Company Expenses', 'sort_order' => 69040, 'default_checked' => false],
-    ['name' => 'company_expenses.delete', 'label' => 'Settings - Company Expenses', 'sort_order' => 69060, 'default_checked' => false],
 
     // Server & Hosting
     ['name' => 'server_hosting.view',   'label' => 'Settings - Server & Hosting', 'sort_order' => 69100, 'default_checked' => false],
