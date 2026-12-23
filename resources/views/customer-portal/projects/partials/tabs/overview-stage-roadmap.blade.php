@@ -13,35 +13,28 @@
             <div class="flex flex-wrap items-center gap-2.5">
                 <h4 class="text-base font-bold text-bgray-900 dark:text-white">Project Roadmap</h4>
                 @if (!empty($summary['template_name']))
-                    <span class="inline-flex items-center rounded-full bg-bgray-100 px-2.5 py-0.5 text-xs font-semibold text-bgray-700 dark:bg-darkblack-600 dark:text-bgray-200">
+                    <span class="inline-flex items-center rounded-full bg-bgray-100 px-2.5 py-0.5 text-xs font-semibold text-bgray-700 dark:bg-darkblack-600 dark:text-bgray-300">
                         {{ $summary['template_name'] }}
                     </span>
                 @endif
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-                <span class="inline-flex items-center rounded-full bg-bgray-100 px-2.5 py-1 text-xs font-medium text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50">
+                <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium text-bgray-700 dark:text-bgray-50">
                     {{ $summary['completed_count'] ?? 0 }}/{{ $nonSkippedTotal }} Completed
                 </span>
 
                 @if (($summary['skipped_count'] ?? 0) > 0)
-                    <span class="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 dark:bg-amber-900/20 dark:text-amber-300">
+                    <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-600">
                         {{ $summary['skipped_count'] }} Skipped
                     </span>
                 @endif
 
-                <span class="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-900/20 dark:text-blue-300">
+                <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold text-blue-700 dark:text-blue-700">
                     {{ $summary['completion_percentage'] ?? 0 }}%
                 </span>
 
-                <button
-                    type="button"
-                    class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-bgray-200 bg-white text-bgray-700 transition hover:bg-bgray-100 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-200 dark:hover:bg-darkblack-500"
-                    data-cp-roadmap-toggle
-                    aria-expanded="true"
-                    title="Collapse or expand roadmap"
-                    aria-label="Collapse or expand roadmap"
-                >
+                <button type="button" class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-bgray-200 bg-white text-bgray-700 transition hover:bg-bgray-100 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-200 dark:hover:bg-darkblack-500" data-cp-roadmap-toggle aria-expanded="true" title="Collapse or expand roadmap" aria-label="Collapse or expand roadmap">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 transition-transform duration-200" data-cp-roadmap-toggle-icon fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
                     </svg>
@@ -79,12 +72,7 @@
                         };
                     @endphp
 
-                    <div
-                        class="relative flex flex-1 flex-col items-center {{ !$isLast ? 'min-w-[130px] sm:min-w-[150px]' : 'min-w-[110px]' }}"
-                        data-cp-roadmap-stage
-                        data-stage-status="{{ $status }}"
-                        data-is-current="{{ $isCurrent ? '1' : '0' }}"
-                    >
+                    <div class="relative flex flex-1 flex-col items-center {{ !$isLast ? 'min-w-[130px] sm:min-w-[150px]' : 'min-w-[110px]' }}" data-cp-roadmap-stage data-stage-status="{{ $status }}" data-is-current="{{ $isCurrent ? '1' : '0' }}">
                         @if (!$isLast)
                             <div class="absolute top-4 left-[50%] z-0 h-0.5 w-full transition-colors duration-200 {{ $lineClass }}"></div>
                         @endif
