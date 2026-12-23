@@ -93,7 +93,6 @@ return [
             'project_flow',
             'priority',
             'status_id',
-            'project_stage_id',
             'start_date',
             'end_date',
             'customer_end_date',

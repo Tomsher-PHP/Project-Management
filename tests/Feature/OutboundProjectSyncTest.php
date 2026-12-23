@@ -10,12 +10,16 @@ use App\Models\DataSyncOutboundConnection;
 use App\Models\DataSyncOutboundHistory;
 use App\Models\Project;
 use App\Models\ProjectCategory;
+use App\Models\ProjectStage;
 use App\Models\ProjectStatus;
+use App\Models\StageTemplate;
+use App\Models\StageTemplateItem;
 use App\Models\Technology;
 use App\Models\User;
 use App\Services\DataSync\OutboundDataSyncService;
 use App\Services\DataSync\OutboundPayloadService;
 use App\Services\ProjectServices;
+use App\Services\ProjectStageRoadmapService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
@@ -803,6 +807,142 @@ class OutboundProjectSyncTest extends TestCase
 
         $history = DataSyncOutboundHistory::where('outbound_api_id', $techApi->id)
             ->where('entity_id', $tech->id)
+            ->first();
+
+        $this->assertNotNull($history);
+        Queue::assertPushed(SendOutboundApiJob::class, fn ($job) => $job->historyId === $history->id);
+    }
+
+    /**
+     * 17. Outbound project payloads exclude stage_code and internal stage/template fields.
+     */
+    public function test_17_outbound_project_payloads_exclude_stage_fields(): void
+    {
+        $stage = ProjectStage::create([
+            'name' => 'Internal Stage',
+            'code' => '881001',
+            'color' => '#3B82F6',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+
+        $template = StageTemplate::create([
+            'name' => 'Internal Template',
+            'is_active' => true,
+            'is_default' => false,
+        ]);
+
+        $project = $this->createProject([
+            'project_code' => 'PRJ-STAGE-EXCLUDED',
+            'project_stage_id' => $stage->id,
+            'stage_template_id' => $template->id,
+            'stage_template_name' => $template->name,
+        ], mapped: true);
+
+        $payloadService = app(OutboundPayloadService::class);
+
+        foreach (['create', 'update', 'status_update'] as $operation) {
+            $payload = $payloadService->buildPayload('projects', $operation, $project, $this->connection);
+            $data = $payload['data'] ?? $payload;
+
+            $this->assertArrayNotHasKey('stage_code', $data, "Operation {$operation} should not include stage_code");
+            $this->assertArrayNotHasKey('stage_name', $data, "Operation {$operation} should not include stage_name");
+            $this->assertArrayNotHasKey('stage_template_id', $data, "Operation {$operation} should not include stage_template_id");
+            $this->assertArrayNotHasKey('stage_template_name', $data, "Operation {$operation} should not include stage_template_name");
+        }
+    }
+
+    /**
+     * 18. Stage-only changes do not trigger outbound synchronization.
+     */
+    public function test_18_stage_only_changes_do_not_trigger_outbound_sync(): void
+    {
+        Queue::fake([SendOutboundApiJob::class]);
+
+        $this->connection->apis()->create([
+            'module' => 'projects',
+            'operation' => 'update',
+            'method' => 'POST',
+            'endpoint' => '/projects/update',
+            'is_active' => true,
+        ]);
+        $this->connection->apis()->create([
+            'module' => 'projects',
+            'operation' => 'status_update',
+            'method' => 'POST',
+            'endpoint' => '/projects/status-update',
+            'is_active' => true,
+        ]);
+
+        $stageA = ProjectStage::create([
+            'name' => 'Stage A',
+            'code' => '881002',
+            'color' => '#10B981',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+        $stageB = ProjectStage::create([
+            'name' => 'Stage B',
+            'code' => '881003',
+            'color' => '#F59E0B',
+            'sort_order' => 2,
+            'is_active' => true,
+        ]);
+
+        $project = $this->createProject([
+            'project_code' => 'PRJ-STAGE-ONLY',
+            'project_stage_id' => $stageA->id,
+        ], mapped: true);
+
+        $project->update(['project_stage_id' => $stageB->id]);
+
+        $this->assertSame(0, DataSyncOutboundHistory::count());
+        Queue::assertNothingPushed();
+    }
+
+    /**
+     * 19. Template allocation and replacement do not trigger outbound synchronization, while other changes do.
+     */
+    public function test_19_template_allocation_and_replacement_do_not_trigger_outbound_sync(): void
+    {
+        Queue::fake([SendOutboundApiJob::class]);
+
+        $updateApi = $this->connection->apis()->create([
+            'module' => 'projects',
+            'operation' => 'update',
+            'method' => 'POST',
+            'endpoint' => '/projects/update',
+            'is_active' => true,
+        ]);
+
+        $stage = ProjectStage::create([
+            'name' => 'Roadmap Stage',
+            'code' => '881004',
+            'color' => '#6366F1',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+
+        $template1 = StageTemplate::create(['name' => 'Template 1', 'is_active' => true, 'is_default' => false]);
+        StageTemplateItem::create(['stage_template_id' => $template1->id, 'project_stage_id' => $stage->id, 'sort_order' => 1]);
+
+        $template2 = StageTemplate::create(['name' => 'Template 2', 'is_active' => true, 'is_default' => false]);
+        StageTemplateItem::create(['stage_template_id' => $template2->id, 'project_stage_id' => $stage->id, 'sort_order' => 1]);
+
+        $project = $this->createProject(['project_code' => 'PRJ-TEMPLATE-SYNC'], mapped: true);
+
+        $roadmapService = app(ProjectStageRoadmapService::class);
+        $roadmapService->allocateTemplate($project, $template1->id);
+        $roadmapService->replaceTemplate($project->fresh(), $template2->id);
+
+        $this->assertSame(0, DataSyncOutboundHistory::count());
+        Queue::assertNothingPushed();
+
+        // Other relevant project changes continue to trigger outbound synchronization
+        $project->fresh()->update(['name' => 'Updated Project Name After Template']);
+
+        $history = DataSyncOutboundHistory::where('outbound_api_id', $updateApi->id)
+            ->where('entity_id', $project->id)
             ->first();
 
         $this->assertNotNull($history);

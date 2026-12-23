@@ -54,22 +54,30 @@ class ProjectStatusAndStageChangeDateTest extends TestCase
             'status_id' => $openStatus->id,
             'project_stage_id' => $planningStage->id,
         ]);
+        $project->timestamps = false;
+        $project->forceFill(['created_at' => '2026-10-10 10:00:00'])->save();
 
-        ProjectStatusHistory::create([
+        $statusHistory = ProjectStatusHistory::create([
             'project_id' => $project->id,
             'from_status_id' => null,
             'status_id' => $openStatus->id,
             'added_by' => $user->id,
             'added_at' => '2026-10-10 10:00:00',
         ]);
+        \Illuminate\Support\Facades\DB::table('project_status_histories')
+            ->where('project_id', $project->id)
+            ->update(['added_at' => '2026-10-10 10:00:00']);
 
-        ProjectStageHistory::create([
+        $stageHistory = ProjectStageHistory::create([
             'project_id' => $project->id,
             'from_stage_id' => null,
             'project_stage_id' => $planningStage->id,
             'added_by' => $user->id,
             'added_at' => '2026-10-10 10:00:00',
         ]);
+        \Illuminate\Support\Facades\DB::table('project_stage_histories')
+            ->where('project_id', $project->id)
+            ->update(['added_at' => '2026-10-10 10:00:00']);
 
         // 06/12/2026 (Dec 6, 2026) is after 10/10/2026 and must succeed (not be parsed as June 12)
         $this->actingAs($user)
