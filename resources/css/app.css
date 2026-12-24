@@ -207,16 +207,22 @@
     margin-bottom: 0.5rem;
 }
 
-.pms-rich-text.ql-editor ul {
+.pms-rich-text.ql-editor ul > li,
+.pms-rich-text.ql-editor li[data-list="bullet"] {
     list-style-type: disc;
 }
 
-.pms-rich-text.ql-editor ol {
+.pms-rich-text.ql-editor ol > li:not([data-list]),
+.pms-rich-text.ql-editor li[data-list="ordered"] {
     list-style-type: decimal;
 }
 
 .pms-rich-text.ql-editor li {
     display: list-item;
+    padding-left: 0;
+}
+
+.pms-rich-text.ql-editor li[class*="ql-indent-"]:not(.ql-direction-rtl) {
     padding-left: 0;
 }
 
@@ -242,14 +248,6 @@
 
 .pms-rich-text.ql-editor ul li.ql-indent-2 {
     list-style-type: square;
-}
-
-.pms-rich-text.ql-editor ol li.ql-indent-1 {
-    list-style-type: lower-alpha;
-}
-
-.pms-rich-text.ql-editor ol li.ql-indent-2 {
-    list-style-type: lower-roman;
 }
 
 .pms-rich-text.ql-editor blockquote {
