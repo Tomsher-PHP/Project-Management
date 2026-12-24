@@ -20,7 +20,13 @@ class UserRestoreController extends Controller
     {
         $perPage = $request->input('per_page', config('constants.per_page_count'));
 
-        $users = $userRestoreService->getDeletedUsers($perPage);
+        $sortParams = $request->all();
+        if (! $request->filled('sort_by')) {
+            $sortParams['sort_by'] = 'name';
+            $sortParams['sort_dir'] = 'asc';
+        }
+
+        $users = $userRestoreService->getDeletedUsers($perPage, $sortParams);
 
         return view('users.restore.index', compact('users', 'perPage'));
     }

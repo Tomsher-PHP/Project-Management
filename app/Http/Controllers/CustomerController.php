@@ -28,9 +28,15 @@ class CustomerController extends Controller
     {
         $perPage = $request->input('per_page', config('constants.per_page_count'));
 
+        $sortParams = $request->all();
+        if (! $request->filled('sort_by')) {
+            $sortParams['sort_by'] = 'name';
+            $sortParams['sort_dir'] = 'asc';
+        }
+
         $customers = Customer::with(['industry', 'country', 'salesPerson'])
             ->filter($request->all())
-            ->sort($request->all())
+            ->sort($sortParams)
             ->orderBy('customers.id', 'desc')
             ->paginate($perPage)
             ->withQueryString();
