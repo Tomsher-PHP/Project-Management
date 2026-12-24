@@ -45,7 +45,13 @@ class UserController extends Controller
     {
         $perPage = $request->input('per_page', config('constants.per_page_count'));
 
-        $users = $this->service->getUsersListingQuery(auth()->user(), $request->all())
+        $filters = $request->all();
+        if (! $request->filled('sort_by')) {
+            $filters['sort_by'] = 'name';
+            $filters['sort_dir'] = 'asc';
+        }
+
+        $users = $this->service->getUsersListingQuery(auth()->user(), $filters)
             ->with([
                 'details',
                 'details.department',
