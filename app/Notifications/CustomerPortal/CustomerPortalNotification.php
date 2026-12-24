@@ -234,6 +234,20 @@ class CustomerPortalNotification extends Notification implements ShouldQueue
             ];
         }
 
+        if (filled($data['previous_stage_name'] ?? null)) {
+            $details[] = [
+                'label' => 'Previous Stage',
+                'value' => (string) $data['previous_stage_name'],
+            ];
+        }
+
+        if (filled($data['new_stage_name'] ?? null)) {
+            $details[] = [
+                'label' => 'New Stage',
+                'value' => (string) $data['new_stage_name'],
+            ];
+        }
+
         return $details;
     }
 

@@ -545,9 +545,9 @@ class ProjectServices
         });
     }
 
-    public function updateStage(Project $project, ?int $projectStageId, ?string $changeDate = null, ?string $remarks = null, ?User $actor = null): Project
+    public function updateStage(Project $project, ?int $projectStageId, ?string $changeDate = null, ?string $remarks = null, ?User $actor = null, bool $dispatchCustomerNotification = true): Project
     {
-        return DB::transaction(function () use ($project, $projectStageId, $changeDate, $remarks, $actor) {
+        return DB::transaction(function () use ($project, $projectStageId, $changeDate, $remarks, $actor, $dispatchCustomerNotification) {
             $actor = $actor ?? auth()->user();
 
             $lockedProject = Project::query()
@@ -576,7 +576,7 @@ class ProjectServices
                     $masterStageNames = ProjectStage::withTrashed()
                         ->whereIn('id', array_filter([$fromStageId, $projectStageId]))
                         ->pluck('name', 'id');
-                    $stageNames = $masterStageNames->merge($stageNames);
+                    $stageNames = $stageNames->union($masterStageNames);
                 }
 
                 $lockedProject->update([
@@ -586,7 +586,7 @@ class ProjectServices
 
                 $historyAddedAt = $this->resolveHistoryAddedAt($changeDate);
 
-                ProjectStageHistory::create([
+                $stageHistory = ProjectStageHistory::create([
                     'project_id' => $lockedProject->id,
                     'from_stage_id' => $fromStageId,
                     'stage_id' => $projectStageId,
@@ -595,11 +595,11 @@ class ProjectServices
                     'remarks' => blank($remarks) ? null : $remarks,
                 ]);
 
-                if ($actor) {
-                    $updatedProject = $lockedProject->fresh();
-                    $fromName = $fromStageId ? $stageNames->get($fromStageId, 'Unknown') : 'Not Started';
-                    $toName = $projectStageId ? $stageNames->get($projectStageId, 'Unknown') : 'Not Started';
+                $updatedProject = $lockedProject->fresh();
+                $fromName = $fromStageId ? $stageNames->get($fromStageId, 'Unknown') : 'Not Started';
+                $toName = $projectStageId ? $stageNames->get($projectStageId, 'Unknown') : 'Not Started';
 
+                if ($actor) {
                     DB::afterCommit(function () use ($updatedProject, $actor, $fromName, $toName) {
                         $this->notificationService->notifyProjectStageChanged(
                             $updatedProject,
@@ -608,6 +608,22 @@ class ProjectServices
                             $toName
                         );
                     });
+                }
+
+                if ($dispatchCustomerNotification && $updatedProject) {
+                    $this->dispatchCustomerPortalNotification(
+                        (int) $updatedProject->id,
+                        CustomerNotification::TYPE_PROJECT_STAGE_CHANGED,
+                        fn(CustomerProjectNotificationService $service) => $service->notifyProjectStageChanged(
+                            $updatedProject,
+                            $fromStageId ? (int) $fromStageId : null,
+                            $projectStageId !== null ? (int) $projectStageId : null,
+                            (string) $fromName,
+                            (string) $toName,
+                            (int) $stageHistory->id,
+                            $updatedProject->customer_id ? (int) $updatedProject->customer_id : null
+                        )
+                    );
                 }
             }
 

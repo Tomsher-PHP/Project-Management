@@ -566,159 +566,159 @@ Route::middleware([
 
 
     // Project SMO Management
-Route::prefix('projects/{project}/smo')
-    ->name('projects.smo.')
-    ->middleware([
-        'permission.type:project.view',
-        'can:view,project',
-        'can:project_smo.view',
-    ])
-    ->group(function () {
+    Route::prefix('projects/{project}/smo')
+        ->name('projects.smo.')
+        ->middleware([
+            'permission.type:project.view',
+            'can:view,project',
+            'can:project_smo.view',
+        ])
+        ->group(function () {
 
-        // SMO Settings and Content Configuration
-        Route::middleware([
-            'permission.type:project.edit',
-            'can:update,project',
-        ])->group(function () {
+            // SMO Settings and Content Configuration
+            Route::middleware([
+                'permission.type:project.edit',
+                'can:update,project',
+            ])->group(function () {
 
-            // SMO General Settings
-            Route::put(
-                'settings',
-                [ProjectSmoSettingController::class, 'update']
-            )
-                ->middleware('can:project_smo.manage_settings')
-                ->name('settings.update');
+                // SMO General Settings
+                Route::put(
+                    'settings',
+                    [ProjectSmoSettingController::class, 'update']
+                )
+                    ->middleware('can:project_smo.manage_settings')
+                    ->name('settings.update');
 
 
-            // Content Configuration and Additional Requirements
-            Route::middleware('can:project_smo.manage_configurations')
+                // Content Configuration and Additional Requirements
+                Route::middleware('can:project_smo.manage_configurations')
+                    ->group(function () {
+
+                        // Create Content Configuration
+                        Route::post(
+                            'configurations',
+                            [ProjectSmoContentConfigurationController::class, 'store']
+                        )->name('configurations.store');
+
+                        // Update Content Configuration
+                        Route::patch(
+                            'configurations/{configuration}',
+                            [ProjectSmoContentConfigurationController::class, 'update']
+                        )->name('configurations.update');
+
+                        // Delete Content Configuration
+                        Route::delete(
+                            'configurations/{configuration}',
+                            [ProjectSmoContentConfigurationController::class, 'destroy']
+                        )->name('configurations.destroy');
+
+
+                        // Additional Posting Requirements
+                        Route::prefix('additional-requirements')
+                            ->name('additional.')
+                            ->group(function () {
+
+                                // Create Additional Requirement
+                                Route::post(
+                                    '/',
+                                    [ProjectSmoAdditionalRequirementController::class, 'store']
+                                )->name('store');
+
+                                // Update Additional Requirement
+                                Route::patch(
+                                    '{requirement}',
+                                    [ProjectSmoAdditionalRequirementController::class, 'update']
+                                )->name('update');
+
+                                // Cancel Additional Requirement
+                                Route::patch(
+                                    '{requirement}/cancel',
+                                    [ProjectSmoAdditionalRequirementController::class, 'cancel']
+                                )->name('cancel');
+                            });
+                    });
+            });
+
+
+            // SMO Content Calendar
+            Route::prefix('calendar')
+                ->name('calendar.')
                 ->group(function () {
 
-                    // Create Content Configuration
-                    Route::post(
-                        'configurations',
-                        [ProjectSmoContentConfigurationController::class, 'store']
-                    )->name('configurations.store');
+                    // View Content Calendar
+                    Route::get(
+                        '/',
+                        [ProjectSmoCalendarController::class, 'index']
+                    )->name('index');
 
-                    // Update Content Configuration
+
+                    // Calendar Configuration Management
+                    Route::middleware([
+                        'permission.type:project.edit',
+                        'can:update,project',
+                        'can:project_smo.manage_configurations',
+                    ])->group(function () {
+
+                        // Generate / Synchronize Posting Allocations
+                        Route::post(
+                            'sync',
+                            [ProjectSmoCalendarController::class, 'sync']
+                        )->name('sync');
+
+                        // Create Single-Date Content Configuration
+                        Route::post(
+                            'allocations',
+                            [ProjectSmoCalendarAllocationController::class, 'store']
+                        )->name('allocations.store');
+                    });
+
+
+                    // Create / Update Post Details
                     Route::patch(
-                        'configurations/{configuration}',
-                        [ProjectSmoContentConfigurationController::class, 'update']
-                    )->name('configurations.update');
+                        'posts/{post}',
+                        [ProjectSmoCalendarController::class, 'update']
+                    )->name('posts.update');
 
-                    // Delete Content Configuration
+                    // Download Post Attachment
+                    Route::get(
+                        'posts/{post}/attachments/{attachment}',
+                        [ProjectSmoCalendarController::class, 'attachment']
+                    )->name('posts.attachments.download');
+                });
+
+
+            // SMO Posts Management
+            Route::prefix('posts')
+                ->name('posts.')
+                ->group(function () {
+
+                    // View Created Posts
+                    Route::get(
+                        '/',
+                        [ProjectSmoPostsController::class, 'index']
+                    )->name('index');
+
+                    // Delete Created Post
                     Route::delete(
-                        'configurations/{configuration}',
-                        [ProjectSmoContentConfigurationController::class, 'destroy']
-                    )->name('configurations.destroy');
+                        '{post}',
+                        [ProjectSmoPostsController::class, 'destroy']
+                    )->name('destroy');
 
-
-                    // Additional Posting Requirements
-                    Route::prefix('additional-requirements')
-                        ->name('additional.')
-                        ->group(function () {
-
-                            // Create Additional Requirement
-                            Route::post(
-                                '/',
-                                [ProjectSmoAdditionalRequirementController::class, 'store']
-                            )->name('store');
-
-                            // Update Additional Requirement
-                            Route::patch(
-                                '{requirement}',
-                                [ProjectSmoAdditionalRequirementController::class, 'update']
-                            )->name('update');
-
-                            // Cancel Additional Requirement
-                            Route::patch(
-                                '{requirement}/cancel',
-                                [ProjectSmoAdditionalRequirementController::class, 'cancel']
-                            )->name('cancel');
-                        });
+                    // Manually Change Post Status
+                    Route::patch(
+                        '{post}/workflow',
+                        [ProjectSmoWorkflowController::class, 'update']
+                    )->name('workflow');
                 });
+
+
+            // SMO History
+            // Status History and Requirement Change History
+            Route::get(
+                'history',
+                [ProjectSmoHistoryController::class, 'index']
+            )->name('history.index');
         });
-
-
-        // SMO Content Calendar
-        Route::prefix('calendar')
-            ->name('calendar.')
-            ->group(function () {
-
-                // View Content Calendar
-                Route::get(
-                    '/',
-                    [ProjectSmoCalendarController::class, 'index']
-                )->name('index');
-
-
-                // Calendar Configuration Management
-                Route::middleware([
-                    'permission.type:project.edit',
-                    'can:update,project',
-                    'can:project_smo.manage_configurations',
-                ])->group(function () {
-
-                    // Generate / Synchronize Posting Allocations
-                    Route::post(
-                        'sync',
-                        [ProjectSmoCalendarController::class, 'sync']
-                    )->name('sync');
-
-                    // Create Single-Date Content Configuration
-                    Route::post(
-                        'allocations',
-                        [ProjectSmoCalendarAllocationController::class, 'store']
-                    )->name('allocations.store');
-                });
-
-
-                // Create / Update Post Details
-                Route::patch(
-                    'posts/{post}',
-                    [ProjectSmoCalendarController::class, 'update']
-                )->name('posts.update');
-
-                // Download Post Attachment
-                Route::get(
-                    'posts/{post}/attachments/{attachment}',
-                    [ProjectSmoCalendarController::class, 'attachment']
-                )->name('posts.attachments.download');
-            });
-
-
-        // SMO Posts Management
-        Route::prefix('posts')
-            ->name('posts.')
-            ->group(function () {
-
-                // View Created Posts
-                Route::get(
-                    '/',
-                    [ProjectSmoPostsController::class, 'index']
-                )->name('index');
-
-                // Delete Created Post
-                Route::delete(
-                    '{post}',
-                    [ProjectSmoPostsController::class, 'destroy']
-                )->name('destroy');
-
-                // Manually Change Post Status
-                Route::patch(
-                    '{post}/workflow',
-                    [ProjectSmoWorkflowController::class, 'update']
-                )->name('workflow');
-            });
-
-
-        // SMO History
-        // Status History and Requirement Change History
-        Route::get(
-            'history',
-            [ProjectSmoHistoryController::class, 'index']
-        )->name('history.index');
-    });
 
     Route::get('/daily-work-report/preview', DailyWorkReportPreviewController::class)->middleware(['auth'])->name('daily-work-report.preview');
 

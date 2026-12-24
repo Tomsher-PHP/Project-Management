@@ -43,6 +43,7 @@ return [
                 'ticket.reopened' => true,
                 'project.published' => true,
                 'project.status_changed' => true,
+                'project.stage_changed' => true,
             ],
         ],
     ],
