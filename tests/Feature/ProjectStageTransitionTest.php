@@ -241,40 +241,45 @@ class ProjectStageTransitionTest extends TestCase
             ->assertJsonValidationErrors(['project_stage_id']);
     }
 
-    public function test_legacy_project_without_roadmap_retains_existing_stage_workflow(): void
+    public function test_project_without_stage_template_cannot_change_stage(): void
     {
         $data = $this->seedRoadmapProject();
         $user = $this->createUserWithPermissions(['project.view', 'project.view_all_projects', 'project.edit']);
         $today = now(config('constants.timezone'))->toDateString();
 
-        $legacyProject = Project::create([
+        $unassignedProject = Project::create([
             'project_code' => Project::generateProjectCode(),
-            'name' => 'Legacy Project',
+            'name' => 'Unassigned Stage Template Project',
             'customer_id' => $data['customer']->id,
             'project_flow' => 'linear',
             'priority' => 'medium',
             'status_id' => $data['status']->id,
-            'project_stage_id' => $data['stage1']->id,
+            'project_stage_id' => null,
+            'stage_template_id' => null,
         ]);
 
-        // Can move to any master stage without mandatory remarks
+        // Cannot move to any stage when no stage template/roadmap is assigned
         $this->actingAs($user)
-            ->patchJson(route('projects.updateProjectStage', $legacyProject), [
+            ->patchJson(route('projects.updateProjectStage', $unassignedProject), [
                 'project_stage_id' => $data['outsideStage']->id,
                 'change_date' => $today,
             ])
-            ->assertOk();
+            ->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonValidationErrors(['project_stage_id']);
 
-        $this->assertSame($data['outsideStage']->id, $legacyProject->fresh()->project_stage_id);
+        $this->assertNull($unassignedProject->fresh()->project_stage_id);
+        $this->assertSame(0, $unassignedProject->stageHistories()->count());
 
-        // Can reset to NULL
+        // Project detail page does not render stage dropdown or stage timeline when unassigned
         $this->actingAs($user)
-            ->patchJson(route('projects.updateProjectStage', $legacyProject), [
-                'project_stage_id' => null,
-                'change_date' => $today,
-            ])
-            ->assertOk();
+            ->get(route('projects.edit', $unassignedProject))
+            ->assertOk()
+            ->assertDontSee('data-field="project_stage_id"', false);
 
-        $this->assertNull($legacyProject->fresh()->project_stage_id);
+        $this->actingAs($user)
+            ->getJson(route('projects.tabs.show', ['project' => $unassignedProject, 'tab' => 'history']))
+            ->assertOk()
+            ->assertDontSee('Stage Timeline');
     }
 }

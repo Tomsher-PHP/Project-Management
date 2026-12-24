@@ -3,7 +3,9 @@
     $isProtectedSystemProject = (bool) $project->is_system;
     $canCustomerEndDate = auth()->user()->can('project.customer_end_date');
     $canChangeProjectStatus = !$isDeletedProject && !$isProtectedSystemProject && auth()->user()->can('project.status_change');
-    $canChangeProjectStage = !$isDeletedProject && !$isProtectedSystemProject && auth()->user()->can('project.edit');
+    $hasStageRoadmap = $hasStageRoadmap ?? $project->stageRoadmaps->isNotEmpty();
+    $hasAssignedStageTemplate = $hasAssignedStageTemplate ?? ($project->stage_template_id !== null || $hasStageRoadmap);
+    $canChangeProjectStage = !$isDeletedProject && !$isProtectedSystemProject && $hasAssignedStageTemplate && auth()->user()->can('project.edit');
     $canEditProject = !$isDeletedProject && !$isProtectedSystemProject && auth()->user()->can('project.edit');
     $canAddProjectPayment = !$isDeletedProject && !$isProtectedSystemProject && auth()->user()->can('project.add_payment_status');
     $canViewProjectPayment = auth()->user()->can('project.view_payment_status');
@@ -136,6 +138,7 @@
                 @endif
             </div>
 
+            @if ($hasAssignedStageTemplate || $project->project_stage_id !== null)
             <div class="flex items-center gap-2">
                 @php
                     $headerStageName = $currentStageName ?? ($project->projectStage->name ?? 'Not Started');
@@ -185,6 +188,7 @@
                     </span>
                 @endif
             </div>
+            @endif
 
             @if ($project->is_linear && ($canAddProjectPayment || $canViewProjectPayment))
                 <div class="flex items-center gap-2">

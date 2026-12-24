@@ -354,6 +354,16 @@ class ProjectController extends Controller
             ], Response::HTTP_FORBIDDEN);
         }
 
+        if (! $this->hasAssignedStageTemplate($project)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Stage cannot be changed because no stage template is assigned to this project.',
+                'errors' => [
+                    'project_stage_id' => ['Stage cannot be changed because no stage template is assigned to this project.'],
+                ],
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
         $request->merge([
             'project_stage_id' => $request->filled('project_stage_id') ? $request->input('project_stage_id') : null,
         ]);
@@ -681,6 +691,7 @@ class ProjectController extends Controller
 
         $canChangeProjectStage = !$project->trashed()
             && !$project->is_system
+            && $this->hasAssignedStageTemplate($project)
             && (auth()->user()?->can('project.edit') ?? false);
 
         $stageChangeMinDate = $this->projectServices->getLatestProjectStageChangeDate($project);
@@ -1054,6 +1065,8 @@ class ProjectController extends Controller
                 ->values();
         }
 
+        $showStageHistory = $this->hasAssignedStageTemplate($project) || $stageHistory->isNotEmpty();
+
         return view('projects.partials.tabs.history', compact(
             'project',
             'statusHistory',
@@ -1062,8 +1075,17 @@ class ProjectController extends Controller
             'currentStage',
             'projectTrackings',
             'timelineHistory',
-            'showTimelineHistory'
+            'showTimelineHistory',
+            'showStageHistory'
         ))->render();
+    }
+
+    private function hasAssignedStageTemplate(Project $project): bool
+    {
+        return $project->stage_template_id !== null
+            || ($project->relationLoaded('stageRoadmaps')
+                ? $project->stageRoadmaps->isNotEmpty()
+                : $project->stageRoadmaps()->exists());
     }
 
     public function renderTimelinesTab(Project $project): string

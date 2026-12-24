@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Project;
 use App\Models\ProjectStage;
 use App\Models\ProjectStageHistory;
+use App\Models\ProjectStageRoadmap;
 use App\Models\ProjectStatus;
 use App\Models\ProjectStatusHistory;
 use App\Models\User;
@@ -53,6 +54,20 @@ class ProjectStatusAndStageChangeDateTest extends TestCase
         $project = Project::factory()->create([
             'status_id' => $openStatus->id,
             'project_stage_id' => $planningStage->id,
+        ]);
+        ProjectStageRoadmap::create([
+            'project_id' => $project->id,
+            'project_stage_id' => $planningStage->id,
+            'stage_name' => $planningStage->name,
+            'stage_color' => $planningStage->color,
+            'sort_order' => 1,
+        ]);
+        ProjectStageRoadmap::create([
+            'project_id' => $project->id,
+            'project_stage_id' => $executionStage->id,
+            'stage_name' => $executionStage->name,
+            'stage_color' => $executionStage->color,
+            'sort_order' => 2,
         ]);
         $project->timestamps = false;
         $project->forceFill(['created_at' => '2026-10-10 10:00:00'])->save();

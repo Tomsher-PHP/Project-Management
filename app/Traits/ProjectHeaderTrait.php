@@ -47,6 +47,7 @@ trait ProjectHeaderTrait
 
         $roadmapItems = $project->stageRoadmaps->sortBy('sort_order')->values();
         $hasStageRoadmap = $roadmapItems->isNotEmpty();
+        $hasAssignedStageTemplate = $project->stage_template_id !== null || $hasStageRoadmap;
 
         if ($hasStageRoadmap) {
             $roadmapService = app(ProjectStageRoadmapService::class);
@@ -79,7 +80,7 @@ trait ProjectHeaderTrait
         } else {
             $currentStageName = $project->projectStage?->name ?? 'Not Started';
             $currentStageColor = $project->projectStage?->color ?: '#9CA3AF';
-            $projectStages = ProjectStage::forForm($selectedStageId, ['order_by' => 'sort_order'])->get();
+            $projectStages = collect();
         }
 
         $projectCreatorName = $project->addedBy?->name;
@@ -103,6 +104,7 @@ trait ProjectHeaderTrait
             'projectStatuses' => ProjectStatus::forForm($selectedStatusId, ['order_by' => 'sort_order'])->get(),
             'projectStages' => $projectStages,
             'hasStageRoadmap' => $hasStageRoadmap,
+            'hasAssignedStageTemplate' => $hasAssignedStageTemplate,
             'currentStageName' => $currentStageName,
             'currentStageColor' => $currentStageColor,
             'statusChangeMinDate' => $statusChangeMinDate?->toDateString(),

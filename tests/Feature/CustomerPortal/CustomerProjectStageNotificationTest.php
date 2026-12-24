@@ -199,6 +199,20 @@ class CustomerProjectStageNotificationTest extends TestCase
             'name' => 'Website Redesign',
             'project_stage_id' => $this->stageOne->id,
         ]);
+        ProjectStageRoadmap::create([
+            'project_id' => $project->id,
+            'project_stage_id' => $this->stageOne->id,
+            'stage_name' => $this->stageOne->name,
+            'stage_color' => $this->stageOne->color,
+            'sort_order' => 1,
+        ]);
+        ProjectStageRoadmap::create([
+            'project_id' => $project->id,
+            'project_stage_id' => $this->stageTwo->id,
+            'stage_name' => $this->stageTwo->name,
+            'stage_color' => $this->stageTwo->color,
+            'sort_order' => 2,
+        ]);
 
         $this->actingAs($staff)
             ->patchJson(route('projects.updateProjectStage', $project), [
@@ -299,14 +313,14 @@ class CustomerProjectStageNotificationTest extends TestCase
         $staff = $this->createStaff();
         $customer = $this->createCustomer();
 
-        // 1. Unchanged stage (legacy project without roadmap)
+        // 1. Unassigned stage template project is rejected without notification
         $legacyProject = $this->createProject($customer, ['project_stage_id' => $this->stageOne->id]);
         $this->actingAs($staff)
             ->patchJson(route('projects.updateProjectStage', $legacyProject), [
                 'project_stage_id' => $this->stageOne->id,
                 'change_date' => now()->toDateString(),
             ])
-            ->assertOk();
+            ->assertStatus(422);
         $this->assertSame(0, CustomerNotification::query()->forCustomer($customer)->count());
 
         // 2. Failed roadmap transition (skipping stage without required remarks)
