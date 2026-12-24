@@ -107,7 +107,7 @@ class GenerateDailyWorkReports extends Command
 
         /**
          * Employee Report Preferences
-         * 
+         *
          * is_enabled: Controls inclusion in another employee's consolidated report.
          * receive_individual_report: Controls whether the employee receives their own report.
          * No preference row means both preferences are enabled.
@@ -166,6 +166,16 @@ class GenerateDailyWorkReports extends Command
                 }
 
                 $report = $reportService->generate($employee, $start, $end);
+
+                // Skip individual daily reports when no work logs exist.
+                if ($reportType === 'daily' && empty($report['time_logs']['entries'])) {
+                    $this->line(
+                        "Skipped individual report for {$employee->name}: no work logs."
+                    );
+
+                    $skipped++;
+                    continue;
+                }
 
                 $report = $this->applySections($report, $sections, $reportDate);
 
@@ -311,7 +321,7 @@ class GenerateDailyWorkReports extends Command
 
         /**
          * Generate Consolidated Reports
-         * 
+         *
          * Every employee can own a consolidated report.
          * Only employees with is_enabled = true are included as subordinates.
          */

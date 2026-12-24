@@ -33,27 +33,37 @@
         @enderror
     </div>
 
-    <div>
-        <label class="block text-sm font-semibold text-bgray-600 dark:text-bgray-50 mb-2">
+    <div data-feature-quill>
+        <label class="mb-2 block text-sm font-medium text-bgray-700 dark:text-bgray-300">
             Full Description
         </label>
-        <textarea name="description" rows="6" placeholder="Explain what the feature does..." class="w-full rounded-lg border border-gray-300 p-2 focus:border-success-300 focus:ring-0
-                    bg-white text-gray-900 dark:bg-darkblack-500 dark:text-white dark:border-darkblack-400
-                       @error('description') border-red-500 focus:ring-red-500 focus:border-red-500 @enderror">{{ old('description', $featureUpdate->description ?? '') }}</textarea>
+
+        <input type="hidden" name="description" data-quill-input value="{{ old('description', $featureUpdate->description ?? '') }}">
+
+        <div class="custom-quill-wrapper rounded-lg border border-gray-300 dark:border-darkblack-400 overflow-hidden">
+            <div id="feature_description_editor" data-quill-editor data-placeholder="Explain what the feature does..." class="h-44 bg-white dark:bg-darkblack-500 dark:text-white">
+            </div>
+        </div>
+
         @error('description')
-            <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+            <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
         @enderror
     </div>
 
-    <div>
-        <label class="block text-sm font-semibold text-bgray-600 dark:text-bgray-50 mb-2">
+    <div data-feature-quill>
+        <label class="mb-2 block text-sm font-medium text-bgray-700 dark:text-bgray-300">
             Instructions / How to Use
         </label>
-        <textarea name="instructions" rows="6" placeholder="Explain how users can access and use this feature..." class="w-full rounded-lg border border-gray-300 p-2 focus:border-success-300 focus:ring-0
-                    bg-white text-gray-900 dark:bg-darkblack-500 dark:text-white dark:border-darkblack-400
-                       @error('instructions') border-red-500 focus:ring-red-500 focus:border-red-500 @enderror">{{ old('instructions', $featureUpdate->instructions ?? '') }}</textarea>
+
+        <input type="hidden" name="instructions" data-quill-input value="{{ old('instructions', $featureUpdate->instructions ?? '') }}">
+
+        <div class="custom-quill-wrapper rounded-lg border border-gray-300 dark:border-darkblack-400 overflow-hidden">
+            <div id="feature_instructions_editor" data-quill-editor data-placeholder="Explain how users can access and use this feature..." class="h-44 bg-white dark:bg-darkblack-500 dark:text-white">
+            </div>
+        </div>
+
         @error('instructions')
-            <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+            <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
         @enderror
     </div>
 
@@ -253,3 +263,56 @@
     </div>
 
 </div>
+
+
+@push('scripts')
+    <script>
+        function initFeatureUpdateEditors(root = document) {
+            root.querySelectorAll('[data-feature-quill]').forEach(wrapper => {
+                const editorElement = wrapper.querySelector('[data-quill-editor]');
+                const textarea = wrapper.querySelector('[data-quill-input]');
+
+                if (!editorElement || !textarea || editorElement.__quill) {
+                    return;
+                }
+
+                const editor = new window.Quill(editorElement, {
+                    theme: 'snow',
+                    placeholder: editorElement.dataset.placeholder || '',
+                    modules: {
+                        toolbar: [
+                            ['bold', 'italic', 'underline'],
+                            [{
+                                list: 'ordered'
+                            }, {
+                                list: 'bullet'
+                            }],
+                            [{
+                                header: [1, 2, 3, false]
+                            }],
+                            ['link']
+                        ]
+                    }
+                });
+
+                editorElement.__quill = editor;
+
+                // Load existing content for edit and validation errors.
+                if (textarea.value.trim()) {
+                    editor.clipboard.dangerouslyPasteHTML(textarea.value);
+                }
+
+                // Synchronize editor content with textarea.
+                editor.on('text-change', () => {
+                    textarea.value = editor.getText().trim() ?
+                        editor.root.innerHTML :
+                        '';
+                });
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initFeatureUpdateEditors();
+        });
+    </script>
+@endpush
