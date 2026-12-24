@@ -301,12 +301,16 @@ class ReportController extends Controller
         $taskModeOptions = $this->taskReportService->getTaskModes();
         $columns = $this->taskReportService->getColumnLabels();
         $taskStats = $this->taskReportService->getStats($request);
+        $hasMeaningfulFilters = $this->taskReportService->hasMeaningfulFilters($request);
+        $excelExportLimit = $this->taskReportService->getExcelExportLimit();
 
         return view('reports.task', [
             'tasks' => $tasks,
             'perPage' => $perPage,
             'columns' => $columns,
             'taskStats' => $taskStats,
+            'hasMeaningfulFilters' => $hasMeaningfulFilters,
+            'excelExportLimit' => $excelExportLimit,
             'selectedProjects' => $selectedProjects,
             'projectMilestones' => $projectMilestones,
             'projectSprints' => $projectSprints,
@@ -322,10 +326,41 @@ class ReportController extends Controller
     // TASK REPORT EXPORT
     public function taskReportExport(Request $request)
     {
+        $redirectParams = collect($request->query())
+            ->except(['visible_columns'])
+            ->all();
+
         $this->taskReportService->normalizeRequestFilters($request);
-        $tasks = $this->taskReportService->exportTasks($request);
+
+        if (! $this->taskReportService->hasMeaningfulFilters($request)) {
+            return redirect()
+                ->route('reports.tasks', $redirectParams)
+                ->with('warning', 'Please apply at least one filter before exporting the Task Report.');
+        }
+
+        $matchingCount = $this->taskReportService->countExportTasks($request);
+
+        if ($matchingCount === 0) {
+            return redirect()
+                ->route('reports.tasks', $redirectParams)
+                ->with('warning', 'No matching tasks are available to export.');
+        }
+
+        $excelLimit = $this->taskReportService->getExcelExportLimit();
+
+        if ($matchingCount > $excelLimit) {
+            return redirect()
+                ->route('reports.tasks', $redirectParams)
+                ->with('warning', sprintf(
+                    'Excel export is limited to %s records, but your current filters match %s records. Please narrow your filters.',
+                    number_format($excelLimit),
+                    number_format($matchingCount)
+                ));
+        }
+
         $columns = $this->taskReportService->resolveExportColumns($request);
         $generatedAt = now((string) config('constants.timezone', config('app.timezone')));
+        $tasks = $this->taskReportService->exportTasks($request, $columns);
 
         return Excel::download(
             new TaskReportExport(

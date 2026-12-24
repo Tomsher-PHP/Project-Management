@@ -4,6 +4,18 @@
 @section('page-content')
     @php
         $visibleColumnCount = collect($columns)->count() + 1;
+        $matchingTaskCount = (int) ($taskStats['total'] ?? 0);
+        $hasFilters = (bool) ($hasMeaningfulFilters ?? false);
+        $excelLimit = (int) ($excelExportLimit ?? config('constants.task_report_excel_export_limit', 2000));
+        $exceedsExcelLimit = $hasFilters && $matchingTaskCount > $excelLimit;
+        $canExportExcel = $hasFilters && $matchingTaskCount > 0 && !$exceedsExcelLimit;
+
+        $excelDisabledTitle = match (true) {
+            !$hasFilters => sprintf('Apply at least one filter to export (up to %s records).', number_format($excelLimit)),
+            $matchingTaskCount === 0 => 'No matching tasks to export.',
+            $exceedsExcelLimit => sprintf('Excel export is limited to %s records (%s matched). Please narrow your filters.', number_format($excelLimit), number_format($matchingTaskCount)),
+            default => 'Export report as Excel',
+        };
     @endphp
 
     <div class="mb-6 flex flex-wrap items-center gap-3">
@@ -22,7 +34,7 @@
 
             <input type="hidden" name="visible_columns" value="">
 
-            <button type="submit" class="inline-flex items-center gap-2 rounded-lg border border-bgray-500 bg-white px-4 py-2 text-sm font-semibold text-bgray-700 shadow-sm transition duration-200 hover:border-success-300 hover:text-success-400 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-50 dark:hover:border-success-300 dark:hover:text-success-300" aria-label="Export report">
+            <button type="submit" @disabled(!$canExportExcel) aria-disabled="{{ $canExportExcel ? 'false' : 'true' }}" title="{{ $excelDisabledTitle }}" class="inline-flex items-center gap-2 rounded-lg border border-bgray-500 bg-white px-4 py-2 text-sm font-semibold text-bgray-700 shadow-sm transition duration-200 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-50 {{ $canExportExcel ? 'hover:border-success-300 hover:text-success-400 dark:hover:border-success-300 dark:hover:text-success-300' : 'cursor-not-allowed opacity-50' }}" aria-label="Export Excel">
                 <span class="inline-flex items-center justify-center text-current">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 12l-4-4m4 4l4-4" />
@@ -42,6 +54,20 @@
             <x-table-search target=".task-table" placeholder="Search tasks..." />
         </div>
     </div>
+
+    @if (session('warning'))
+        <div class="mb-4 px-4 py-3 text-sm font-medium text-warning-800 dark:text-amber-600" role="alert">
+            {{ session('warning') }}
+        </div>
+    @elseif ($exceedsExcelLimit)
+        <div class="mb-4 px-4 py-3 text-sm font-medium text-warning-800 dark:text-amber-600" role="alert">
+            Excel export is limited to {{ number_format($excelLimit) }} records, but your current filters match {{ number_format($matchingTaskCount) }} records. Please narrow your filters.
+        </div>
+    @elseif ($matchingTaskCount === 0)
+        <div class="mb-4 rounded-xl border border-bgray-200 px-4 py-3 text-sm text-bgray-700 dark:border-darkblack-400 dark:text-bgray-200" role="status">
+            No matching tasks are available to export.
+        </div>
+    @endif
 
     <div class="custom-scroll mb-6 flex items-center gap-3 overflow-x-auto py-0">
         <div class="flex min-w-[160px] flex-1 shrink-0 items-center rounded-xl border border-gray-300 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
