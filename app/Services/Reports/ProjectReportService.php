@@ -110,6 +110,10 @@ class ProjectReportService
         foreach ($this->getColumnLabels() as $key => $label) {
             $columns[$key] = $key === 'timeline' ? 'Timeline Name' : $label;
 
+            if ($key === 'project_name') {
+                $columns['project_code'] = 'Project Code';
+            }
+
             if ($key === 'timeline') {
                 $columns['timeline_status'] = 'Timeline Status';
             }
@@ -141,6 +145,10 @@ class ProjectReportService
             ->filter()
             ->values()
             ->flip();
+
+        if ($requestedLookup->has('project_name')) {
+            $requestedLookup->put('project_code', true);
+        }
 
         if ($requestedLookup->has('timeline')) {
             $requestedLookup->put('timeline_status', true);

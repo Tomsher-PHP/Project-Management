@@ -93,8 +93,10 @@ class TaskReportExport implements FromCollection, WithCustomStartCell, WithEvent
 
         return match ($column) {
             'task' => $task->name ?? '-',
+            'task_code' => $task->code ?: '-',
             'parent_task' => $task->parentTask?->name ?? '-',
             'project' => $task->project?->name ?? '-',
+            'project_code' => $task->project?->project_code ?: '-',
             'milestone' => $task->projectMilestone?->name ?? '-',
             'sprint' => $task->projectSprint?->name ?? '-',
             'status' => $task->status?->name ?? '-',

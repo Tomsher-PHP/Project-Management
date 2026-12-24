@@ -188,6 +188,11 @@
                                 @else
                                     {{ $project?->name ?? '-' }}
                                 @endif
+                                @if (filled($project?->project_code))
+                                    <div class="mt-0.5 text-xs font-normal text-bgray-500 dark:text-bgray-400">
+                                        {{ $project->project_code }}
+                                    </div>
+                                @endif
                             </td>
 
                             <td class="px-2 py-2 text-sm text-bgray-700 dark:text-bgray-300 col-milestone">

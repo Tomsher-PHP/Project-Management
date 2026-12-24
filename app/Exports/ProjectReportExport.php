@@ -105,6 +105,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
 
         return match ($column) {
             'project_name' => $project->name ?? '-',
+            'project_code' => $project->project_code ?: '-',
             'customer' => $project->customer?->name ?? '-',
             'sales_person' => $project->salesPerson?->name ?? '-',
             'service' => $project->serviceTypes->pluck('name')->filter()->implode(', ') ?: '-',

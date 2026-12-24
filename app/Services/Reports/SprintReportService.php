@@ -27,7 +27,7 @@ class SprintReportService
             ->with([
                 'project' => fn($query) => $query
                     ->withTrashed()
-                    ->select('id', 'name', 'deleted_at'),
+                    ->select('id', 'name', 'project_code', 'deleted_at'),
                 'projectMilestone' => fn($query) => $query
                     ->withTrashed()
                     ->select('id', 'name', 'deleted_at'),
@@ -174,6 +174,21 @@ class SprintReportService
         ];
     }
 
+    public function getExportColumnLabels(): array
+    {
+        $columns = [];
+
+        foreach ($this->getColumnLabels() as $key => $label) {
+            $columns[$key] = $label;
+
+            if ($key === 'project') {
+                $columns['project_code'] = 'Project Code';
+            }
+        }
+
+        return $columns;
+    }
+
     public function resolveExportColumns(Request $request): array
     {
         return $this->resolveExportColumnsFromFilters($request->all());
@@ -181,7 +196,7 @@ class SprintReportService
 
     public function resolveExportColumnsFromFilters(array $filters): array
     {
-        $allowedColumns = $this->getColumnLabels();
+        $allowedColumns = $this->getExportColumnLabels();
         $requestedColumns = $filters['visible_columns'] ?? [];
 
         if (is_string($requestedColumns)) {
@@ -197,6 +212,10 @@ class SprintReportService
             ->filter()
             ->values()
             ->flip();
+
+        if ($requestedLookup->has('project')) {
+            $requestedLookup->put('project_code', true);
+        }
 
         $columns = collect($allowedColumns)
             ->filter(fn($_label, $key) => $requestedLookup->has($key))
