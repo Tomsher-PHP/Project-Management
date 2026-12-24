@@ -242,11 +242,11 @@ class FeatureUpdateController extends Controller
      */
     private function generateUniqueSlug(string $title): string
     {
-        $slug = Str::slug($title);
+        $slug = Str::slug($title) ?: 'feature-update';
         $originalSlug = $slug;
         $counter = 1;
 
-        while (FeatureUpdate::where('slug', $slug)->exists()) {
+        while (FeatureUpdate::withTrashed()->where('slug', $slug)->exists()) {
             $slug = $originalSlug . '-' . $counter++;
         }
 
