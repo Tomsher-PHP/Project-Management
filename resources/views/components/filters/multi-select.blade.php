@@ -12,6 +12,7 @@
     'label',
     'options',
     'id' => null,
+    'subtypeField' => null,
 ])
 
 <div class="flex flex-col gap-2">
@@ -21,7 +22,12 @@
     <select name="{{ $name }}[]" class="tom-select-multiple w-full" multiple data-sort="0" id="{{ $id }}" {{ $attributes }}>
         <option value="">Select {{ $label }}</option>
         @foreach ($options as $value)
-            <option value="{{ $value->id }}" {{ in_array((string) $value->id, $selectedValues, true) ? 'selected' : '' }} @if(!empty($value->email)) data-subtype="{{ $value->email }}" @endif>
+            @php
+                $subtype = $subtypeField
+                    ? data_get($value, $subtypeField)
+                    : ($value->subtype ?? $value->email ?? null);
+            @endphp
+            <option value="{{ $value->id }}" {{ in_array((string) $value->id, $selectedValues, true) ? 'selected' : '' }} @if(!empty($subtype)) data-subtype="{{ $subtype }}" @endif>
                 {{ $value->name }}
             </option>
         @endforeach

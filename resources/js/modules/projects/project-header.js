@@ -143,6 +143,8 @@ const resetProjectChangeModal = (modal) => {
     const submitButton = modal.querySelector('[data-project-change-submit]');
     const dateField = modal.querySelector('[name="change_date"]');
     const remarksField = modal.querySelector('[name="remarks"]');
+    const warningBanner = modal.querySelector('[data-project-change-warning]');
+    const remarksRequiredStar = modal.querySelector('[data-project-change-remarks-required]');
 
     clearProjectChangeErrors(form);
 
@@ -179,6 +181,16 @@ const resetProjectChangeModal = (modal) => {
 
     if (remarksField) {
         remarksField.value = '';
+        remarksField.removeAttribute('required');
+    }
+
+    if (warningBanner) {
+        warningBanner.textContent = '';
+        warningBanner.classList.add('hidden');
+    }
+
+    if (remarksRequiredStar) {
+        remarksRequiredStar.classList.add('hidden');
     }
 
     if (submitButton) {
@@ -311,6 +323,8 @@ const openProjectChangeModal = (option) => {
     const submitButton = modal.querySelector('[data-project-change-submit]');
     const dateField = modal.querySelector('[name="change_date"]');
     const remarksField = modal.querySelector('[name="remarks"]');
+    const warningBanner = modal.querySelector('[data-project-change-warning]');
+    const remarksRequiredStar = modal.querySelector('[data-project-change-remarks-required]');
     const minDate = option.dataset.minDate || '';
     const defaultDate = modal.dataset.defaultDate || '';
     const initialDate = minDate && (!defaultDate || minDate > defaultDate)
@@ -337,6 +351,31 @@ const openProjectChangeModal = (option) => {
         description.textContent = option.dataset.modalDescription || 'Select an option to continue.';
     }
 
+    const warningMessage = option.dataset.warningMessage || '';
+    const requiresRemarks = option.dataset.requiresRemarks === '1';
+
+    if (warningBanner) {
+        if (warningMessage) {
+            warningBanner.textContent = warningMessage;
+            warningBanner.classList.remove('hidden');
+        } else {
+            warningBanner.textContent = '';
+            warningBanner.classList.add('hidden');
+        }
+    }
+
+    if (remarksField) {
+        if (requiresRemarks) {
+            remarksField.setAttribute('required', 'required');
+        } else {
+            remarksField.removeAttribute('required');
+        }
+    }
+
+    if (remarksRequiredStar) {
+        remarksRequiredStar.classList.toggle('hidden', !requiresRemarks);
+    }
+
     if (selectedName) {
         selectedName.textContent = option.dataset.itemName || 'Selected Option';
     }
@@ -355,6 +394,16 @@ const openProjectChangeModal = (option) => {
 
     if (remarksField) {
         remarksField.value = '';
+        remarksField.removeAttribute('required');
+    }
+
+    if (warningBanner) {
+        warningBanner.textContent = '';
+        warningBanner.classList.add('hidden');
+    }
+
+    if (remarksRequiredStar) {
+        remarksRequiredStar.classList.add('hidden');
     }
 
     updateProjectChangeRemarksCount(modal);
@@ -409,6 +458,23 @@ const syncProjectHeaderExpandedState = (headerRoot = document.getElementById('pr
     applyProjectHeaderExpandedState(headerCard, isExpanded);
 };
 
+const scrollCurrentRoadmapStageIntoView = (root = document) => {
+    const roadmap = root.querySelector ? root.querySelector('[data-project-overview-roadmap]') : document.querySelector('[data-project-overview-roadmap]');
+    if (!roadmap) {
+        return;
+    }
+
+    const scrollContainer = roadmap.querySelector('[data-project-roadmap-scroll]');
+    const currentStage = scrollContainer?.querySelector('[data-project-roadmap-stage][data-is-current="1"]');
+    if (!scrollContainer || !currentStage) {
+        return;
+    }
+
+    if (scrollContainer.scrollWidth > scrollContainer.clientWidth) {
+        currentStage.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+};
+
 const initializeProjectHeader = () => {
     if (document.body.dataset.projectHeaderInitialized === 'true') {
         return;
@@ -422,6 +488,8 @@ const initializeProjectHeader = () => {
         initDatepicker('.datepicker', {}, modal);
         resetProjectChangeModal(modal);
     }
+
+    scrollCurrentRoadmapStageIntoView();
 
     if (paymentModal) {
         initDatepicker('.datepicker', {}, paymentModal);
@@ -452,6 +520,25 @@ const initializeProjectHeader = () => {
             const shouldOpen = menu.classList.contains('hidden');
             closeAllMenus(dropdown);
             menu.classList.toggle('hidden', !shouldOpen);
+            return;
+        }
+
+        const roadmapToggle = event.target.closest('[data-project-roadmap-toggle]');
+
+        if (roadmapToggle) {
+            const roadmapSection = roadmapToggle.closest('[data-project-overview-roadmap]');
+            const body = roadmapSection?.querySelector('[data-project-roadmap-body]');
+            const icon = roadmapToggle.querySelector('[data-project-roadmap-toggle-icon]');
+
+            if (!body) {
+                return;
+            }
+
+            const isExpanded = roadmapToggle.getAttribute('aria-expanded') === 'true';
+            const nextExpanded = !isExpanded;
+            roadmapToggle.setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
+            body.classList.toggle('hidden', !nextExpanded);
+            icon?.classList.toggle('rotate-180', !nextExpanded);
             return;
         }
 
@@ -565,6 +652,15 @@ const initializeProjectHeader = () => {
 
         clearProjectChangeErrors(form);
 
+        const remarksField = form.querySelector('[name="remarks"]');
+        if (remarksField && remarksField.hasAttribute('required') && !remarksField.value.trim()) {
+            applyProjectChangeErrors(form, {
+                remarks: ['Remarks are required when skipping stages or moving backward.'],
+            });
+            Alert.error('Remarks are required when skipping stages or moving backward.');
+            return;
+        }
+
         if (!actionUrl || !fieldName) {
             Alert.error('Unable to update this project value.');
             return;
@@ -613,6 +709,18 @@ const initializeProjectHeader = () => {
                         html: result.history_tab,
                     },
                 }));
+            }
+
+            if (typeof result.overview_roadmap === 'string') {
+                const currentRoadmapEl = document.querySelector('[data-project-overview-roadmap]');
+                if (currentRoadmapEl && result.overview_roadmap.trim() !== '') {
+                    currentRoadmapEl.outerHTML = result.overview_roadmap;
+                    scrollCurrentRoadmapStageIntoView();
+                } else {
+                    document.dispatchEvent(new CustomEvent('project-tab:invalidate', {
+                        detail: { tab: 'overview' },
+                    }));
+                }
             }
 
             closeProjectChangeModal();

@@ -1,12 +1,14 @@
-@props(['column', 'label'])
+@props(['column', 'label', 'defaultDir' => null])
 
 @php
     $currentSort = request('sort_by');
     $currentDir = request('sort_dir', 'asc');
 
     $isActive = $currentSort === $column;
+    $isDefaultSorted = $currentSort === null && $defaultDir !== null;
+    $effectiveDir = $isDefaultSorted ? $defaultDir : $currentDir;
 
-    $nextDir = $isActive && $currentDir === 'asc' ? 'desc' : 'asc';
+    $nextDir = ($isActive || $isDefaultSorted) && $effectiveDir === 'asc' ? 'desc' : 'asc';
 
     // Change color when active
     $iconColor = $isActive ? '#2563EB' : '#718096'; // blue when active, gray default

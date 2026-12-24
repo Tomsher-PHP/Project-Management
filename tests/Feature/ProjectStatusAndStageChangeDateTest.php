@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Project;
 use App\Models\ProjectStage;
 use App\Models\ProjectStageHistory;
+use App\Models\ProjectStageRoadmap;
 use App\Models\ProjectStatus;
 use App\Models\ProjectStatusHistory;
 use App\Models\User;
@@ -54,22 +55,44 @@ class ProjectStatusAndStageChangeDateTest extends TestCase
             'status_id' => $openStatus->id,
             'project_stage_id' => $planningStage->id,
         ]);
+        ProjectStageRoadmap::create([
+            'project_id' => $project->id,
+            'project_stage_id' => $planningStage->id,
+            'stage_name' => $planningStage->name,
+            'stage_color' => $planningStage->color,
+            'sort_order' => 1,
+        ]);
+        ProjectStageRoadmap::create([
+            'project_id' => $project->id,
+            'project_stage_id' => $executionStage->id,
+            'stage_name' => $executionStage->name,
+            'stage_color' => $executionStage->color,
+            'sort_order' => 2,
+        ]);
+        $project->timestamps = false;
+        $project->forceFill(['created_at' => '2026-10-10 10:00:00'])->save();
 
-        ProjectStatusHistory::create([
+        $statusHistory = ProjectStatusHistory::create([
             'project_id' => $project->id,
             'from_status_id' => null,
             'status_id' => $openStatus->id,
             'added_by' => $user->id,
             'added_at' => '2026-10-10 10:00:00',
         ]);
+        \Illuminate\Support\Facades\DB::table('project_status_histories')
+            ->where('project_id', $project->id)
+            ->update(['added_at' => '2026-10-10 10:00:00']);
 
-        ProjectStageHistory::create([
+        $stageHistory = ProjectStageHistory::create([
             'project_id' => $project->id,
             'from_stage_id' => null,
             'project_stage_id' => $planningStage->id,
             'added_by' => $user->id,
             'added_at' => '2026-10-10 10:00:00',
         ]);
+        \Illuminate\Support\Facades\DB::table('project_stage_histories')
+            ->where('project_id', $project->id)
+            ->update(['added_at' => '2026-10-10 10:00:00']);
 
         // 06/12/2026 (Dec 6, 2026) is after 10/10/2026 and must succeed (not be parsed as June 12)
         $this->actingAs($user)

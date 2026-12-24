@@ -1,0 +1,108 @@
+<!-- Right Section: Stage Templates -->
+<div class="xl:col-span-7 rounded-xl border border-bgray-200 bg-bgray-50/60 p-4 dark:border-darkblack-400 dark:bg-darkblack-500/40" data-stage-template-panel>
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-bgray-200 pb-3 dark:border-darkblack-400">
+        <div>
+            <h3 class="text-base font-bold text-bgray-900 dark:text-white">Stage Templates</h3>
+            <p class="text-xs text-bgray-600 dark:text-bgray-300">
+                Configure reusable stage sequences for projects.
+            </p>
+        </div>
+
+        @if ($canCreateStageSettings)
+            <x-button.create-button type="button" label="New Template" data-stage-template-create />
+        @endif
+    </div>
+
+    <!-- Template Selector & Actions -->
+    <div class="mt-4 space-y-3">
+        <div class="flex flex-wrap items-center gap-2">
+            <div class="min-w-[200px] flex-1">
+                <select class="tom-select w-full" data-stage-template-select aria-label="Select Stage Template">
+                    @forelse ($stageTemplates as $template)
+                        <option value="{{ $template->id }}" @selected($selectedTemplate && $selectedTemplate->id === $template->id)>
+                            {{ $template->name }}{{ $template->is_default ? ' (Default)' : '' }}{{ !$template->is_active ? ' (Inactive)' : '' }}
+                        </option>
+                    @empty
+                        <option value="">No templates created yet</option>
+                    @endforelse
+                </select>
+            </div>
+
+            <div class="flex items-center gap-1.5" data-stage-template-actions>
+                @if ($canEditStageSettings)
+                    <x-edit-button action="javascript:void(0)" data-stage-template-edit title="Edit Template Details" />
+                @endif
+                @if ($canDeleteStageSettings)
+                    <x-delete-form :action="$selectedTemplate ? route('settings.project_stages.templates.destroy', $selectedTemplate) : '#'" formClass="stage-template-delete-form" data-stage-template-delete title="Delete Template" />
+                @endif
+            </div>
+        </div>
+
+        <!-- Selected Template Meta -->
+        <div class="rounded-lg border border-bgray-200 bg-white p-3 dark:border-darkblack-400 dark:bg-darkblack-600" data-stage-template-meta>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-sm font-semibold text-bgray-900 dark:text-white" data-stage-template-title>
+                        {{ $selectedTemplate?->name ?? 'No Template Selected' }}
+                    </span>
+                    <span class="hidden rounded-full bg-success-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-success-400 dark:bg-darkblack-500" data-stage-template-default-badge>
+                        Default
+                    </span>
+                    <span class="hidden rounded-full bg-bgray-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-300" data-stage-template-inactive-badge>
+                        Inactive
+                    </span>
+                </div>
+                <span class="hidden rounded-full bg-warning-100 px-2 py-0.5 text-[10px] font-semibold text-warning-600 dark:bg-warning-900/30 dark:text-warning-200" data-stage-template-dirty-badge>
+                    Unsaved changes
+                </span>
+            </div>
+            <p class="mt-1 text-xs text-bgray-600 dark:text-bgray-300" data-stage-template-description>
+                {{ $selectedTemplate?->description ?: 'Select or create a template to manage its stage order.' }}
+            </p>
+        </div>
+    </div>
+
+    <!-- Template Stages Workspace -->
+    <div class="mt-4">
+        <div class="mb-2 flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-bgray-600 dark:text-bgray-300">
+                Template Stages (<span data-template-stage-count>0</span>)
+            </span>
+            <span class="text-[11px] text-bgray-700 dark:text-bgray-300">
+                Drag handle to reorder
+            </span>
+        </div>
+
+        <div class="min-h-[220px] space-y-2 rounded-lg border border-bgray-200 bg-white p-3 dark:border-darkblack-400 dark:bg-darkblack-600" data-template-stage-workspace>
+            <div class="rounded-lg border border-dashed border-bgray-300 px-4 py-6 text-center text-xs text-bgray-700 dark:border-darkblack-400 dark:text-bgray-300" data-template-stage-empty>
+                Select a template or create one to configure its stages.
+            </div>
+            <div class="hidden h-16 items-center justify-center rounded-lg border border-dashed border-bgray-300 bg-bgray-50/60 text-xs text-bgray-700 dark:border-darkblack-400 dark:bg-darkblack-500/30 dark:text-bgray-300" data-template-stage-dropzone>
+                Drop active stage here
+            </div>
+        </div>
+
+        @if ($canEditStageSettings)
+            <div class="mt-3 flex items-center justify-end gap-2">
+                <button type="button" class="inline-flex items-center rounded-lg bg-success-300 px-4 py-2 text-xs font-semibold text-white transition hover:bg-success-400 disabled:cursor-not-allowed disabled:opacity-50" data-template-stage-save disabled>
+                    Save Template
+                </button>
+            </div>
+        @endif
+    </div>
+
+    <template id="stage-template-card-prototype">
+        @include('settings.project-stages.partials.template-stage-card', [
+            'item' => [
+                'project_stage_id' => '',
+                'name' => '',
+                'code' => '--',
+                'color' => '#9CA3AF',
+                'is_active' => true,
+                'is_trashed' => false,
+            ],
+            'order' => 1,
+            'canEditStageSettings' => $canEditStageSettings,
+        ])
+    </template>
+</div>

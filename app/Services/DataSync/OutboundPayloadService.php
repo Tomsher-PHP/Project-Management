@@ -14,7 +14,6 @@ use App\Models\MeetingStatus;
 use App\Models\MeetingType;
 use App\Models\Project;
 use App\Models\ProjectCategory;
-use App\Models\ProjectStage;
 use App\Models\ProjectStatus;
 use App\Models\Technology;
 use App\Models\User;
@@ -364,13 +363,6 @@ class OutboundPayloadService
             $statusCode = ProjectStatus::withTrashed()->where('id', $project->status_id)->value('code');
         }
 
-        $stageCode = null;
-        if ($project->relationLoaded('projectStage') && $project->projectStage) {
-            $stageCode = $project->projectStage->code;
-        } elseif (! empty($project->project_stage_id)) {
-            $stageCode = ProjectStage::withTrashed()->where('id', $project->project_stage_id)->value('code');
-        }
-
         $salesPersonEmail = null;
         if ($project->relationLoaded('salesPerson') && $project->salesPerson) {
             $salesPersonEmail = $project->salesPerson->email;
@@ -416,7 +408,6 @@ class OutboundPayloadService
             'project_flow' => $project->project_flow,
             'priority' => $project->priority,
             'status_code' => $statusCode,
-            'stage_code' => $stageCode,
             'start_date' => $project->start_date ? Carbon::parse($project->start_date)->format('Y-m-d') : null,
             'end_date' => $project->end_date ? Carbon::parse($project->end_date)->format('Y-m-d') : null,
             'customer_end_date' => $project->customer_end_date ? Carbon::parse($project->customer_end_date)->format('Y-m-d') : null,

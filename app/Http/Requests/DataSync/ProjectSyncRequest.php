@@ -178,7 +178,6 @@ class ProjectSyncRequest extends FormRequest
             'projects.*.project_flow' => ['nullable', 'string', 'in:agile,linear'],
             'projects.*.priority' => ['nullable', 'string', 'in:low,medium,high,urgent'],
             'projects.*.status_code' => ['nullable', 'string', 'max:255'],
-            'projects.*.stage_code' => ['nullable', 'string', 'max:255'],
             'projects.*.start_date' => ['nullable', 'date'],
             'projects.*.end_date' => ['nullable', 'date'],
             'projects.*.customer_end_date' => ['nullable', 'date'],

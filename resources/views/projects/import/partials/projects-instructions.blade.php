@@ -49,12 +49,12 @@
             'example' => '100001',
         ],
         [
-            'name' => 'Project Stage Code',
+            'name' => 'Stage Template',
             'create_req' => 'Optional',
-            'update_req' => 'Optional',
-            'type' => 'Existing Stage Code',
-            'rules' => 'Exact existing PMS project stage code (not display name). Defaults to system default on create; blank preserves existing on update.',
-            'example' => '100001',
+            'update_req' => 'Ignored',
+            'type' => 'Existing Template Name',
+            'rules' => 'Exact active Stage Template name on create (invalid/inactive/empty names are ignored without template allocation). Completely ignored on update.',
+            'example' => 'General Project',
         ],
         [
             'name' => 'Service Type Codes',

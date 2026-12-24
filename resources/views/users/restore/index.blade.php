@@ -30,7 +30,9 @@
                                     <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">#</span>
                                 </td>
                                 <td class="px-6 py-5 xl:px-0">
-                                    <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">Name</span>
+                                    <div class="flex w-full items-center space-x-2.5">
+                                        <x-sorting.sortable-column column="name" label="Name" default-dir="asc" />
+                                    </div>
                                 </td>
                                 <td class="px-6 py-5 xl:px-0">
                                     <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">Email</span>

@@ -585,6 +585,7 @@ class DataSyncProjectMappingTest extends TestCase
 
         $customerACode = $responseA->json('data.customer.customer_code');
         $projectACode = $responseA->json('data.projects.0.project_code');
+        $customerAId = Customer::where('customer_code', $customerACode)->value('id');
 
         // Create Client B
         $resultB = app(ApiClientService::class)->createClient('Mapping Test Client B', [
@@ -615,6 +616,7 @@ class DataSyncProjectMappingTest extends TestCase
 
         $customerBCode = $responseB->json('data.customer.customer_code');
         $projectBCode = $responseB->json('data.projects.0.project_code');
+        $customerBId = Customer::where('customer_code', $customerBCode)->value('id');
 
         // Mappings must be independent
         $this->assertNotSame($customerACode, $customerBCode);
@@ -728,7 +730,7 @@ class DataSyncProjectMappingTest extends TestCase
         );
     }
 
-    public function test_16_existing_customers_remain_unchanged(): void
+    public function test_16_existing_customers_are_updated_without_duplication(): void
     {
         $initialPayload = $this->basePayload([
             'customer' => [
@@ -744,12 +746,12 @@ class DataSyncProjectMappingTest extends TestCase
 
         $customer = Customer::where('name', 'Original Customer Name LLC')->firstOrFail();
 
-        // Second request with changed details should NOT overwrite existing customer
+        // Second request with changed details should upsert existing customer without duplicating
         $secondPayload = $this->basePayload([
             'customer' => [
                 'external_code' => 'CRM-CUS-IMMUTABLE',
-                'name' => 'Attempted Changed Customer Name',
-                'email' => 'changed@abctech.ae',
+                'name' => 'Updated Customer Name LLC',
+                'email' => 'updated@abctech.ae',
             ],
         ]);
 
@@ -758,11 +760,12 @@ class DataSyncProjectMappingTest extends TestCase
             ->assertStatus(200);
 
         $customer->refresh();
-        $this->assertSame('Original Customer Name LLC', $customer->name);
-        $this->assertSame('original@abctech.ae', $customer->email);
+        $this->assertSame(1, Customer::count());
+        $this->assertSame('Updated Customer Name LLC', $customer->name);
+        $this->assertSame('updated@abctech.ae', $customer->email);
     }
 
-    public function test_17_existing_projects_remain_unchanged(): void
+    public function test_17_existing_projects_are_updated_without_duplication(): void
     {
         $initialPayload = $this->basePayload([
             'projects' => [
@@ -781,12 +784,12 @@ class DataSyncProjectMappingTest extends TestCase
         $project = Project::where('name', 'Original Project Name')->firstOrFail();
         $this->assertSame('low', $project->priority);
 
-        // Second request with changed details should NOT overwrite existing project
+        // Second request with changed details should upsert existing project without duplicating
         $secondPayload = $this->basePayload([
             'projects' => [
                 [
                     'external_code' => 'CRM-PRJ-IMMUTABLE',
-                    'name' => 'Attempted Changed Project Name',
+                    'name' => 'Updated Project Name',
                     'priority' => 'urgent',
                 ],
             ],
@@ -797,8 +800,9 @@ class DataSyncProjectMappingTest extends TestCase
             ->assertStatus(200);
 
         $project->refresh();
-        $this->assertSame('Original Project Name', $project->name);
-        $this->assertSame('low', $project->priority);
+        $this->assertSame(1, Project::count());
+        $this->assertSame('Updated Project Name', $project->name);
+        $this->assertSame('urgent', $project->priority);
     }
 
     public function test_18_mapping_conflicts_do_not_create_partial_data(): void

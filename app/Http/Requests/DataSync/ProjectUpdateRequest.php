@@ -40,7 +40,6 @@ class ProjectUpdateRequest extends FormRequest
             'project_flow' => ['sometimes', 'required', 'string', 'in:agile,linear'],
             'priority' => ['sometimes', 'required', 'string', 'in:low,medium,high,urgent'],
             'status_code' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'stage_code' => ['sometimes', 'nullable', 'string', 'max:255'],
             'start_date' => ['sometimes', 'required', 'date_format:Y-m-d'],
             'end_date' => ['sometimes', 'required', 'date_format:Y-m-d'],
             'customer_end_date' => ['sometimes', 'nullable', 'date_format:Y-m-d'],

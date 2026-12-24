@@ -35,11 +35,13 @@ class DatabaseSeeder extends Seeder
 
             // Project related seeders
             ServiceGroupSeeder::class,
+            ServiceTypeSeeder::class,
             ProjectStatusSeeder::class,
             TaskStatusSeeder::class,
             TaskTypeSeeder::class,
             TaskModeSeeder::class,
             ProjectStageSeeder::class,
+            StageTemplateSeeder::class,
             TagsSeeder::class,
             AgileMilestoneSeeder::class,
             SprintGroupSeeder::class,
@@ -75,6 +77,10 @@ class DatabaseSeeder extends Seeder
             // Ticket related seeders
             TicketCategorySeeder::class,
             TicketStatusSeeder::class,
+
+            // SMO related seeders
+            SmoPlatformSeeder::class,
+            SmoContentTypeSeeder::class,
         ]);
     }
 }

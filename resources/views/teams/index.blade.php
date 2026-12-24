@@ -30,7 +30,7 @@
                                 </td>
                                 <td class="inline-block w-[250px] px-6 py-5 lg:w-auto xl:px-0">
                                     <div class="flex w-full items-center space-x-2.5">
-                                        <x-sorting.sortable-column column="name" label="Name" />
+                                        <x-sorting.sortable-column column="name" label="Name" default-dir="asc" />
                                     </div>
                                 </td>
                                 <td class="px-6 py-5 xl:w-[165px] xl:px-0">

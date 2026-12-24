@@ -365,7 +365,11 @@ class DataSyncProjectCreationTest extends TestCase
         $this->assertSame('agile', $project->project_flow);
         $this->assertSame('high', $project->priority);
         $this->assertSame($this->defaultStatus->id, $project->status_id);
-        $this->assertSame($this->defaultStage->id, $project->project_stage_id);
+        $this->assertNull($project->project_stage_id);
+        $this->assertNull($project->stage_template_id);
+        $this->assertNull($project->stage_template_name);
+        $this->assertSame(0, $project->stageRoadmaps()->count());
+        $this->assertSame(0, $project->stageHistories()->count());
         $this->assertSame(36000, $project->estimated_time_seconds); // 600 min * 60
         $this->assertMatchesRegularExpression('/^PRJ\d+$/i', $project->project_code);
     }
@@ -431,11 +435,13 @@ class DataSyncProjectCreationTest extends TestCase
         $this->assertSame($this->defaultStatus->id, $project->status_id);
     }
 
-    public function test_11_default_project_stage_assignment(): void
+    public function test_11_stage_fields_are_null_and_stage_code_is_ignored_even_without_default_stage(): void
     {
+        ProjectStage::query()->update(['is_default' => 0]);
+
         $payload = $this->basePayload([
             'projects' => [
-                ['name' => 'Project with Default Stage', 'stage_code' => null],
+                ['name' => 'Project without Stage', 'stage_code' => $this->defaultStage->code],
             ],
         ]);
 
@@ -444,10 +450,15 @@ class DataSyncProjectCreationTest extends TestCase
             ->assertStatus(201);
 
         $this->assertArrayNotHasKey('project_id', $response->json('data.projects.0'));
+        $this->assertArrayNotHasKey('stage_code', $response->json('data.projects.0'));
         $projectCode = $response->json('data.projects.0.project_code');
         $project = Project::where('project_code', $projectCode)->first();
 
-        $this->assertSame($this->defaultStage->id, $project->project_stage_id);
+        $this->assertNull($project->project_stage_id);
+        $this->assertNull($project->stage_template_id);
+        $this->assertNull($project->stage_template_name);
+        $this->assertSame(0, $project->stageRoadmaps()->count());
+        $this->assertSame(0, $project->stageHistories()->count());
     }
 
     public function test_12_valid_project_relationships(): void

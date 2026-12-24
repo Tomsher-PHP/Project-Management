@@ -28,6 +28,8 @@
                             </div>
                         </div>
 
+                        <div class="hidden rounded-xl border border-warning-200 bg-warning-50/70 px-4 py-3 text-xs font-medium text-warning-700 dark:border-warning-900/50 dark:bg-warning-900/20 dark:text-warning-200" data-project-change-warning></div>
+
                         <div>
                             <label for="project_change_date" class="mb-2.5 block text-left text-sm text-bgray-700 dark:text-bgray-50">Date <x-red-star /></label>
                             <input type="text" id="project_change_date" name="change_date" class="datepicker w-full rounded-lg border border-gray-300 p-2 focus:border focus:border-success-300 focus:ring-0 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white" data-format="{{ $globalDateFormat }}" placeholder="Select a date" autocomplete="off" required>
@@ -37,7 +39,7 @@
 
                         <div>
                             <div class="mb-2.5 flex items-center justify-between gap-3">
-                                <label for="project_change_remarks" class="block text-left text-sm text-bgray-700 dark:text-bgray-50">Remark</label>
+                                <label for="project_change_remarks" class="block text-left text-sm text-bgray-700 dark:text-bgray-50">Remark <span class="hidden text-error-300" data-project-change-remarks-required>*</span></label>
                                 <span class="text-xs font-medium text-bgray-600 dark:text-bgray-300"><span data-project-change-remarks-count>0</span>/150</span>
                             </div>
                             <textarea id="project_change_remarks" name="remarks" rows="4" maxlength="150" class="w-full rounded-lg border border-gray-300 p-2 focus:border focus:border-success-300 focus:ring-0 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white" placeholder="Add a note for this change"></textarea>

@@ -269,7 +269,7 @@ class ProjectsImportEndToEndTest extends TestCase
         $this->actingAs($this->bothUser)
             ->get(route('projects.import.template', 'projects'))
             ->assertOk()
-            ->assertDownload('bulk-projects-import-template-final.xlsx');
+            ->assertDownload('Project_Import_Template.xlsx');
 
         // 3. Upload workbook with Create + Update + Unchanged + Failed rows
         $file = $this->createUploadedWorkbook([

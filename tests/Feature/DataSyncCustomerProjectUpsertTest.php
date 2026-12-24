@@ -284,7 +284,7 @@ class DataSyncCustomerProjectUpsertTest extends TestCase
         $this->assertSame('Acme ERP System V2', $project->name);
         $this->assertSame('urgent', $project->priority);
         $this->assertSame($this->secondStatus->id, $project->status_id);
-        $this->assertSame($this->defaultStage->id, $project->project_stage_id); // Preserved
+        $this->assertNull($project->project_stage_id); // Remains NULL
 
         // Contacts are preserved
         $this->assertSame(1, $customer->contacts()->count());
@@ -292,8 +292,8 @@ class DataSyncCustomerProjectUpsertTest extends TestCase
 
         // Status history created only for status change
         $this->assertSame(2, ProjectStatusHistory::where('project_id', $project->id)->count());
-        // Stage history untouched because stage was omitted
-        $this->assertSame(1, ProjectStageHistory::where('project_id', $project->id)->count());
+        // No stage history created via inbound sync
+        $this->assertSame(0, ProjectStageHistory::where('project_id', $project->id)->count());
         // Timeline not duplicated
         $this->assertSame(1, ProjectTimeline::where('project_id', $project->id)->count());
     }

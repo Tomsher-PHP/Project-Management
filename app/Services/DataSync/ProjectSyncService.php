@@ -7,7 +7,6 @@ use App\Models\Customer;
 use App\Models\CustomerContact;
 use App\Models\DataSyncEntityMapping;
 use App\Models\Project;
-use App\Models\ProjectStageHistory;
 use App\Models\ProjectStatusHistory;
 use App\Models\ProjectTimeline;
 use App\Services\ProjectServices;
@@ -275,7 +274,9 @@ class ProjectSyncService
                         'project_flow' => ! empty($project['project_flow']) ? (string) $project['project_flow'] : 'agile',
                         'priority' => ! empty($project['priority']) ? (string) $project['priority'] : 'medium',
                         'status_id' => $project['resolved']['project_status_id'],
-                        'project_stage_id' => $project['resolved']['project_stage_id'],
+                        'project_stage_id' => null,
+                        'stage_template_id' => null,
+                        'stage_template_name' => null,
                         'start_date' => $startDate,
                         'end_date' => $endDate,
                         'customer_end_date' => $customerEndDate,
@@ -310,16 +311,10 @@ class ProjectSyncService
                         }
                     }
 
-                    // Status & Stage Histories
+                    // Status History
                     ProjectStatusHistory::create([
                         'project_id' => $createdProject->id,
                         'status_id' => $createdProject->status_id,
-                        'added_by' => null,
-                    ]);
-
-                    ProjectStageHistory::create([
-                        'project_id' => $createdProject->id,
-                        'stage_id' => $createdProject->project_stage_id,
                         'added_by' => null,
                     ]);
 
@@ -741,9 +736,6 @@ class ProjectSyncService
         }
         if (! empty($raw['status_code'])) {
             $payload['status_code'] = (string) $raw['status_code'];
-        }
-        if (! empty($raw['stage_code'])) {
-            $payload['stage_code'] = (string) $raw['stage_code'];
         }
         if (! empty($raw['category_codes']) && is_array($raw['category_codes'])) {
             $payload['category_codes'] = $raw['category_codes'];

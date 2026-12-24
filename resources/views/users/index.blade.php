@@ -51,7 +51,7 @@
                                 </td>
                                 <td class="px-4 py-4 min-w-[260px] lg:min-w-[280px]">
                                     <div class="flex w-full items-center space-x-2.5">
-                                        <x-sorting.sortable-column column="name" label="Name" />
+                                        <x-sorting.sortable-column column="name" label="Name" default-dir="asc" />
                                     </div>
                                 </td>
                                 <td class="px-4 py-4 whitespace-nowrap min-w-[140px]">

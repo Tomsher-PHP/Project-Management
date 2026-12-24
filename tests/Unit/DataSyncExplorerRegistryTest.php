@@ -147,7 +147,7 @@ class DataSyncExplorerRegistryTest extends TestCase
         $this->assertNotEmpty($data['modules']['technologies']['operations']['list']['curl_command']);
         $this->assertNotEmpty($data['modules']['technologies']['operations']['list']['formatted_success_response']);
         $this->assertSame(
-            '48581ca763eb7297f5f25840496f41198ede7155d65f87ef6501e1dffa1d9063',
+            'ea6b6eb28578a378aad893c57c8c256fb849ff7bb3dac00ea974aece1a915e1d',
             hash('sha256', json_encode($data, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR))
         );
     }

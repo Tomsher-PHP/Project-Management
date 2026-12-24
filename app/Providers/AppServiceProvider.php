@@ -41,6 +41,8 @@ use App\Notifications\ProjectNotification;
 use App\Models\ProjectNotificationLog;
 use App\Models\ServiceType;
 use App\Models\Technology;
+use App\Models\ProjectTimeline;
+use App\Observers\ProjectTimelineSmoObserver;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -49,6 +51,8 @@ class AppServiceProvider extends ServiceProvider
         $notificationManager = $this->app->make(ChannelManager::class);
         $notificationManager->extend('database', fn($app) => $app->make(AppDatabaseChannel::class));
         $notificationManager->forgetDrivers();
+
+        ProjectTimeline::observe(ProjectTimelineSmoObserver::class);
 
         \Illuminate\Support\Facades\RateLimiter::for('api-client', function (\Illuminate\Http\Request $request) {
             /** @var \App\Models\ApiClient|null $client */

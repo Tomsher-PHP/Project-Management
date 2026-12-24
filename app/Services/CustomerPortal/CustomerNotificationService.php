@@ -29,6 +29,7 @@ class CustomerNotificationService
         CustomerNotification::TYPE_TICKET_REOPENED => Ticket::class,
         CustomerNotification::TYPE_PROJECT_PUBLISHED => Project::class,
         CustomerNotification::TYPE_PROJECT_STATUS_CHANGED => Project::class,
+        CustomerNotification::TYPE_PROJECT_STAGE_CHANGED => Project::class,
     ];
 
     private const ALLOWED_ACTION_ROUTES = [

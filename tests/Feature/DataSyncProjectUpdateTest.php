@@ -374,7 +374,7 @@ class DataSyncProjectUpdateTest extends TestCase
         $this->assertSame($this->customStatus->id, $this->project->fresh()->status_id);
     }
 
-    public function test_11_valid_stage_update(): void
+    public function test_11_stage_code_is_ignored_and_existing_stage_preserved_on_update(): void
     {
         $this->withHeader('Authorization', 'Bearer ' . $this->authorizedKey)
             ->putJson('/api/integrations/projects/' . $this->project->project_code, [
@@ -382,10 +382,10 @@ class DataSyncProjectUpdateTest extends TestCase
             ])
             ->assertStatus(200);
 
-        $this->assertSame($this->customStage->id, $this->project->fresh()->project_stage_id);
+        $this->assertSame($this->defaultStage->id, $this->project->fresh()->project_stage_id);
     }
 
-    public function test_12_invalid_stage_uses_default(): void
+    public function test_12_invalid_stage_code_is_ignored_and_existing_stage_preserved(): void
     {
         // First set to custom stage
         $this->project->update(['project_stage_id' => $this->customStage->id]);
@@ -396,7 +396,7 @@ class DataSyncProjectUpdateTest extends TestCase
             ])
             ->assertStatus(200);
 
-        $this->assertSame($this->defaultStage->id, $this->project->fresh()->project_stage_id);
+        $this->assertSame($this->customStage->id, $this->project->fresh()->project_stage_id);
     }
 
     public function test_13_status_history_creation(): void
@@ -416,7 +416,7 @@ class DataSyncProjectUpdateTest extends TestCase
         $this->assertSame($this->customStatus->id, $latestHistory->status_id);
     }
 
-    public function test_14_stage_history_creation(): void
+    public function test_14_stage_history_is_not_created_when_stage_code_sent(): void
     {
         $initialHistoryCount = ProjectStageHistory::where('project_id', $this->project->id)->count();
 
@@ -426,11 +426,8 @@ class DataSyncProjectUpdateTest extends TestCase
             ])
             ->assertStatus(200);
 
-        $this->assertSame($initialHistoryCount + 1, ProjectStageHistory::where('project_id', $this->project->id)->count());
-
-        $latestHistory = ProjectStageHistory::where('project_id', $this->project->id)->latest('id')->first();
-        $this->assertSame($this->defaultStage->id, $latestHistory->from_stage_id);
-        $this->assertSame($this->customStage->id, $latestHistory->stage_id);
+        $this->assertSame($initialHistoryCount, ProjectStageHistory::where('project_id', $this->project->id)->count());
+        $this->assertSame($this->defaultStage->id, $this->project->fresh()->project_stage_id);
     }
 
     public function test_15_no_duplicate_history_for_unchanged_values(): void
@@ -672,7 +669,7 @@ class DataSyncProjectUpdateTest extends TestCase
             app(\App\Services\ProjectServices::class),
             app(ExternalEntityMappingService::class)
         ) extends ProjectUpdateService {
-            public function update(string $projectCode, array $data, ?ApiClient $apiClient = null): array
+            public function update(string $projectCode, array $data, ?ApiClient $apiClient = null, bool $processExternalFiles = true): array
             {
                 return \Illuminate\Support\Facades\DB::transaction(function () use ($projectCode, $data) {
                     $project = Project::where('project_code', $projectCode)->first();
