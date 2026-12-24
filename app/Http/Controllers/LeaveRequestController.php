@@ -588,17 +588,21 @@ class LeaveRequestController extends Controller
         // Authorization.
         if ($approvalMode) {
             if (!$isApprover) {
-                abort(403);
+                return redirect()
+                    ->route('leave-requests.index');
+                    // ->with('warning', 'This leave request is no longer available for review.');
             }
         } else {
             if (!$canEditAll && !$canEditOwnRequest && !$isApprover) {
-                abort(403);
+                return redirect()
+                    ->route('leave-requests.index')
+                    ->with('warning', 'You no longer have access to edit this leave request.');
             }
 
             if (!in_array($leaveRequest->status, ['pending', 'approved'], true) && !$isApprover) {
                 return redirect()
-                    ->route('leave-requests.show', $leaveRequest->id)
-                    ->with('error', 'This leave request can no longer be edited.');
+                    ->route('leave-requests.index')
+                    ->with('warning', 'This leave request can no longer be edited.');
             }
         }
 
