@@ -363,3 +363,51 @@ input:-webkit-autofill:active {
 .smo-menu-delete form button:hover {
     background-color: #fef2f2;
 }
+
+.feature-tour-rich-content.ql-editor {
+    white-space:normal !important;
+    padding: 0px;
+    margin: 30px 0px;
+}
+
+ .feature-tour-rich-content p {
+    margin: 0 0 8px;
+}
+
+
+
+.feature-image-upload {
+    display: block !important;
+    width: 100%;
+    padding: 6px;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.feature-image-upload::file-selector-button {
+    padding: 8px 14px;
+    margin-right: 12px;
+    border: 0;
+    border-radius: 5px;
+    background: #f1f3f5;
+    color: #374151;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.feature-image-upload::file-selector-button:hover {
+    background: #e5e7eb;
+}
+
+.dark .feature-image-upload {
+    border-color: #343434;
+    color: #d1d5db;
+}
+
+.dark .feature-image-upload::file-selector-button {
+    background: #343434;
+    color: #ffffff;
+}
