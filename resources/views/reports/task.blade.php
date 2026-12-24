@@ -260,7 +260,7 @@
                                     {{ $task->name ?? '-' }}
                                 </a>
                                 @if (filled($task->code))
-                                    <div class="mt-0.5 text-xs font-normal text-bgray-500 dark:text-bgray-400">
+                                    <div class="mt-0.5 text-xs font-normal text-bgray-600 dark:text-bgray-300">
                                         {{ $task->code }}
                                     </div>
                                 @endif
@@ -279,7 +279,7 @@
                                     {{ $project?->name ?? '-' }}
                                 @endif
                                 @if (filled($project?->project_code))
-                                    <div class="mt-0.5 text-xs font-normal text-bgray-500 dark:text-bgray-400">
+                                    <div class="mt-0.5 text-xs font-normal text-bgray-600 dark:text-bgray-300">
                                         {{ $project->project_code }}
                                     </div>
                                 @endif
