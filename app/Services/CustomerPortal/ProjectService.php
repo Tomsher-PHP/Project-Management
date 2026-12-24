@@ -58,6 +58,8 @@ class ProjectService
                 'projects.project_code',
                 'projects.name',
                 'projects.status_id',
+                'projects.project_stage_id',
+                'projects.stage_template_id',
                 'projects.project_category_ids',
                 'projects.start_date',
                 'projects.customer_end_date',
@@ -65,6 +67,8 @@ class ProjectService
             ])
             ->with([
                 'projectStatus:id,name,color,type,is_completed,is_active,deleted_at',
+                'projectStage:id,name,color,is_active,deleted_at',
+                'stageRoadmaps:id,project_id,project_stage_id,stage_name,stage_color,sort_order',
                 'serviceTypes:id,name,color,is_active,deleted_at',
             ]);
 
@@ -479,6 +483,7 @@ class ProjectService
      *     name: string,
      *     project_code: string,
      *     status: array{name: string, color: string}|null,
+     *     stage: array{name: string, color: string}|null,
      *     categories: array<int, array{id: int, name: string}>,
      *     service_types: array<int, array{name: string, color: string}>,
      *     expected_delivery_date: string,
@@ -494,6 +499,30 @@ class ProjectService
                 'color' => $this->sanitizeColor($status->color, '#6B7280'),
             ]
             : null;
+
+        $hasAssignedStageTemplate = $project->stage_template_id !== null || $project->stageRoadmaps->isNotEmpty();
+        $stageData = null;
+
+        if ($project->project_stage_id !== null) {
+            $roadmapStage = $project->stageRoadmaps->firstWhere('project_stage_id', (int) $project->project_stage_id);
+
+            if ($roadmapStage) {
+                $stageData = [
+                    'name' => (string) $roadmapStage->stage_name,
+                    'color' => $this->sanitizeColor($roadmapStage->stage_color, '#CBD5E1'),
+                ];
+            } elseif ($project->projectStage && ! $project->projectStage->trashed() && $project->projectStage->is_active) {
+                $stageData = [
+                    'name' => (string) $project->projectStage->name,
+                    'color' => $this->sanitizeColor($project->projectStage->color, '#CBD5E1'),
+                ];
+            }
+        } elseif ($hasAssignedStageTemplate) {
+            $stageData = [
+                'name' => 'Not Started',
+                'color' => '#CBD5E1',
+            ];
+        }
 
         $categoryMap = $categoriesById ?? $this->loadCategoriesMapForProjects(collect([$project]));
         $categories = collect($project->project_category_ids ?? [])
@@ -524,6 +553,7 @@ class ProjectService
             'name' => (string) $project->name,
             'project_code' => (string) $project->project_code,
             'status' => $statusData,
+            'stage' => $stageData,
             'categories' => $categories,
             'service_types' => $serviceTypes,
             'expected_delivery_date' => $formattedDeliveryDate,

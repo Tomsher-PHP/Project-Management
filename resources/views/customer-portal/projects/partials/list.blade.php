@@ -35,9 +35,9 @@
                                     <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">Service Type</span>
                                 </div>
                             </td>
-                            <td class="px-6 py-2 xl:w-[165px] xl:px-0">
+                            <td class="px-6 py-2 xl:w-[220px] xl:px-0">
                                 <div class="flex w-full items-center space-x-2.5">
-                                    <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">Status</span>
+                                    <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">Status / Stage</span>
                                 </div>
                             </td>
                             <td class="px-6 py-2 xl:w-[165px] xl:px-0">
@@ -103,11 +103,19 @@
                                         @endforelse
                                     </div>
                                 </td>
-                                <td class="px-6 py-5 xl:w-[165px] xl:px-0">
-                                    <span class="inline-flex w-fit items-center gap-2 rounded-full border border-bgray-200 px-3 py-1 text-xs font-semibold text-bgray-700 dark:border-darkblack-400 dark:text-bgray-300">
-                                        <span class="h-2.5 w-2.5 rounded-full" style="background-color: {{ $project['status']['color'] ?? '#CBD5E1' }}"></span>
-                                        {{ $project['status']['name'] ?? '—' }}
-                                    </span>
+                                <td class="px-6 py-5 xl:w-[220px] xl:px-0">
+                                    <div class="flex w-full flex-col gap-2">
+                                        <span class="inline-flex w-fit items-center gap-2 rounded-full border border-bgray-200 px-3 py-1 text-xs font-semibold text-bgray-700 dark:border-darkblack-400 dark:text-bgray-300">
+                                            <span class="h-2.5 w-2.5 rounded-full" style="background-color: {{ $project['status']['color'] ?? '#CBD5E1' }}"></span>
+                                            {{ $project['status']['name'] ?? '—' }}
+                                        </span>
+                                        @if (!empty($project['stage']))
+                                            <span class="inline-flex w-fit items-center gap-2 rounded-full border border-bgray-200 px-3 py-1 text-xs font-semibold text-bgray-700 dark:border-darkblack-400 dark:text-bgray-300">
+                                                <span class="h-2.5 w-2.5 rounded-full" style="background-color: {{ $project['stage']['color'] ?? '#CBD5E1' }}"></span>
+                                                {{ $project['stage']['name'] }}
+                                            </span>
+                                        @endif
+                                    </div>
                                 </td>
                                 <td class="px-6 py-5 xl:w-[180px] xl:px-0">
                                     <div class="flex w-full flex-wrap gap-1.5">
