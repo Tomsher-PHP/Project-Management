@@ -3,7 +3,8 @@
 
     $isEdit = $featureUpdate !== null;
 
-    $currentScreenshots = old('screenshots', $featureUpdate?->screenshots ?? []);
+    $currentScreenshots = $featureUpdate?->screenshots ?? [];
+    $removedScreenshots = (array) old('remove_screenshots', []);
 @endphp
 
 
@@ -193,50 +194,110 @@
     </div>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+
+        {{-- Cover Image --}}
         <div>
-            <label class="block text-sm font-semibold text-bgray-600 dark:text-bgray-50 mb-2">
+            <label for="cover_image"
+                class="block text-sm font-semibold text-bgray-600 dark:text-bgray-50 mb-2">
                 Cover Image
             </label>
 
-            @if ($isEdit && $featureUpdate->cover_image)
-                <div class="mb-3">
-                    <img src="{{ asset('storage/' . $featureUpdate->cover_image) }}" alt="Current cover image" class="max-h-40 rounded-lg border border-gray-200">
-                    <p class="text-xs text-gray-500 mt-1">Current cover image</p>
+            @if($isEdit && $featureUpdate->cover_image)
+                <div class="mb-3 inline-block rounded-lg border border-gray-200 p-2 dark:border-darkblack-400">
+
+                    <img src="{{ asset('storage/' . $featureUpdate->cover_image) }}"
+                        alt="Current cover image"
+                        class="max-h-40 rounded-md object-contain">
+
+                    <label class="mt-2 flex cursor-pointer items-center gap-2 text-xs font-medium text-red-500">
+                        <input type="checkbox"
+                            name="remove_cover_image"
+                            value="1"
+                            @checked(old('remove_cover_image', false))>
+
+                        <i class="fa-solid fa-trash-can"></i>
+                        Remove image
+                    </label>
+
                 </div>
             @endif
 
-            <input type="file" name="cover_image" accept="image/*" class="w-full text-sm text-gray-600 dark:text-gray-300">
-            <p class="text-xs text-gray-500 mt-1">Maximum file size: 5 MB.</p>
+            <input type="file"
+                id="cover_image"
+                name="cover_image"
+                accept="image/*"
+                class="feature-image-upload">
+
+            <p class="mt-1 text-xs text-gray-500">
+                Maximum file size: 5 MB.
+            </p>
+
             @error('cover_image')
-                <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
             @enderror
+
         </div>
 
+        {{-- Screenshots --}}
         <div>
-            <label class="block text-sm font-semibold text-bgray-600 dark:text-bgray-50 mb-2">
+            <label for="screenshots"
+                class="block text-sm font-semibold text-bgray-600 dark:text-bgray-50 mb-2">
                 Screenshots
             </label>
 
-            @if ($isEdit && count($currentScreenshots))
-                <div class="flex flex-wrap gap-3 mb-3">
-                    @foreach ($currentScreenshots as $screenshot)
-                        <img src="{{ asset('storage/' . $screenshot) }}" alt="Feature screenshot" class="h-24 w-32 object-cover rounded-lg border border-gray-200">
+            @if($isEdit && count($currentScreenshots))
+
+                <div class="mb-3 flex flex-wrap gap-3">
+
+                    @foreach($currentScreenshots as $screenshot)
+
+                        <div class="w-32 overflow-hidden rounded-lg border border-gray-200 dark:border-darkblack-400">
+
+                            <img src="{{ asset('storage/' . $screenshot) }}"
+                                alt="Feature screenshot"
+                                class="h-24 w-full object-cover">
+
+                            <label class="flex cursor-pointer items-center justify-center gap-1.5 bg-red-50 px-2 py-2 text-xs font-medium text-red-500 dark:bg-darkblack-500">
+
+                                <input type="checkbox"
+                                    name="remove_screenshots[]"
+                                    value="{{ $screenshot }}"
+                                    @checked(in_array($screenshot, $removedScreenshots, true))>
+
+                                Remove
+
+                            </label>
+
+                        </div>
+
                     @endforeach
+
                 </div>
-                <p class="text-xs text-gray-500 mb-2">
-                    Existing screenshots will be retained. Newly uploaded screenshots will be added.
-                </p>
+
             @endif
 
-            <input type="file" name="screenshots[]" accept="image/*" multiple class="w-full text-sm text-gray-600 dark:text-gray-300">
-            <p class="text-xs text-gray-500 mt-1">You can select multiple images. Maximum 5 MB per image.</p>
+            <input type="file"
+                id="screenshots"
+                name="screenshots[]"
+                accept="image/*"
+                multiple
+                class="feature-image-upload">
+
+            <p class="mt-1 text-xs text-gray-500">
+                Select multiple images. Maximum 5 MB per image.
+                Selected removals will be applied when you save.
+            </p>
+
             @error('screenshots')
-                <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
             @enderror
+
             @error('screenshots.*')
-                <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
             @enderror
+
         </div>
+
     </div>
 
     <div>
