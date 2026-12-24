@@ -232,7 +232,7 @@ class Project extends Model
             ? $this->serviceTypes->pluck('id')
             : $this->serviceTypes()->pluck('service_types.id');
 
-        return ServiceType::forForm($chosenIds, ['order_by' => 'sort_order'])->get();
+        return ServiceType::forForm($chosenIds, ['order_by' => 'sort_order'])->with('serviceGroup')->get();
     }
 
     public function statusHistories()
