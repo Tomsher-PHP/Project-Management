@@ -8,11 +8,12 @@ use Illuminate\Database\Eloquent\Collection;
 
 class UserRestoreService
 {
-    public function getDeletedUsers(int $perPage): LengthAwarePaginator
+    public function getDeletedUsers(int $perPage, array $filters = []): LengthAwarePaginator
     {
         return User::withTrashed()
-            ->orderByDesc('deleted_at')
             ->deleted()
+            ->sort($filters)
+            ->orderByDesc('deleted_at')
             ->paginate($perPage)
             ->withQueryString();
     }

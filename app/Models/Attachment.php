@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\AttachmentService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -67,7 +68,7 @@ class Attachment extends Model
         $disk = $this->disk ?? config('filesystems.default');
 
         if ($disk === 's3' && $this->visibility === 'private') {
-            return Storage::disk($disk)->temporaryUrl($this->file_path, now()->addMinutes(15));
+            return app(AttachmentService::class)->getTemporaryUrl($this);
         }
 
         return Storage::disk($disk)->url($this->file_path);

@@ -146,7 +146,8 @@ class CustomerProjectListTest extends TestCase
         $response->assertSeeText('Web Development');
         $response->assertSeeText('Web Category');
         $response->assertSeeText('Mobile Category');
-        $response->assertDontSeeText('Design Stage');
+        $response->assertSeeText('Status / Stage');
+        $response->assertSeeText('Design Stage');
         $response->assertSeeText($formattedDeliveryDate);
         $response->assertSeeText('Beta Mobile App');
         $response->assertSee(route('customer.projects.show', $projectAlpha->id), false);

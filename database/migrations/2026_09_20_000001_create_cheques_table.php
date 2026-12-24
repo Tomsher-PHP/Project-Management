@@ -1,6 +1,5 @@
 <?php
 
-use App\Models\Cheque;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -18,7 +17,7 @@ return new class extends Migration
             $table->date('cheque_given');
             $table->string('cheque_to', 255);
             $table->text('purpose');
-            $table->string('cheque_status', 50)->default(Cheque::STATUS_PENDING);
+            $table->string('cheque_status', 50)->default('Pending');
             $table->date('debited_date')->nullable();
 
             // Audit fields

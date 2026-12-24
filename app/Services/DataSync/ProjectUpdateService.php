@@ -6,8 +6,6 @@ use App\Models\ApiClient;
 use App\Models\DataSyncEntityMapping;
 use App\Models\Project;
 use App\Models\ProjectCategory;
-use App\Models\ProjectStage;
-use App\Models\ProjectStageHistory;
 use App\Models\ProjectStatus;
 use App\Models\ProjectStatusHistory;
 use App\Models\ServiceType;
@@ -210,27 +208,7 @@ class ProjectUpdateService
                 $resolvedStatusId = (int) $status->id;
             }
 
-            // 6. Stage Resolution (Valid -> Default -> Omitted preserves existing)
-            $resolvedStageId = null;
-            $stageSpecified = false;
-
-            if (array_key_exists('stage_code', $data)) {
-                $stageSpecified = true;
-                $stageCode = $data['stage_code'];
-                $stage = null;
-                if ($stageCode !== null && trim((string) $stageCode) !== '') {
-                    $stage = ProjectStage::query()->where('code', trim((string) $stageCode))->first();
-                }
-                if (! $stage) {
-                    $stage = ProjectStage::query()->where('is_default', 1)->first();
-                }
-                if (! $stage) {
-                    throw new \RuntimeException('Default project stage is not configured.');
-                }
-                $resolvedStageId = (int) $stage->id;
-            }
-
-            // 7. Relationships Resolution
+            // 6. Relationships Resolution
             $technologiesSpecified = false;
             $resolvedTechnologyIds = [];
             if (array_key_exists('technology_codes', $data)) {
@@ -375,6 +353,11 @@ class ProjectUpdateService
                 }
             }
 
+            $incomingComment = $data['comment'] ?? ($data['external_comment'] ?? null);
+            if (is_string($incomingComment) && trim($incomingComment) !== '' && $project->external_comment !== $incomingComment) {
+                $attributesToUpdate['external_comment'] = $incomingComment;
+            }
+
             if (! empty($attributesToUpdate)) {
                 $project->update($attributesToUpdate);
                 $hasChanges = true;
@@ -395,21 +378,7 @@ class ProjectUpdateService
                 $hasChanges = true;
             }
 
-            // 11. Stage History Update
-            if ($stageSpecified && (int) ($project->project_stage_id ?? 0) !== $resolvedStageId) {
-                $fromStageId = $project->project_stage_id;
-                $project->update(['project_stage_id' => $resolvedStageId]);
-
-                ProjectStageHistory::create([
-                    'project_id' => $project->id,
-                    'from_stage_id' => $fromStageId,
-                    'stage_id' => $resolvedStageId,
-                    'added_by' => null,
-                ]);
-                $hasChanges = true;
-            }
-
-            // 12. Relationships Synchronization
+            // 11. Relationships Synchronization
             if ($technologiesSpecified) {
                 $currentTechIds = $project->technologies()->pluck('technologies.id')->map(fn($id) => (int) $id)->all();
                 sort($currentTechIds);

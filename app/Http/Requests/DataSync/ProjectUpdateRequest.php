@@ -40,7 +40,6 @@ class ProjectUpdateRequest extends FormRequest
             'project_flow' => ['sometimes', 'required', 'string', 'in:agile,linear'],
             'priority' => ['sometimes', 'required', 'string', 'in:low,medium,high,urgent'],
             'status_code' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'stage_code' => ['sometimes', 'nullable', 'string', 'max:255'],
             'start_date' => ['sometimes', 'required', 'date_format:Y-m-d'],
             'end_date' => ['sometimes', 'required', 'date_format:Y-m-d'],
             'customer_end_date' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
@@ -62,6 +61,8 @@ class ProjectUpdateRequest extends FormRequest
             'external_id' => ['sometimes', 'nullable', 'string', 'max:255'],
             'external_scope_file_urls' => ['sometimes', 'nullable', 'array'],
             'external_scope_file_urls.*' => ['required', 'string', 'max:2048'],
+            'comment' => ['sometimes', 'nullable', 'string'],
+            'external_comment' => ['sometimes', 'nullable', 'string'],
         ];
     }
 

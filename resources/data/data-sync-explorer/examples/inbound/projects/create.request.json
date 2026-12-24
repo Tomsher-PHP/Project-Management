@@ -39,7 +39,6 @@
             "project_flow": "agile",
             "priority": "high",
             "status_code": "100001",
-            "stage_code": "200001",
             "start_date": "2026-12-01",
             "end_date": "2027-02-28",
             "customer_end_date": "2027-03-15",
@@ -62,6 +61,10 @@
                 "https://crm.example.com/uploads/project-scope.pdf",
                 "https://crm.example.com/uploads/requirements.docx"
             ],
+            "notify_recipients": [
+                "salesperson1@sample.com",
+                "salesperson2@sample.com"
+            ],
             "default_billable": true,
             "is_active": true
         },
@@ -72,7 +75,6 @@
             "project_flow": "agile",
             "priority": "medium",
             "status_code": "100001",
-            "stage_code": "200001",
             "start_date": "2027-01-15",
             "end_date": "2027-04-30",
             "estimated_time_minutes": 9000,

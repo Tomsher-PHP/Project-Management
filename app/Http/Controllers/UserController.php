@@ -8,6 +8,7 @@ use App\Http\Requests\UserRequest;
 use App\Models\Department;
 use App\Models\Designation;
 use App\Models\Kpi;
+use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\Role;
 use App\Models\User;
@@ -44,7 +45,13 @@ class UserController extends Controller
     {
         $perPage = $request->input('per_page', config('constants.per_page_count'));
 
-        $users = $this->service->getUsersListingQuery(auth()->user(), $request->all())
+        $filters = $request->all();
+        if (! $request->filled('sort_by')) {
+            $filters['sort_by'] = 'name';
+            $filters['sort_dir'] = 'asc';
+        }
+
+        $users = $this->service->getUsersListingQuery(auth()->user(), $filters)
             ->with([
                 'details',
                 'details.department',
@@ -232,7 +239,123 @@ class UserController extends Controller
 
         $generalSettings = $user->generalSettings;
 
-        return view('users.show', compact('user', 'userNotificationSettings', 'userSettings', 'generalSettings'));
+        $today = now()->toDateString();
+
+        $currentLeaveBalances = UserLeaveBalance::query()
+            ->with('leaveType')
+            ->where('user_id', $user->id)
+            ->where('status', true)
+            ->where('opening_balance', '>', 0)
+            ->whereDate('valid_from', '<=', $today)
+            ->whereDate('valid_to', '>=', $today)
+            ->whereHas('leaveType')
+            ->get()
+            ->sortBy(function ($balance) {
+                return [
+                    $balance->leaveType?->sort_order ?? 999,
+                    $balance->leaveType?->name ?? '',
+                ];
+            })
+            ->values();
+
+        if ($currentLeaveBalances->isNotEmpty()) {
+            $leaveTypeIds = $currentLeaveBalances->pluck('leave_type_id')->unique()->values();
+            $monthStart = now()->startOfMonth();
+            $monthEnd = now()->endOfMonth();
+
+            $minValidFrom = $currentLeaveBalances->min('valid_from')?->toDateString() ?? $monthStart->toDateString();
+            $maxValidTo = $currentLeaveBalances->max('valid_to')?->toDateString() ?? $monthEnd->toDateString();
+            $rangeStart = min($minValidFrom, $monthStart->toDateString());
+            $rangeEnd = max($maxValidTo, $monthEnd->toDateString());
+
+            $leaveRequests = LeaveRequest::query()
+                ->where('user_id', $user->id)
+                ->whereIn('leave_type_id', $leaveTypeIds)
+                ->whereIn('status', ['pending', 'approved'])
+                ->where(function ($query) use ($rangeStart, $rangeEnd) {
+                    $query->where(function ($q) use ($rangeStart, $rangeEnd) {
+                        $q->where('status', 'approved')
+                            ->whereDate('approved_from_date', '<=', $rangeEnd)
+                            ->whereDate('approved_to_date', '>=', $rangeStart);
+                    })->orWhere(function ($q) use ($rangeStart, $rangeEnd) {
+                        $q->where('status', 'pending')
+                            ->whereDate('requested_from_date', '<=', $rangeEnd)
+                            ->whereDate('requested_to_date', '>=', $rangeStart);
+                    });
+                })
+                ->get();
+
+            $currentLeaveBalances->each(function (UserLeaveBalance $balance) use ($leaveRequests, $monthStart, $monthEnd) {
+                $typeRequests = $leaveRequests->where('leave_type_id', $balance->leave_type_id);
+                $periodStart = Carbon::parse($balance->valid_from)->startOfDay();
+                $periodEnd = Carbon::parse($balance->valid_to)->startOfDay();
+
+                $pendingPeriodDays = round(
+                    $typeRequests
+                        ->where('status', 'pending')
+                        ->sum(fn (LeaveRequest $leaveRequest) => $this->calculateLeaveRequestOverlapDays($leaveRequest, $periodStart, $periodEnd)),
+                    2
+                );
+
+                $effectiveRemaining = max(0, round((float) $balance->current_balance - $pendingPeriodDays, 2));
+
+                $monthlyEntitlement = round((float) $balance->monthly_entitlement, 2);
+                $monthlyAppliedDays = round(
+                    $typeRequests->sum(fn (LeaveRequest $leaveRequest) => $this->calculateLeaveRequestOverlapDays($leaveRequest, $monthStart, $monthEnd)),
+                    2
+                );
+                $monthlyRemaining = $monthlyEntitlement > 0
+                    ? max(0, min($effectiveRemaining, round($monthlyEntitlement - $monthlyAppliedDays, 2)))
+                    : 0;
+
+                $balance->setAttribute('pending_period_days', $pendingPeriodDays);
+                $balance->setAttribute('effective_remaining_balance', $effectiveRemaining);
+                $balance->setAttribute('monthly_applied_days', $monthlyAppliedDays);
+                $balance->setAttribute('monthly_remaining_balance', $monthlyRemaining);
+            });
+        }
+
+        return view('users.show', compact(
+            'user',
+            'userNotificationSettings',
+            'userSettings',
+            'generalSettings',
+            'currentLeaveBalances'
+        ));
+    }
+
+    /**
+     * Calculate leave request overlap days within a given date range.
+     */
+    private function calculateLeaveRequestOverlapDays(LeaveRequest $leaveRequest, Carbon $rangeStart, Carbon $rangeEnd): float
+    {
+        $fromDate = $leaveRequest->status === 'approved'
+            ? $leaveRequest->approved_from_date
+            : $leaveRequest->requested_from_date;
+
+        $toDate = $leaveRequest->status === 'approved'
+            ? $leaveRequest->approved_to_date
+            : $leaveRequest->requested_to_date;
+
+        if (! $fromDate || ! $toDate) {
+            return 0.0;
+        }
+
+        $leaveFrom = Carbon::parse($fromDate)->startOfDay();
+        $leaveTo = Carbon::parse($toDate)->startOfDay();
+        $start = $rangeStart->copy()->startOfDay();
+        $end = $rangeEnd->copy()->startOfDay();
+
+        $overlapFrom = $leaveFrom->greaterThan($start) ? $leaveFrom : $start;
+        $overlapTo = $leaveTo->lessThan($end) ? $leaveTo : $end;
+
+        if ($overlapFrom->gt($overlapTo)) {
+            return 0.0;
+        }
+
+        $days = $overlapFrom->diffInDays($overlapTo) + 1;
+
+        return $leaveRequest->type === 'half_day' ? $days * 0.5 : (float) $days;
     }
 
     public function updateNotificationSettings(Request $request)

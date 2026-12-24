@@ -235,7 +235,7 @@
                                     {{ $attachment->original_name }}
                                 </span>
                             </div>
-                            <a href="{{ $attachment->url }}" target="_blank" download class="ml-2 inline-flex h-7 w-7 items-center justify-center rounded-lg border border-bgray-300 bg-white text-bgray-700 hover:border-success-300 hover:bg-success-50 hover:text-success-400 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-300 dark:hover:border-success-300 dark:hover:text-success-300 shrink-0 transition" title="Download {{ $attachment->original_name }}">
+                            <a href="{{ $attachment->file_path ? route('attachments.view', $attachment) : '#' }}" target="_blank" download class="ml-2 inline-flex h-7 w-7 items-center justify-center rounded-lg border border-bgray-300 bg-white text-bgray-700 hover:border-success-300 hover:bg-success-50 hover:text-success-400 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-300 dark:hover:border-success-300 dark:hover:text-success-300 shrink-0 transition" title="Download {{ $attachment->original_name }}">
                                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                                 </svg>

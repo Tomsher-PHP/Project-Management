@@ -82,11 +82,44 @@ class SprintReportService
             ->values();
     }
 
+    public function normalizeRequestFilters(Request $request): void
+    {
+        $projectIds = $this->resolveSelectedProjectIds($request->all());
+
+        if ($projectIds !== [] && ! $request->has('project_id')) {
+            $request->merge(['project_id' => $projectIds]);
+        }
+    }
+
     public function getProjects(Request $request): Collection
     {
+        $search = trim((string) $request->input('q', ''));
+        $escapedSearch = addcslashes($search, '%_\\');
+
         return Project::query()
             ->withTrashed()
             ->accessibleBy($request->user())
+            ->when($search !== '', function ($query) use ($escapedSearch) {
+                $query->where('name', 'like', "%{$escapedSearch}%");
+            })
+            ->select('id', 'name')
+            ->orderBy('name')
+            ->limit(50)
+            ->get();
+    }
+
+    public function getSelectedProjects(Request $request): Collection
+    {
+        $projectIds = $this->resolveSelectedProjectIds($request->all());
+
+        if ($projectIds === []) {
+            return collect();
+        }
+
+        return Project::query()
+            ->withTrashed()
+            ->accessibleBy($request->user())
+            ->whereIn('id', $projectIds)
             ->select('id', 'name')
             ->orderBy('name')
             ->get();
@@ -94,13 +127,11 @@ class SprintReportService
 
     public function getMilestones(Request $request): Collection
     {
-        $projectIds = collect($request->input('project_id', []))
-            ->flatten()
-            ->filter(fn($value) => filled($value))
-            ->map(fn($value) => (int) $value)
-            ->filter(fn(int $value) => $value > 0)
-            ->values()
-            ->all();
+        $projectIds = $this->resolveSelectedProjectIds($request->all());
+
+        if ($projectIds === []) {
+            return collect();
+        }
 
         return ProjectMilestone::query()
             ->withTrashed()
@@ -110,7 +141,7 @@ class SprintReportService
                     ->withTrashed()
                     ->accessibleBy($request->user());
             })
-            ->when($projectIds !== [], fn($query) => $query->whereIn('project_id', $projectIds))
+            ->whereIn('project_id', $projectIds)
             ->select('id', 'name')
             ->orderBy('name')
             ->get();
@@ -174,15 +205,21 @@ class SprintReportService
         return $columns !== [] ? $columns : $allowedColumns;
     }
 
-    protected function applyFilters(Builder $query, array $filters): void
+    protected function resolveSelectedProjectIds(array $filters): array
     {
-        $projectIds = collect($filters['project_id'] ?? [])
-            ->flatten()
+        return collect(['project_id', 'project_ids'])
+            ->flatMap(fn(string $key) => collect($filters[$key] ?? [])->flatten())
             ->filter(fn($value) => filled($value))
             ->map(fn($value) => (int) $value)
             ->filter(fn(int $value) => $value > 0)
+            ->unique()
             ->values()
             ->all();
+    }
+
+    protected function applyFilters(Builder $query, array $filters): void
+    {
+        $projectIds = $this->resolveSelectedProjectIds($filters);
 
         if ($projectIds !== []) {
             $query->whereIn('project_sprints.project_id', $projectIds);

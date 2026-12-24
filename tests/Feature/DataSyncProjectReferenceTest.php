@@ -281,10 +281,10 @@ class DataSyncProjectReferenceTest extends TestCase
         $resolver = app(ProjectReferenceResolver::class);
         $resolved = $resolver->resolve($payload);
 
-        $this->assertSame($customStage->id, $resolved['projects'][0]['resolved']['project_stage_id']);
+        $this->assertArrayNotHasKey('project_stage_id', $resolved['projects'][0]['resolved']);
     }
 
-    public function test_empty_stage_uses_default(): void
+    public function test_empty_stage_does_not_resolve_stage(): void
     {
         $payload = $this->basePayload([
             'projects' => [
@@ -302,10 +302,10 @@ class DataSyncProjectReferenceTest extends TestCase
         $resolver = app(ProjectReferenceResolver::class);
         $resolved = $resolver->resolve($payload);
 
-        $this->assertSame($this->defaultStage->id, $resolved['projects'][0]['resolved']['project_stage_id']);
+        $this->assertArrayNotHasKey('project_stage_id', $resolved['projects'][0]['resolved']);
     }
 
-    public function test_invalid_stage_uses_default(): void
+    public function test_invalid_stage_is_ignored(): void
     {
         $payload = $this->basePayload([
             'projects' => [
@@ -323,7 +323,7 @@ class DataSyncProjectReferenceTest extends TestCase
         $resolver = app(ProjectReferenceResolver::class);
         $resolved = $resolver->resolve($payload);
 
-        $this->assertSame($this->defaultStage->id, $resolved['projects'][0]['resolved']['project_stage_id']);
+        $this->assertArrayNotHasKey('project_stage_id', $resolved['projects'][0]['resolved']);
     }
 
     public function test_missing_default_status_returns_appropriate_error(): void
@@ -346,7 +346,7 @@ class DataSyncProjectReferenceTest extends TestCase
             ]);
     }
 
-    public function test_missing_default_stage_returns_appropriate_error(): void
+    public function test_missing_default_stage_succeeds_without_error(): void
     {
         // Force un-default all stages
         ProjectStage::query()->update(['is_default' => 0]);
@@ -359,11 +359,7 @@ class DataSyncProjectReferenceTest extends TestCase
 
         $this->withHeader('Authorization', 'Bearer ' . $this->authorizedKey)
             ->postJson('/api/data-sync/projects', $payload)
-            ->assertStatus(422)
-            ->assertJsonValidationErrors(['projects.0.stage_code'])
-            ->assertJsonFragment([
-                'projects.0.stage_code' => ['Default project stage is not configured.'],
-            ]);
+            ->assertStatus(201);
     }
 
     public function test_valid_technology_codes_resolve(): void
@@ -554,12 +550,12 @@ class DataSyncProjectReferenceTest extends TestCase
 
         // Project Alpha assertions
         $this->assertSame($statusA->id, $resolved['projects'][0]['resolved']['project_status_id']);
-        $this->assertSame($this->defaultStage->id, $resolved['projects'][0]['resolved']['project_stage_id']);
+        $this->assertArrayNotHasKey('project_stage_id', $resolved['projects'][0]['resolved']);
         $this->assertSame([(int) $t1->id], $resolved['projects'][0]['resolved']['technology_ids']);
 
         // Project Beta assertions
         $this->assertSame($this->defaultStatus->id, $resolved['projects'][1]['resolved']['project_status_id']);
-        $this->assertSame($stageA->id, $resolved['projects'][1]['resolved']['project_stage_id']);
+        $this->assertArrayNotHasKey('project_stage_id', $resolved['projects'][1]['resolved']);
         $this->assertSame([(int) $t2->id], $resolved['projects'][1]['resolved']['technology_ids']);
     }
 

@@ -15,6 +15,7 @@ class CustomerNotification extends Model
     public const TYPE_TICKET_REOPENED = 'ticket.reopened';
     public const TYPE_PROJECT_PUBLISHED = 'project.published';
     public const TYPE_PROJECT_STATUS_CHANGED = 'project.status_changed';
+    public const TYPE_PROJECT_STAGE_CHANGED = 'project.stage_changed';
 
     public const TYPES = [
         self::TYPE_TICKET_CREATED,
@@ -23,6 +24,7 @@ class CustomerNotification extends Model
         self::TYPE_TICKET_REOPENED,
         self::TYPE_PROJECT_PUBLISHED,
         self::TYPE_PROJECT_STATUS_CHANGED,
+        self::TYPE_PROJECT_STAGE_CHANGED,
     ];
 
     protected $fillable = [

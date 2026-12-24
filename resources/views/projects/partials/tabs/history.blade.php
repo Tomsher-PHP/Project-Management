@@ -11,7 +11,9 @@
 
         @include('projects.partials.tabs.history.status-timeline')
 
-        @include('projects.partials.tabs.history.stage-timeline')
+        @if ($showStageHistory ?? true)
+            @include('projects.partials.tabs.history.stage-timeline')
+        @endif
 
     </div>
 

@@ -5,9 +5,11 @@ namespace App\Services\Reports;
 use App\Exports\ProductivityReportExport;
 use App\Models\Project;
 use App\Models\Task;
+use App\Models\TaskStatus;
 use App\Models\TaskTimeLog;
 use App\Models\User;
 use App\Services\Reports\Concerns\ResolvesTeamUserFilters;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
@@ -74,11 +76,12 @@ class ProductivityReportService
 
         return [
             'reports' => $this->paginateRows($rows, (int) $perPage, $request),
-            'projects' => $this->getFilterProjects($request),
+            'selectedProjects' => $this->getSelectedFilterProjects($request),
             'users' => $this->getFilterUsers($request),
             'teams' => $this->getFilterTeams($request),
             'columns' => $this->getColumnLabels(),
             'summaryStats' => $summaryStats,
+            'completedStatusIds' => TaskStatus::query()->where('is_completed', true)->pluck('id')->all(),
             'canExport' => true,
         ];
     }
@@ -88,12 +91,18 @@ class ProductivityReportService
         $this->normalizeRequestFilters($request);
 
         $generatedAt = now((string) config('constants.timezone', config('app.timezone')));
+        $filters = $request->all();
+        $selectedProjectIds = $this->resolveSelectedProjectIds($request);
+
+        if ($selectedProjectIds !== []) {
+            $filters['project_id'] = $selectedProjectIds;
+        }
 
         return Excel::download(
             new ProductivityReportExport(
                 $this->buildRows($request),
                 $this->resolveExportColumns($request),
-                $request->all(),
+                $filters,
                 $generatedAt
             ),
             $this->buildExportFilename($generatedAt)
@@ -117,24 +126,35 @@ class ProductivityReportService
 
     public function getFilterProjects(Request $request): Collection
     {
-        $projectIds = Task::query()
-            ->accessibleBy($request->user())
-            ->whereNull('tasks.deleted_at')
-            ->whereNull('tasks.break_work_request_id')
-            ->where(function ($query) {
-                $query
-                    ->whereNull('tasks.request_status')
-                    ->orWhere('tasks.request_status', '!=', Task::REQUEST_REJECTED);
-            })
-            ->whereHas('status', function ($query) {
-                $query->where('is_completed', true);
-            })
+        $search = trim((string) $request->input('q', ''));
+        $escapedSearch = addcslashes($search, '%_\\');
+
+        $projectIds = $this->baseEligibleCompletedTasksQuery($request->user())
             ->distinct()
             ->pluck('tasks.project_id')
             ->filter()
             ->values();
 
         if ($projectIds->isEmpty()) {
+            return collect();
+        }
+
+        return Project::query()
+            ->whereIn('id', $projectIds)
+            ->when($search !== '', function ($query) use ($escapedSearch) {
+                $query->where('name', 'like', "%{$escapedSearch}%");
+            })
+            ->select('id', 'name')
+            ->orderBy('name')
+            ->limit(50)
+            ->get();
+    }
+
+    public function getSelectedFilterProjects(Request $request): Collection
+    {
+        $projectIds = $this->resolveSelectedProjectIds($request);
+
+        if ($projectIds === []) {
             return collect();
         }
 
@@ -197,27 +217,18 @@ class ProductivityReportService
             return collect();
         }
 
-        $completedTasksQuery = Task::query()
-            ->accessibleBy($request->user())
-            ->whereNull('tasks.deleted_at')
-            ->whereNull('tasks.break_work_request_id')
-            ->where(function ($query) {
-                $query
-                    ->whereNull('tasks.request_status')
-                    ->orWhere('tasks.request_status', '!=', Task::REQUEST_REJECTED);
-            })
-            ->whereHas('status', function ($query) {
-                $query->where('is_completed', true);
-            })
+        $completedTasksQuery = $this->baseEligibleCompletedTasksQuery($request->user())
             ->when($projectIds !== [], function ($query) use ($projectIds) {
                 $query->whereIn('tasks.project_id', $projectIds);
             })
             ->select('tasks.id', 'tasks.estimated_time_seconds', 'tasks.completed_at');
 
         if ($dateRange['start'] && $dateRange['end']) {
+            $dbTimezone = (string) config('app.timezone', 'UTC');
+
             $completedTasksQuery->whereBetween('tasks.completed_at', [
-                $dateRange['start']->copy()->startOfDay(),
-                $dateRange['end']->copy()->endOfDay(),
+                $dateRange['start']->copy()->startOfDay()->timezone($dbTimezone),
+                $dateRange['end']->copy()->endOfDay()->timezone($dbTimezone),
             ]);
         }
 
@@ -544,19 +555,7 @@ class ProductivityReportService
 
     protected function resolveSelectedProjectIds(Request $request): array
     {
-        $value = $request->input('project_id', []);
-
-        if (! is_array($value)) {
-            $value = [$value];
-        }
-
-        return collect($value)
-            ->filter(fn($item) => filled($item))
-            ->map(fn($item) => (int) $item)
-            ->filter(fn(int $id) => $id > 0)
-            ->unique()
-            ->values()
-            ->all();
+        return $this->resolveFilterIds($request, ['project_id', 'project_ids']);
     }
 
     protected function resolveDateRange(Request $request): array
@@ -619,6 +618,7 @@ class ProductivityReportService
             return null;
         }
 
+        $timezone = (string) config('constants.timezone', config('app.timezone', 'UTC'));
         $rawValue = trim($value);
         $formats = collect([
             (string) config('constants.date_format', 'Y-m-d'),
@@ -632,7 +632,7 @@ class ProductivityReportService
 
         foreach ($formats as $format) {
             try {
-                $date = Carbon::createFromFormat($format, $rawValue);
+                $date = Carbon::createFromFormat($format, $rawValue, $timezone);
             } catch (\Throwable) {
                 continue;
             }
@@ -643,5 +643,31 @@ class ProductivityReportService
         }
 
         return null;
+    }
+
+    protected function baseEligibleCompletedTasksQuery(User $user): Builder
+    {
+        return Task::query()
+            ->accessibleBy($user)
+            ->whereNull('tasks.deleted_at')
+            ->whereNull('tasks.break_work_request_id')
+            ->where(function ($query) {
+                $query
+                    ->whereNull('tasks.request_type')
+                    ->orWhere('tasks.request_type', '!=', Task::REQUEST_TYPE_BREAK);
+            })
+            ->where(function ($query) {
+                $query
+                    ->whereNull('tasks.request_status')
+                    ->orWhere('tasks.request_status', '!=', Task::REQUEST_REJECTED);
+            })
+            ->whereHas('project', function ($projectQuery) {
+                $projectQuery
+                    ->whereNull('projects.deleted_at')
+                    ->where('projects.is_system', false);
+            })
+            ->whereHas('status', function ($query) {
+                $query->where('is_completed', true);
+            });
     }
 }

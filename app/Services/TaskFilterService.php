@@ -9,12 +9,26 @@ use App\Models\TaskMode;
 use App\Models\TaskStatus;
 use App\Models\TaskType;
 use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
 class TaskFilterService
 {
-
-    public function getFilters($user, $baseQuery)
+    public function getFilters($user, $baseQuery, ?Request $request = null)
     {
+        if ($request !== null) {
+            return [
+                'selectedProjects' => $this->getSelectedProjects($baseQuery, $request),
+                'projectMilestones' => $this->getMilestonesForProjects($baseQuery, $request),
+                'projectSprints' => $this->getSprintsForMilestones($baseQuery, $request),
+                'statuses' => $this->getStatuses(),
+                'assignees' => $this->getAssignees(),
+                'priorities' => $this->getPriorities(),
+                'taskTypeOptions' => $this->getTaskTypes(),
+                'taskModeOptions' => $this->getTaskModes(),
+            ];
+        }
+
         $projectIds = (clone $baseQuery)->distinct()->pluck('project_id')->filter();
 
         $projectMilestoneIds = (clone $baseQuery)
@@ -41,6 +55,109 @@ class TaskFilterService
         ];
     }
 
+    public function searchProjects($baseQuery, string $search = ''): Collection
+    {
+        $projectIds = (clone $baseQuery)->distinct()->pluck('project_id')->filter();
+
+        if ($projectIds->isEmpty()) {
+            return collect();
+        }
+
+        $escapedSearch = addcslashes(trim($search), '%_\\');
+
+        return Project::query()
+            ->whereIn('id', $projectIds)
+            ->when($escapedSearch !== '', fn($query) => $query->where('name', 'like', "%{$escapedSearch}%"))
+            ->orderBy('name')
+            ->limit(50)
+            ->get(['id', 'name']);
+    }
+
+    public function getSelectedProjects($baseQuery, Request $request): Collection
+    {
+        $projectIds = $this->resolveSelectedProjectIds($request);
+
+        if ($projectIds === []) {
+            return collect();
+        }
+
+        $accessibleProjectIds = (clone $baseQuery)
+            ->whereIn('project_id', $projectIds)
+            ->distinct()
+            ->pluck('project_id')
+            ->filter();
+
+        return $this->getProjects($accessibleProjectIds);
+    }
+
+    public function getMilestonesForProjects($baseQuery, Request $request): Collection
+    {
+        $projectIds = $this->resolveSelectedProjectIds($request);
+
+        if ($projectIds === []) {
+            return collect();
+        }
+
+        $milestoneIds = (clone $baseQuery)
+            ->whereIn('project_id', $projectIds)
+            ->whereNotNull('project_milestone_id')
+            ->distinct()
+            ->pluck('project_milestone_id')
+            ->filter();
+
+        return $this->getMilestones($milestoneIds);
+    }
+
+    public function getSprintsForMilestones($baseQuery, Request $request): Collection
+    {
+        $projectIds = $this->resolveSelectedProjectIds($request);
+        $milestoneIds = $this->resolveSelectedMilestoneIds($request);
+
+        if ($projectIds === [] || $milestoneIds === []) {
+            return collect();
+        }
+
+        $sprintIds = (clone $baseQuery)
+            ->whereIn('project_id', $projectIds)
+            ->whereIn('project_milestone_id', $milestoneIds)
+            ->whereNotNull('project_sprint_id')
+            ->distinct()
+            ->pluck('project_sprint_id')
+            ->filter();
+
+        return $this->getSprints($sprintIds);
+    }
+
+    protected function resolveSelectedProjectIds(Request $request): array
+    {
+        return collect(['project_id', 'project_ids'])
+            ->flatMap(fn(string $key) => $this->normalizeIds($request->input($key, [])))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    protected function resolveSelectedMilestoneIds(Request $request): array
+    {
+        return $this->normalizeIds($request->input('project_milestone_id', []));
+    }
+
+    protected function normalizeIds(mixed $value): array
+    {
+        if (! is_array($value)) {
+            $value = [$value];
+        }
+
+        return collect($value)
+            ->flatten()
+            ->filter(fn($item) => filled($item))
+            ->map(fn($item) => (int) $item)
+            ->filter(fn(int $id) => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
     private function getProjects($ids)
     {
         return $ids->isEmpty()
@@ -54,37 +171,20 @@ class TaskFilterService
     {
         return $ids->isEmpty()
             ? collect()
-            : ProjectMilestone::with('project:id,name')
+            : ProjectMilestone::query()
             ->whereIn('id', $ids)
             ->orderBy('name')
-            ->get(['id', 'project_id', 'name'])
-            ->map(fn($m) => (object)[
-                'id' => $m->id,
-                'project_id' => $m->project_id,
-                'name' => $m->project?->name
-                    ? "{$m->project->name} / {$m->name}"
-                    : $m->name,
-            ]);
+            ->get(['id', 'project_id', 'name']);
     }
 
     private function getSprints($ids)
     {
         return $ids->isEmpty()
             ? collect()
-            : ProjectSprint::with(['project:id,name', 'projectMilestone:id,name'])
+            : ProjectSprint::query()
             ->whereIn('id', $ids)
             ->orderBy('name')
-            ->get(['id', 'project_id', 'project_milestone_id', 'name'])
-            ->map(fn($s) => (object)[
-                'id' => $s->id,
-                'project_id' => $s->project_id,
-                'project_milestone_id' => $s->project_milestone_id,
-                'name' => collect([
-                    $s->project?->name,
-                    $s->projectMilestone?->name,
-                    $s->name,
-                ])->filter()->implode(' / '),
-            ]);
+            ->get(['id', 'project_id', 'project_milestone_id', 'name']);
     }
 
     private function getStatuses()

@@ -156,7 +156,11 @@ class CustomerForgotPasswordTest extends TestCase
         $sentOtp = null;
         Mail::assertSent(PasswordResetOtpMail::class, function (PasswordResetOtpMail $mail) use ($reset, &$sentOtp) {
             $sentOtp = $mail->otp;
-            $this->assertSame('Customer Portal – Password Reset Verification Code', $mail->envelope()->subject);
+            $this->assertSame(
+                config('app.name') . ' - 🔐 [Password Reset] Customer Portal – Password Reset Verification Code',
+                $mail->envelope()->subject
+            );
+            $this->assertStringNotContainsString($mail->otp, $mail->envelope()->subject);
             $this->assertMatchesRegularExpression('/^\d{6}$/', $mail->otp);
             $this->assertSame($mail->otp, $reset->otp);
 

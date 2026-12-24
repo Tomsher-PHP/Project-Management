@@ -176,6 +176,67 @@ class ProjectNotificationService
         }
     }
 
+    public function notifyProjectStageChanged(
+        Project $project,
+        ?int $previousStageId,
+        ?int $newStageId,
+        string $previousStageName,
+        string $newStageName,
+        ?int $stageHistoryId = null,
+        ?int $expectedCustomerId = null,
+    ): bool {
+        if ($previousStageId === $newStageId) {
+            return false;
+        }
+
+        try {
+            $freshProject = $this->loadAccessibleProject($project->getKey());
+            if (! $freshProject || ! $freshProject->customer instanceof Customer) {
+                return false;
+            }
+
+            if ($expectedCustomerId !== null && (int) $freshProject->customer_id !== (int) $expectedCustomerId) {
+                return false;
+            }
+
+            if (! $this->customerNotificationService->isCustomerEligible($freshProject->customer)) {
+                return false;
+            }
+
+            $resolvedCustomerId = (int) $freshProject->customer_id;
+
+            $freshProject->customer->notify(new CustomerPortalNotification(
+                customerId: $resolvedCustomerId,
+                type: CustomerNotification::TYPE_PROJECT_STAGE_CHANGED,
+                title: 'Project stage updated',
+                message: "The stage of your project {$freshProject->name} has changed from {$previousStageName} to {$newStageName}.",
+                referenceType: Project::class,
+                referenceId: (int) $freshProject->getKey(),
+                actionUrl: route('customer.projects.show', $freshProject, false),
+                data: [
+                    'project_id' => (int) $freshProject->getKey(),
+                    'project_name' => (string) $freshProject->name,
+                    'project_code' => (string) ($freshProject->project_code ?? ''),
+                    'previous_stage_id' => $previousStageId,
+                    'previous_stage_name' => $previousStageName,
+                    'new_stage_id' => $newStageId,
+                    'new_stage_name' => $newStageName,
+                ],
+                dedupeKey: $stageHistoryId ? "project:{$freshProject->getKey()}:stage-change:{$stageHistoryId}" : null,
+            ));
+
+            return true;
+        } catch (\Throwable $exception) {
+            Log::error('Customer portal project notification dispatch failed.', [
+                'project_id' => (int) $project->getKey(),
+                'type' => CustomerNotification::TYPE_PROJECT_STAGE_CHANGED,
+                'exception_class' => $exception::class,
+            ]);
+
+            return false;
+        }
+    }
+
     /**
      * @param  array{customer_id: ?int, is_public: bool, is_active: bool, is_system: bool}  $state
      */

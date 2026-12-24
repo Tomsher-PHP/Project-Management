@@ -3,7 +3,7 @@
 return [
     'project_roles' => [
         'manager' => 'Manager',
-        'team_leader' => 'Team Leader',
+        'team_leader' => 'Project Lead',
         'coordinator' => 'Coordinator',
         'member' => 'Member',
         'qa' => 'Quality Assurance',
@@ -138,8 +138,8 @@ return [
             'description' => 'Bulk create or update projects using an Excel file.',
             'permission' => ['project.create', 'project.edit'],
             'view_partial' => 'projects.import.modules.projects',
-            'template_path' => 'assets/templates/projects_import/bulk-projects-import-template-final.xlsx',
-            'template_filename' => 'bulk-projects-import-template-final.xlsx',
+            'template_path' => 'assets/templates/projects_import/Project_Import_Template.xlsx',
+            'template_filename' => 'Project_Import_Template.xlsx',
             'handler_class' => \App\Services\ProjectBulkImportService::class,
             'validator_class' => \App\Services\ProjectBulkImportValidator::class,
             'result_columns' => [

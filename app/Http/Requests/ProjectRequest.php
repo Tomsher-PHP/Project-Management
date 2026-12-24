@@ -3,7 +3,9 @@
 namespace App\Http\Requests;
 
 use App\Models\Project;
+use App\Services\ProjectStageRoadmapService;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\ValidationException;
 
 class ProjectRequest extends FormRequest
 {
@@ -57,7 +59,15 @@ class ProjectRequest extends FormRequest
         ];
 
         if ($this->isMethod('POST')) {
-            $rules['project_flow'] = 'required|in:agile,linear';
+            $rules += [
+                'project_flow' => 'required|in:agile,linear',
+                'project_category_id' => 'nullable|exists:project_categories,id',
+                'project_category_ids' => 'nullable|array',
+                'project_category_ids.*' => 'nullable|exists:project_categories,id',
+                'service_type_ids' => 'nullable|array',
+                'service_type_ids.*' => 'nullable|exists:service_types,id',
+                'stage_template_id' => 'required|integer|exists:stage_templates,id',
+            ];
         }
 
         if ($this->isMethod('PUT') || $this->isMethod('PATCH')) {
@@ -87,6 +97,20 @@ class ProjectRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
+            if ($this->isMethod('POST') && $this->filled('stage_template_id')) {
+                try {
+                    app(ProjectStageRoadmapService::class)->resolveAndValidateTemplate(
+                        (int) $this->input('stage_template_id')
+                    );
+                } catch (ValidationException $exception) {
+                    foreach ($exception->errors() as $field => $messages) {
+                        foreach ($messages as $message) {
+                            $validator->errors()->add($field, $message);
+                        }
+                    }
+                }
+            }
+
             if (! $this->filled('parent_project_id')) {
                 return;
             }
@@ -156,6 +180,11 @@ class ProjectRequest extends FormRequest
             'default_billable.boolean' => 'The default billable value is invalid.',
             'project_technology_ids.array' => 'Project technologies must be provided as a list.',
             'project_technology_ids.*.exists' => 'One or more selected technologies are invalid.',
+            'service_type_ids.array' => 'Service types must be provided as a list.',
+            'service_type_ids.*.exists' => 'One or more selected service types are invalid.',
+            'stage_template_id.required' => 'Please select a stage template.',
+            'stage_template_id.integer' => 'The selected stage template is invalid.',
+            'stage_template_id.exists' => 'The selected stage template is invalid.',
         ];
     }
 
@@ -178,6 +207,8 @@ class ProjectRequest extends FormRequest
             'sales_person_id' => 'sales person',
             'project_category_id' => 'project category',
             'project_category_ids' => 'project categories',
+            'service_type_ids' => 'service types',
+            'stage_template_id' => 'stage template',
             'default_billable' => 'default billable',
             'project_technology_ids' => 'project technologies',
         ];

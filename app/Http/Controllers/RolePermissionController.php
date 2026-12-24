@@ -23,8 +23,14 @@ class RolePermissionController extends Controller
     {
         $perPage = $request->input('per_page', config('constants.per_page_count'));
 
+        $sortParams = $request->all();
+        if (! $request->filled('sort_by')) {
+            $sortParams['sort_by'] = 'name';
+            $sortParams['sort_dir'] = 'asc';
+        }
+
         $roles = Role::filter($request->all())
-            ->sort($request->all())
+            ->sort($sortParams)
             ->paginate($perPage)
             ->withQueryString();
 

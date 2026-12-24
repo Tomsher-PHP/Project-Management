@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Mail\Concerns\UsesNotificationTheme;
 use App\Models\Broadcast;
 use App\Models\Configuration;
 use App\Models\User;
@@ -17,18 +18,24 @@ use Illuminate\Support\Facades\Storage;
 
 class BroadcastPublishedMail extends Mailable
 {
-    use Queueable, SerializesModels;
+    use Queueable, SerializesModels, UsesNotificationTheme;
 
     public Broadcast $broadcast;
     public ?User $recipient;
+    public ?Configuration $configuration;
 
     /**
      * Create a new message instance.
      */
-    public function __construct(Broadcast $broadcast, ?User $recipient = null)
+    public function __construct(
+        Broadcast $broadcast,
+        ?User $recipient = null,
+        ?Configuration $configuration = null,
+    )
     {
         $this->broadcast = $broadcast;
         $this->recipient = $recipient;
+        $this->configuration = $configuration;
     }
 
     /**
@@ -36,10 +43,6 @@ class BroadcastPublishedMail extends Mailable
      */
     public function envelope(): Envelope
     {
-        $subject = (int) $this->broadcast->priority === Broadcast::PRIORITY_URGENT
-            ? "[Urgent] {$this->broadcast->title}"
-            : "Broadcast: {$this->broadcast->title}";
-
         $fromAddress = trim((string) config('mail.from.address', ''));
         $fromName = config('mail.from.name');
 
@@ -47,7 +50,7 @@ class BroadcastPublishedMail extends Mailable
             from: $fromAddress !== ''
                 ? new Address($fromAddress, is_string($fromName) ? $fromName : null)
                 : null,
-            subject: $subject,
+            subject: $this->themedSubject($this->broadcast->title),
         );
     }
 
@@ -56,11 +59,15 @@ class BroadcastPublishedMail extends Mailable
      */
     public function content(): Content
     {
-        $configuration = Configuration::first();
-        $logoAttachment = $configuration?->attachments()
-            ->where('file_path', 'like', 'configurations/logo/%')
-            ->latest('id')
-            ->first() ?? $configuration?->attachments()->latest('id')->first();
+        $configuration = $this->configuration ?? Configuration::first();
+        $logoAttachment = $configuration?->relationLoaded('attachments')
+            ? ($configuration->attachments->sortByDesc('id')->first(
+                fn ($attachment) => str_starts_with((string) $attachment->file_path, 'configurations/logo/')
+            ) ?? $configuration->attachments->sortByDesc('id')->first())
+            : ($configuration?->attachments()
+                ->where('file_path', 'like', 'configurations/logo/%')
+                ->latest('id')
+                ->first() ?? $configuration?->attachments()->latest('id')->first());
 
         $companyLogoUrl = $logoAttachment?->url;
         $companyName = $configuration?->company_name ?? config('app.name', 'Tomsher PMS');
@@ -75,6 +82,8 @@ class BroadcastPublishedMail extends Mailable
             with: [
                 'broadcast' => $this->broadcast,
                 'recipient' => $this->recipient,
+                'companyConfig' => $configuration,
+                'companyBrandResolved' => true,
                 'companyLogoUrl' => $companyLogoUrl,
                 'companyLogoPath' => $companyLogoPath,
                 'companyName' => $companyName,
@@ -85,8 +94,16 @@ class BroadcastPublishedMail extends Mailable
                 'dateRangeFormatted' => $this->formatDateRange(),
                 'broadcastUrl' => route('broadcasts.index'),
                 'attachmentsList' => $this->formatAttachmentsList(),
+                'notificationTheme' => $this->notificationTheme(),
             ],
         );
+    }
+
+    protected function notificationThemeEvent(): string
+    {
+        return (int) $this->broadcast->priority === Broadcast::PRIORITY_URGENT
+            ? 'broadcast_urgent'
+            : 'broadcast_published';
     }
 
     /**

@@ -81,6 +81,11 @@ return [
     ['name' => 'project_hosting.edit',    'label' => 'Project Hosting', 'sort_order' => 6340, 'default_checked' => false],
     ['name' => 'project_hosting.delete',  'label' => 'Project Hosting', 'sort_order' => 6360, 'default_checked' => false],
 
+    // PROJECT - SMO MANAGEMENT
+    ['name' => 'project_smo.view','label' => 'Project SMO', 'sort_order' => 6370, 'default_checked' => false],
+    ['name' => 'project_smo.manage_settings','label' => 'Project SMO', 'sort_order' => 6380, 'default_checked' => false],
+    ['name' => 'project_smo.manage_configurations','label' => 'Project SMO', 'sort_order' => 6390, 'default_checked' => false],
+
     // TASK
     ['name' => 'task.view_all_tasks',     'label' => 'Task', 'sort_order' => 7000, 'default_checked' => false],
     ['name' => 'task.view',               'label' => 'Task', 'sort_order' => 7020, 'default_checked' => true],
@@ -157,28 +162,6 @@ return [
     ['name' => 'meeting.edit',       'label' => 'Meeting', 'sort_order' => 14040, 'default_checked' => false],
     ['name' => 'meeting.delete',     'label' => 'Meeting', 'sort_order' => 14060, 'default_checked' => false],
 
-    // EXPENSE
-    ['name' => 'expense.view_all',   'label' => 'Expense', 'sort_order' => 15000, 'default_checked' => false],
-    ['name' => 'expense.view',       'label' => 'Expense', 'sort_order' => 15010, 'default_checked' => false],
-    ['name' => 'expense.create',     'label' => 'Expense', 'sort_order' => 15020, 'default_checked' => false],
-    ['name' => 'expense.edit',       'label' => 'Expense', 'sort_order' => 15030, 'default_checked' => false],
-    ['name' => 'expense.delete',     'label' => 'Expense', 'sort_order' => 15040, 'default_checked' => false],
-
-    // CHECK EXPENSE
-    ['name' => 'check_expense.view_all',   'label' => 'Check Expense', 'sort_order' => 15050, 'default_checked' => false],
-    ['name' => 'check_expense.view',       'label' => 'Check Expense', 'sort_order' => 15060, 'default_checked' => false],
-    ['name' => 'check_expense.create',     'label' => 'Check Expense', 'sort_order' => 15070, 'default_checked' => false],
-    ['name' => 'check_expense.edit',       'label' => 'Check Expense', 'sort_order' => 15080, 'default_checked' => false],
-    ['name' => 'check_expense.delete',     'label' => 'Check Expense', 'sort_order' => 15090, 'default_checked' => false],
-
-    // REIMBURSEMENT
-    ['name' => 'reimbursement.view_all',   'label' => 'Reimbursement', 'sort_order' => 15100, 'default_checked' => false],
-    ['name' => 'reimbursement.view',       'label' => 'Reimbursement', 'sort_order' => 15110, 'default_checked' => false],
-    ['name' => 'reimbursement.create',     'label' => 'Reimbursement', 'sort_order' => 15120, 'default_checked' => false],
-    ['name' => 'reimbursement.edit',       'label' => 'Reimbursement', 'sort_order' => 15130, 'default_checked' => false],
-    ['name' => 'reimbursement.status_change',       'label' => 'Reimbursement', 'sort_order' => 15140, 'default_checked' => false],
-    ['name' => 'reimbursement.delete',     'label' => 'Reimbursement', 'sort_order' => 15150, 'default_checked' => false],
-
     // BROADCAST
     ['name' => 'broadcast.view',          'label' => 'Broadcast', 'sort_order' => 15210, 'default_checked' => false],
     ['name' => 'broadcast.create',        'label' => 'Broadcast', 'sort_order' => 15220, 'default_checked' => false],
@@ -243,6 +226,10 @@ return [
     // TASK REPORT
     ['name' => 'reports.task_view',   'label' => 'Reports - Task', 'sort_order' => 36000, 'default_checked' => false],
     ['name' => 'reports.task_export', 'label' => 'Reports - Task', 'sort_order' => 36020, 'default_checked' => false],
+
+    // Leave Reports
+    ['name' => 'reports.leave_balance_view',   'label' => 'Reports - Leave Balance', 'sort_order' => 37000, 'default_checked' => false],
+    ['name' => 'reports.leave_balance_export', 'label' => 'Reports - Leave Balance', 'sort_order' => 37020, 'default_checked' => false],
 
     //======================================================================
     // Settings Modules Start
@@ -329,12 +316,6 @@ return [
     ['name' => 'leave_types.edit',   'label' => 'Settings - Leave Types', 'sort_order' => 68040, 'default_checked' => false],
     ['name' => 'leave_types.delete', 'label' => 'Settings - Leave Types', 'sort_order' => 68060, 'default_checked' => false],
 
-    // Company Expenses
-    ['name' => 'company_expenses.view',   'label' => 'Settings - Company Expenses', 'sort_order' => 69000, 'default_checked' => false],
-    ['name' => 'company_expenses.create', 'label' => 'Settings - Company Expenses', 'sort_order' => 69020, 'default_checked' => false],
-    ['name' => 'company_expenses.edit',   'label' => 'Settings - Company Expenses', 'sort_order' => 69040, 'default_checked' => false],
-    ['name' => 'company_expenses.delete', 'label' => 'Settings - Company Expenses', 'sort_order' => 69060, 'default_checked' => false],
-
     // Server & Hosting
     ['name' => 'server_hosting.view',   'label' => 'Settings - Server & Hosting', 'sort_order' => 69100, 'default_checked' => false],
     ['name' => 'server_hosting.create', 'label' => 'Settings - Server & Hosting', 'sort_order' => 69120, 'default_checked' => false],
@@ -354,10 +335,16 @@ return [
     ['name' => 'data_sync_settings.delete', 'label' => 'Settings - Data Sync', 'sort_order' => 69360, 'default_checked' => false],
 
     // Ticket Settings
-    ['name' => 'ticket_settings.view',          'label' => 'Settings - Ticket Settings',          'sort_order' => 69400, 'default_checked' => false],
-    ['name' => 'ticket_settings.create',        'label' => 'Settings - Ticket Settings',        'sort_order' => 69410, 'default_checked' => false],
-    ['name' => 'ticket_settings.edit',          'label' => 'Settings - Ticket Settings',          'sort_order' => 69420, 'default_checked' => false],
-    ['name' => 'ticket_settings.delete',        'label' => 'Settings - Ticket Settings',        'sort_order' => 69440, 'default_checked' => false],
+    ['name' => 'ticket_settings.view', 'label' => 'Settings - Ticket Settings', 'sort_order' => 69400, 'default_checked' => false],
+    ['name' => 'ticket_settings.create', 'label' => 'Settings - Ticket Settings', 'sort_order' => 69410, 'default_checked' => false],
+    ['name' => 'ticket_settings.edit', 'label' => 'Settings - Ticket Settings', 'sort_order' => 69420, 'default_checked' => false],
+    ['name' => 'ticket_settings.delete', 'label' => 'Settings - Ticket Settings', 'sort_order' => 69440, 'default_checked' => false],
+
+    // SMO SETTINGS
+    ['name' => 'smo_settings.view', 'label' => 'Settings - SMO Settings', 'sort_order' => 69500, 'default_checked' => false,],
+    ['name' => 'smo_settings.create', 'label' => 'Settings - SMO Settings', 'sort_order' => 69510, 'default_checked' => false,],
+    ['name' => 'smo_settings.edit', 'label' => 'Settings - SMO Settings', 'sort_order' => 69520, 'default_checked' => false,],
+    ['name' => 'smo_settings.delete', 'label' => 'Settings - SMO Settings', 'sort_order' => 69530, 'default_checked' => false,],
 
     // ---------------------------------------------------------------------------------------------------------------------------------
     // CONFIGURATION  -- Last Settings Module

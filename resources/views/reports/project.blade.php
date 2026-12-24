@@ -370,7 +370,7 @@
 
                             <td class="px-2 py-2 text-sm text-bgray-700 dark:text-bgray-300 col-stage">
                                 <span class="inline-flex items-center rounded-md px-3 py-1 text-xs font-medium text-white" style="border: 1px solid {{ $projectStageColor }}; background-color: {{ $projectStageColor }};">
-                                    {{ $project->projectStage->name ?? 'No Stage' }}
+                                    {{ $project->projectStage->name ?? 'Not Started' }}
                                 </span>
                             </td>
 
@@ -424,7 +424,18 @@
         {{-- <x-filters.input-search name="name" label="Name" /> --}}
         <x-filters.multi-select name="customer_id" label="Customer" :options="$customers" />
         <x-filters.multi-select id="project-flow-filter" name="project_flow" label="Project Flow" :options="$typesFilter" />
-        <x-filters.multi-select id="project-filter" name="id" label="Project" :options="$projectsFilter" />
+        <div class="flex flex-col gap-2">
+            <label for="project-filter" class="text-sm font-medium text-bgray-700 dark:text-bgray-50">
+                Project
+            </label>
+            <select name="id[]" id="project-filter" class="tom-select-lazy w-full" multiple data-route="{{ route('reports.project.filter_projects') }}" data-base-route="{{ route('reports.project.filter_projects') }}" data-placeholder="Search projects..." data-sort="0">
+                @foreach ($selectedProjects as $project)
+                    <option value="{{ $project->id }}" selected>
+                        {{ $project->name }}
+                    </option>
+                @endforeach
+            </select>
+        </div>
         <x-filters.multi-select name="service_type_ids" label="Service Type" :options="$serviceTypes" />
         <x-filters.multi-select name="project_category_ids" label="Project Category" :options="$categoriesFilter" />
         <x-filters.multi-select name="priority" label="Priority" :options="$prioritiesFilter" />
@@ -439,159 +450,8 @@
         };
     </script>
 
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            document.querySelectorAll('.project-timeline-toggle').forEach((button) => {
-                button.addEventListener('click', function() {
-                    const projectId = this.dataset.projectId;
-                    const panel = document.querySelector(`[data-timeline-panel="${projectId}"]`);
-                    const projectRow = document.querySelector(`[data-project-row="${projectId}"]`);
-                    const chevron = this.querySelector('[data-timeline-chevron]');
-
-                    if (!panel) {
-                        return;
-                    }
-
-                    const isExpanded = this.getAttribute('aria-expanded') === 'true';
-                    this.setAttribute('aria-expanded', String(!isExpanded));
-                    this.setAttribute('aria-label', `${isExpanded ? 'Show' : 'Hide'} timelines`);
-                    panel.setAttribute('aria-hidden', String(isExpanded));
-                    panel.classList.toggle('grid-rows-[0fr]', isExpanded);
-                    panel.classList.toggle('opacity-0', isExpanded);
-                    panel.classList.toggle('grid-rows-[1fr]', !isExpanded);
-                    panel.classList.toggle('opacity-100', !isExpanded);
-                    chevron?.classList.toggle('rotate-90', !isExpanded);
-                    projectRow?.classList.toggle('bg-blue-50/70', !isExpanded);
-                    projectRow?.classList.toggle('dark:bg-blue-950/20', !isExpanded);
-                });
-            });
-        });
-    </script>
-
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            const exportForm = document.getElementById('project-report-export-form');
-            const columnManager = document.querySelector('.column-manager[data-report="project_report"]');
-
-            if (!exportForm) {
-                return;
-            }
-
-            const visibleColumnsInput = exportForm.querySelector('input[name="visible_columns"]');
-            const columnOrder = JSON.parse(exportForm.dataset.columnOrder || '[]');
-            const storageKey = 'column_manager_project_report';
-            const minimumVisibleColumns = 3;
-
-            const syncVisibleColumns = () => {
-                let saved = {};
-
-                try {
-                    saved = JSON.parse(localStorage.getItem(storageKey) || '{}') || {};
-                } catch (error) {
-                    saved = {};
-                }
-
-                const visibleColumns = columnOrder.filter((column) => saved[column] !== false);
-                visibleColumnsInput.value = visibleColumns.join(',');
-            };
-
-            const getColumnCheckboxes = () => columnManager ?
-                Array.from(columnManager.querySelectorAll('.cm-toggle')) : [];
-
-            const getCheckedColumns = () => getColumnCheckboxes().filter((checkbox) => checkbox.checked);
-
-            const toggleColumnVisibility = (column, show) => {
-                document.querySelectorAll('.col-' + column).forEach((element) => {
-                    element.style.display = show ? '' : 'none';
-                });
-            };
-
-            const readSavedColumns = () => {
-                try {
-                    return JSON.parse(localStorage.getItem(storageKey) || '{}') || {};
-                } catch (error) {
-                    return {};
-                }
-            };
-
-            const writeSavedColumns = (saved) => {
-                localStorage.setItem(storageKey, JSON.stringify(saved));
-            };
-
-            const enforceMinimumColumns = () => {
-                if (!columnManager) {
-                    return;
-                }
-
-                const checkboxes = getColumnCheckboxes();
-                const checkedColumns = getCheckedColumns();
-
-                if (checkedColumns.length < minimumVisibleColumns) {
-                    const saved = readSavedColumns();
-
-                    checkboxes
-                        .filter((checkbox) => !checkbox.checked)
-                        .slice(0, minimumVisibleColumns - checkedColumns.length)
-                        .forEach((checkbox) => {
-                            checkbox.checked = true;
-                            saved[checkbox.dataset.column] = true;
-                            toggleColumnVisibility(checkbox.dataset.column, true);
-                        });
-
-                    writeSavedColumns(saved);
-                }
-
-                const nextCheckedColumns = getCheckedColumns();
-                const shouldLockChecked = nextCheckedColumns.length <= minimumVisibleColumns;
-
-                checkboxes.forEach((checkbox) => {
-                    checkbox.disabled = shouldLockChecked && checkbox.checked;
-                });
-
-                syncVisibleColumns();
-            };
-
-            if (columnManager) {
-                const checkboxes = getColumnCheckboxes();
-
-                checkboxes.forEach((checkbox) => {
-                    checkbox.addEventListener('change', function() {
-                        if (this.checked) {
-                            enforceMinimumColumns();
-                            return;
-                        }
-
-                        if (getCheckedColumns().length < minimumVisibleColumns) {
-                            const saved = readSavedColumns();
-
-                            this.checked = true;
-                            saved[this.dataset.column] = true;
-                            toggleColumnVisibility(this.dataset.column, true);
-                            writeSavedColumns(saved);
-                        }
-
-                        enforceMinimumColumns();
-                    });
-                });
-
-                columnManager.querySelector('.cm-select-all')?.addEventListener('click', () => {
-                    window.requestAnimationFrame(enforceMinimumColumns);
-                });
-
-                columnManager.querySelector('.cm-reset')?.addEventListener('click', () => {
-                    window.requestAnimationFrame(enforceMinimumColumns);
-                });
-            }
-
-            enforceMinimumColumns();
-            syncVisibleColumns();
-            exportForm.addEventListener('submit', syncVisibleColumns);
-        });
-    </script>
-
 @endsection
 
-
 @push('scripts')
-    @vite('resources/js/project-flow.js')
+    @vite(['resources/js/project-flow.js', 'resources/js/reports/projects.js'])
 @endpush

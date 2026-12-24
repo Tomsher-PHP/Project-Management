@@ -43,10 +43,28 @@ document.addEventListener('DOMContentLoaded', () => {
         setActiveStyles(tab);
     };
 
+    const scrollCurrentCpRoadmapStageIntoView = (root = document) => {
+        const roadmap = root.querySelector ? root.querySelector('[data-cp-overview-roadmap]') : document.querySelector('[data-cp-overview-roadmap]');
+        if (!roadmap) {
+            return;
+        }
+
+        const scrollContainer = roadmap.querySelector('[data-cp-roadmap-scroll]');
+        const currentStage = scrollContainer?.querySelector('[data-cp-roadmap-stage][data-is-current="1"]');
+        if (!scrollContainer || !currentStage) {
+            return;
+        }
+
+        if (scrollContainer.scrollWidth > scrollContainer.clientWidth) {
+            currentStage.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        }
+    };
+
     const initializeInjectedContent = (panel) => {
         initTomSelect(panel);
         initDatepicker('.datepicker', {}, panel);
         initTimepicker('.timepicker', {}, panel);
+        scrollCurrentCpRoadmapStageIntoView(panel);
     };
 
     const loadTab = async (tab, { forceReload = false } = {}) => {
@@ -116,6 +134,26 @@ document.addEventListener('DOMContentLoaded', () => {
         if (ticketsPanel && ticketsPanel.dataset.loaded === 'true') {
             loadTab('tickets', { forceReload: true });
         }
+    });
+
+    document.addEventListener('click', (event) => {
+        const roadmapToggle = event.target.closest('[data-cp-roadmap-toggle]');
+        if (!roadmapToggle) {
+            return;
+        }
+
+        const roadmapSection = roadmapToggle.closest('[data-cp-overview-roadmap]');
+        const body = roadmapSection?.querySelector('[data-cp-roadmap-body]');
+        const icon = roadmapToggle.querySelector('[data-cp-roadmap-toggle-icon]');
+        if (!body) {
+            return;
+        }
+
+        const isExpanded = roadmapToggle.getAttribute('aria-expanded') === 'true';
+        const nextExpanded = !isExpanded;
+        roadmapToggle.setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
+        body.classList.toggle('hidden', !nextExpanded);
+        icon?.classList.toggle('rotate-180', !nextExpanded);
     });
 
     const requestedTab = params.get('tab');

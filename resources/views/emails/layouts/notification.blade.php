@@ -52,6 +52,11 @@
                 line-height: 28px !important;
             }
 
+            .notification-icon-cell {
+                width: 42px !important;
+                padding-right: 10px !important;
+            }
+
             .email-detail-label,
             .email-detail-value {
                 display: block !important;

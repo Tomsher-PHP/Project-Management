@@ -53,6 +53,10 @@ class ProjectReportRecipientsRequest extends FormRequest
                 'string',
                 'max:255',
             ],
+            'include_sales_person' => [
+                'nullable',
+                'boolean',
+            ],
         ];
     }
 

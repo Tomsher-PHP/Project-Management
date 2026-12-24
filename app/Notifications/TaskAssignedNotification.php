@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Services\NotificationThemeService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\BroadcastMessage;
@@ -13,12 +14,19 @@ class TaskAssignedNotification extends Notification implements ShouldQueue
     use Queueable;
 
     protected string $title;
+
     protected string $message;
+
     protected ?string $url;
+
     protected array $channels = [];
+
     protected ?int $userId;
+
     protected ?int $projectId;
+
     protected array $emailDetails;
+
     protected array $emailSubjectContext;
 
     /**
@@ -52,17 +60,65 @@ class TaskAssignedNotification extends Notification implements ShouldQueue
      */
     public function toMail(object $notifiable): MailMessage
     {
-        $subjectPrefix = filled(env('APP_NAME', '')) ? env('APP_NAME') . ' - ' : '';
-        $subject = $this->contextualEmailSubject($notifiable) ?? $this->title;
+        $themeService = app(NotificationThemeService::class);
+        $event = $this->contextString('type');
+        $settingKey = $this->contextString('notification_setting_key');
+        $actionRequired = $this->recipientActionRequirement($notifiable, $event);
+        $theme = $themeService->attributesForBlade(
+            event: $event,
+            settingKey: $settingKey,
+            notification: self::class,
+            context: $this->emailSubjectContext,
+            actionRequired: $actionRequired,
+        );
+        $subject = $themeService->formatSubject(
+            $this->contextualEmailSubject($notifiable) ?? $this->title,
+            $theme,
+            config('app.name'),
+        );
 
         return (new MailMessage)
-            ->subject($subjectPrefix . $subject)
+            ->subject($subject)
             ->view('emails.notifications.custom', [
-                'title' => $subjectPrefix . $subject,
+                'title' => $theme['title'],
                 'messageText' => $this->message,
                 'url' => $this->url,
                 'details' => $this->emailDetails,
+                'notificationTheme' => $theme,
+                'notificationEvent' => $event,
+                'notificationSettingKey' => $settingKey,
+                'notificationContext' => $this->emailSubjectContext,
+                'notification' => self::class,
             ]);
+    }
+
+    private function recipientActionRequirement(object $notifiable, ?string $event): ?bool
+    {
+        if (isset($this->emailSubjectContext['recipient_action_required'])
+            && is_bool($this->emailSubjectContext['recipient_action_required'])) {
+            return $this->emailSubjectContext['recipient_action_required'];
+        }
+
+        $recipientId = (int) $notifiable->getKey();
+        $actionRecipientIds = $this->emailSubjectContext['action_recipient_ids'] ?? null;
+
+        if (is_array($actionRecipientIds)) {
+            return in_array($recipientId, array_map('intval', $actionRecipientIds), true);
+        }
+
+        if (in_array($event, ['task_assigned', 'task_assignment'], true)
+            && filled($this->emailSubjectContext['assignee_id'] ?? null)) {
+            return $recipientId === (int) $this->emailSubjectContext['assignee_id'];
+        }
+
+        return null;
+    }
+
+    private function contextString(string $key): ?string
+    {
+        $value = $this->emailSubjectContext[$key] ?? null;
+
+        return is_string($value) && filled($value) ? $value : null;
     }
 
     private function contextualEmailSubject(object $notifiable): ?string
@@ -70,35 +126,40 @@ class TaskAssignedNotification extends Notification implements ShouldQueue
         $recipientId = (int) $notifiable->getKey();
         $actor = $this->personalizedName($recipientId, 'actor', 'A team member');
         $assignee = $this->personalizedName($recipientId, 'assignee', 'Unassigned');
-        $task = $this->emailSubjectContext['task_name'] ?? 'Task';
+        $task = $this->emailSubjectContext['task_name'] ?? $this->emailDetailValue('Task') ?? 'Task';
+        $project = $this->emailDetailValue('Project') ?? 'Project';
+        $employee = $this->emailDetailValue('Employee') ?? $assignee;
+        $status = $this->emailDetailValue('Status');
         $ticketNumber = $this->emailSubjectContext['ticket_number'] ?? 'Ticket';
         $ticketSubject = $this->emailSubjectContext['ticket_subject'] ?? null;
         $ticketLabel = filled($ticketSubject) ? "{$ticketNumber} - {$ticketSubject}" : $ticketNumber;
 
         return match ($this->emailSubjectContext['type'] ?? null) {
             'task_assignment' => ucfirst("{$actor} assigned {$task} to {$assignee}"),
-            'break_request_submitted' => "Break Work Request Submitted by {$actor}",
-            'break_request_approved' => "Break Work Request Approved by {$actor} ({$assignee})",
-            'break_request_rejected' => "Break Work Request Rejected by {$actor} ({$assignee})",
-            'task_time_log_change_request_submitted' => "Task Time Log Change Request Submitted by {$actor}",
-            'task_time_log_change_request_approved' => "Task Time Log Change Request Approved by {$actor} ({$assignee})",
-            'task_time_log_change_request_rejected' => "Task Time Log Change Request Rejected by {$actor} ({$assignee})",
-            'task_request_submitted' => "Task Request Submitted by {$actor}",
-            'task_request_approved' => "Task Request Approved by {$actor} ({$assignee})",
-            'task_request_rejected' => "Task Request Rejected by {$actor} ({$assignee})",
-            'handoff_request_submitted' => "Handoff Request Submitted by {$actor}",
-            'handoff_request_assigned' => "Handoff Request Assigned by {$actor} ({$assignee})",
-            'handoff_request_noted' => "Handoff Request Noted by {$actor} ({$assignee})",
-            'task_time_extension_request_submitted' => "Task Time Extension Request Submitted by {$actor}",
-            'task_time_extension_request_rejected' => "Task Time Extension Request Rejected by {$actor} ({$assignee})",
-            'task_time_extension_request_approved' => "Task Time Extension Request Approved by {$actor} ({$assignee})",
-            'project_status_changed' => "Project Status Changed by {$actor}",
-            'project_stage_changed' => "Project Stage Changed by {$actor}",
-            'project_timeline_changed' => "Project Timeline Changed by {$actor}",
-            'milestone_timeline_changed' => "Milestone Timeline Changed by {$actor}",
-            'sprint_timeline_changed' => "Sprint Timeline Changed by {$actor}",
-            'task_timeline_changed' => "Task Timeline Changed by {$actor}",
-            'task_status_changed' => "Task Status Changed by {$actor} ({$assignee})",
+            'task_assigned' => ucfirst("{$actor} assigned {$task} to {$assignee}"),
+            'task_timer_stopped', 'task_start_reminder' => $task,
+            'break_request_submitted' => "Submitted by {$actor}",
+            'break_request_approved', 'break_request_rejected' => "{$assignee} – by {$actor}",
+            'task_time_log_change_request_submitted' => "{$task} – submitted by {$actor}",
+            'task_time_log_change_request_approved', 'task_time_log_change_request_rejected' => "{$task} – by {$actor} ({$assignee})",
+            'task_request_submitted' => "{$task} – submitted by {$actor}",
+            'task_request_approved', 'task_request_rejected' => "{$task} – by {$actor} ({$assignee})",
+            'task_request_cancelled' => "{$task} – by {$actor}",
+            'handoff_request_submitted' => "{$project} – submitted by {$actor}",
+            'handoff_request_assigned', 'handoff_request_noted' => "{$project} – by {$actor} ({$assignee})",
+            'task_time_extension_request_submitted' => "{$task} – submitted by {$actor}",
+            'task_time_extension_request_rejected', 'task_time_extension_request_approved' => "{$task} – by {$actor} ({$assignee})",
+            'project_status_changed' => $status ? "{$project} – {$status} – by {$actor}" : "{$project} – by {$actor}",
+            'project_stage_changed' => "{$project} – by {$actor}",
+            'project_timeline_changed' => "{$project} – by {$actor}",
+            'milestone_timeline_changed' => ($this->emailDetailValue('Milestone') ?? $project)." – by {$actor}",
+            'sprint_timeline_changed' => ($this->emailDetailValue('Sprint') ?? $project)." – by {$actor}",
+            'task_timeline_changed' => "{$task} – by {$actor}",
+            'task_status_changed' => $status ? "{$task} – {$status} – by {$actor}" : "{$task} – by {$actor} ({$assignee})",
+            'leave_request_submitted', 'leave_request_updated' => $employee,
+            'leave_request_review_updated', 'leave_request_approved', 'leave_request_rejected', 'leave_request_cancelled' => $employee,
+            'leave_marked_from_attendance' => $employee,
+            'appraisal_assigned', 'appraisal_submitted' => $this->emailDetailValue('Month') ?? $assignee,
             'meeting_assigned' => "Meeting Assigned by {$actor}",
             'meeting_removed' => "Removed from Meeting by {$actor}",
             'meeting_status_change' => "Meeting Status Changed by {$actor}",
@@ -115,6 +176,21 @@ class TaskAssignedNotification extends Notification implements ShouldQueue
         return $recipientId === (int) ($this->emailSubjectContext["{$role}_id"] ?? 0)
             ? 'you'
             : ($this->emailSubjectContext["{$role}_name"] ?? $fallback);
+    }
+
+    private function emailDetailValue(string $label): ?string
+    {
+        foreach ($this->emailDetails as $detail) {
+            if (! is_array($detail)
+                || strcasecmp((string) ($detail['label'] ?? ''), $label) !== 0
+                || ! filled($detail['value'] ?? null)) {
+                continue;
+            }
+
+            return (string) $detail['value'];
+        }
+
+        return null;
     }
 
     public function toBroadcast($notifiable)

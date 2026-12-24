@@ -40,7 +40,7 @@ class BreakWorkReportExport extends StringValueBinder implements FromCollection,
         $this->filterSummary = $this->buildFilterSummary();
     }
 
-    public function collection()
+    public function collection(): Collection
     {
         return $this->reports->map(function ($report) {
             return collect($this->columns)

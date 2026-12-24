@@ -32,9 +32,6 @@ return [
             ],
             'date_filters' => [
                 'status_changed_date' => 'Status changed date',
-                'created_at' => 'Project Created Date within Period',
-                'start_date' => 'Project Start Date within Period',
-                'end_date' => 'Project End Date within Period',
             ],
         ],
 
@@ -60,9 +57,6 @@ return [
         ],
         'date_filters' => [
             'status_changed_date' => 'Status changed date',
-            'created_at' => 'Project Created Date within Period',
-            'start_date' => 'Project Start Date within Period',
-            'end_date' => 'Project End Date within Period',
         ],
     ],
 

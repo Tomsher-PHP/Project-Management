@@ -7,7 +7,6 @@ use App\Models\Customer;
 use App\Models\CustomerContact;
 use App\Models\DataSyncEntityMapping;
 use App\Models\Project;
-use App\Models\ProjectStageHistory;
 use App\Models\ProjectStatusHistory;
 use App\Models\ProjectTimeline;
 use App\Services\ProjectServices;
@@ -165,6 +164,7 @@ class ProjectSyncService
             // ==========================================
             $processedProjects = [];
             $pendingExternalScopeFiles = [];
+            $pendingCreatedNotifications = [];
 
             foreach ($projectsData as $project) {
                 if (! is_array($project)) {
@@ -267,14 +267,16 @@ class ProjectSyncService
 
                     $salesPersonId = $project['resolved']['sales_person_id'] ?? $customer->sales_person_id;
 
-                    $createdProject = Project::create([
+                    $projectAttributes = [
                         'project_code' => $projectCode,
                         'name' => (string) ($project['name'] ?? ''),
                         'customer_id' => $customer->id,
                         'project_flow' => ! empty($project['project_flow']) ? (string) $project['project_flow'] : 'agile',
                         'priority' => ! empty($project['priority']) ? (string) $project['priority'] : 'medium',
                         'status_id' => $project['resolved']['project_status_id'],
-                        'project_stage_id' => $project['resolved']['project_stage_id'],
+                        'project_stage_id' => null,
+                        'stage_template_id' => null,
+                        'stage_template_name' => null,
                         'start_date' => $startDate,
                         'end_date' => $endDate,
                         'customer_end_date' => $customerEndDate,
@@ -287,7 +289,13 @@ class ProjectSyncService
                         'parent_project_id' => $project['resolved']['parent_project_id'] ?? null,
                         'default_billable' => isset($project['default_billable']) ? (bool) $project['default_billable'] : true,
                         'is_active' => isset($project['is_active']) ? (bool) $project['is_active'] : true,
-                    ]);
+                    ];
+
+                    if (isset($project['external_comment']) && trim((string) $project['external_comment']) !== '') {
+                        $projectAttributes['external_comment'] = (string) $project['external_comment'];
+                    }
+
+                    $createdProject = Project::create($projectAttributes);
 
                     // Attach Technologies
                     if (! empty($project['resolved']['technology_ids']) && is_array($project['resolved']['technology_ids'])) {
@@ -303,16 +311,10 @@ class ProjectSyncService
                         }
                     }
 
-                    // Status & Stage Histories
+                    // Status History
                     ProjectStatusHistory::create([
                         'project_id' => $createdProject->id,
                         'status_id' => $createdProject->status_id,
-                        'added_by' => null,
-                    ]);
-
-                    ProjectStageHistory::create([
-                        'project_id' => $createdProject->id,
-                        'stage_id' => $createdProject->project_stage_id,
                         'added_by' => null,
                     ]);
 
@@ -362,6 +364,11 @@ class ProjectSyncService
                         ];
                     }
 
+                    $pendingCreatedNotifications[] = [
+                        'project' => $createdProject,
+                        'notify_recipients' => is_array($project['notify_recipients'] ?? null) ? $project['notify_recipients'] : [],
+                    ];
+
                     $processedProjects[] = [
                         'external_code' => $projectExternalCode,
                         'external_id' => $projectExternalId,
@@ -409,6 +416,7 @@ class ProjectSyncService
             return [
                 'response' => $response,
                 'pending_external_scope_files' => $pendingExternalScopeFiles,
+                'pending_created_notifications' => $pendingCreatedNotifications,
             ];
         });
 
@@ -424,6 +432,18 @@ class ProjectSyncService
 
         if (! empty($fileWarnings)) {
             $response['warnings'] = array_merge($response['warnings'] ?? [], $fileWarnings);
+        }
+
+        $notificationService = app(\App\Services\ProjectNotificationService::class);
+        foreach ($syncResult['pending_created_notifications'] as $item) {
+            try {
+                $notificationService->sendProjectCreatedNotification($item['project'], $item['notify_recipients']);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::error('Data Sync Project Created Notification Failed', [
+                    'project_id' => $item['project']->id ?? null,
+                    'error' => $e->getMessage(),
+                ]);
+            }
         }
 
         return $response;
@@ -717,9 +737,6 @@ class ProjectSyncService
         if (! empty($raw['status_code'])) {
             $payload['status_code'] = (string) $raw['status_code'];
         }
-        if (! empty($raw['stage_code'])) {
-            $payload['stage_code'] = (string) $raw['stage_code'];
-        }
         if (! empty($raw['category_codes']) && is_array($raw['category_codes'])) {
             $payload['category_codes'] = $raw['category_codes'];
         }
@@ -734,6 +751,9 @@ class ProjectSyncService
         }
         if (array_key_exists('is_active', $raw) && $raw['is_active'] !== null) {
             $payload['is_active'] = (bool) $raw['is_active'];
+        }
+        if (isset($raw['comment']) && trim((string) $raw['comment']) !== '') {
+            $payload['comment'] = (string) $raw['comment'];
         }
 
         return $payload;

@@ -49,7 +49,7 @@ class ProjectReportExport implements FromCollection, WithCustomStartCell, WithEv
         $this->filterSummary = $this->buildFilterSummary();
     }
 
-    public function collection()
+    public function collection(): Collection
     {
         return $this->rows->values()->map(function (array $row) {
             return collect($this->columns)

@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Mail\Concerns\UsesNotificationTheme;
 use App\Models\Meeting;
 use App\Providers\AppServiceProvider;
 use Illuminate\Bus\Queueable;
@@ -13,7 +14,7 @@ use Illuminate\Queue\SerializesModels;
 
 class MeetingExternalParticipantRemovedMail extends Mailable implements ShouldQueue
 {
-    use Queueable, SerializesModels;
+    use Queueable, SerializesModels, UsesNotificationTheme;
 
     public Meeting $meeting;
     public ?string $participantName;
@@ -38,7 +39,7 @@ class MeetingExternalParticipantRemovedMail extends Mailable implements ShouldQu
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: "Update: Removed from Meeting '{$this->meeting->title}'",
+            subject: $this->themedSubject($this->meeting->title),
         );
     }
 
@@ -49,7 +50,13 @@ class MeetingExternalParticipantRemovedMail extends Mailable implements ShouldQu
     {
         return new Content(
             view: 'emails.meetings.external-removed',
+            with: ['notificationTheme' => $this->notificationTheme()],
         );
+    }
+
+    protected function notificationThemeEvent(): string
+    {
+        return 'meeting_external_removed';
     }
 
     /**
