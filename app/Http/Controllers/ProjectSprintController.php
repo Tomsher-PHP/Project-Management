@@ -66,6 +66,7 @@ class ProjectSprintController extends Controller
             ],
             'count' => $totalCount,
             'sprints' => $projectSprints
+                ->reject(fn(ProjectSprint $projectSprint) => (bool) ($projectSprint->is_backlog || $projectSprint->is_system))
                 ->map(fn(ProjectSprint $projectSprint) => $this->serializeSprint($projectSprint))
                 ->values(),
             'pagination' => $pagination,

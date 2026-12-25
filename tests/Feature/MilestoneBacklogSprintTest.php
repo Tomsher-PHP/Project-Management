@@ -559,6 +559,13 @@ class MilestoneBacklogSprintTest extends TestCase
             ->deleteJson(route('projects.sprints.destroy', [$project, $backlogSprint]))
             ->assertUnprocessable();
 
+        // Build Project Sprints modal payload excludes backlog sprint while milestone cards still render it
+        $sprintIndexResponse = $this->actingAs($user)
+            ->getJson(route('projects.milestones.sprints.index', [$project, $milestone, 'all' => 1]))
+            ->assertOk();
+        $this->assertSame([], $sprintIndexResponse->json('sprints'));
+        $this->assertStringContainsString('Backlog', (string) $sprintIndexResponse->json('items_html'));
+
         // Create and soft-delete a task in the milestone's backlog
         $task = Task::create([
             'project_id' => $project->id,
