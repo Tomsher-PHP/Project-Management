@@ -35,20 +35,29 @@ class ProjectSetupCompletionService
 
         if ($projects instanceof EloquentCollection) {
             $first = $projects->first();
-            $needsCounts = $first instanceof Project && (
-                ! array_key_exists('service_types_count', $first->getAttributes())
-                || ! array_key_exists('scope_files_count', $first->getAttributes())
-                || ! array_key_exists('project_milestones_count', $first->getAttributes())
-                || ! array_key_exists('non_backlog_sprints_count', $first->getAttributes())
-            );
 
-            if ($needsCounts) {
-                $projects->loadCount([
-                    'serviceTypes',
-                    'scopeFiles',
-                    'projectMilestones',
-                    'projectSprints as non_backlog_sprints_count' => fn (Builder $q) => $q->where('is_backlog', false),
-                ]);
+            if ($first instanceof Project) {
+                $missingCounts = [];
+
+                if (! $first->relationLoaded('serviceTypes') && ! array_key_exists('service_types_count', $first->getAttributes())) {
+                    $missingCounts[] = 'serviceTypes';
+                }
+
+                if (! $first->relationLoaded('scopeFiles') && ! array_key_exists('scope_files_count', $first->getAttributes())) {
+                    $missingCounts[] = 'scopeFiles';
+                }
+
+                if (! $first->relationLoaded('projectMilestones') && ! array_key_exists('project_milestones_count', $first->getAttributes())) {
+                    $missingCounts[] = 'projectMilestones';
+                }
+
+                if (! $first->relationLoaded('projectSprints') && ! array_key_exists('non_backlog_sprints_count', $first->getAttributes())) {
+                    $missingCounts['projectSprints as non_backlog_sprints_count'] = fn (Builder $q) => $q->where('is_backlog', false);
+                }
+
+                if (! empty($missingCounts)) {
+                    $projects->loadCount($missingCounts);
+                }
             }
         }
 

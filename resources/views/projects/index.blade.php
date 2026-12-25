@@ -86,6 +86,8 @@
                                     $projectStatusColor = $project->projectStatus->color ?? '#CBD5E1';
                                     $projectStageColor = $project->projectStage->color ?? '#CBD5E1';
                                     $taskProgress = $project->task_progress;
+                                    $setupCompletion = $project->setup_completion ?? app(\App\Services\ProjectSetupCompletionService::class)->calculate($project);
+                                    $isSetupComplete = (bool) ($setupCompletion['is_complete'] ?? false);
                                     $completedHours = rtrim(rtrim(number_format((float) $taskProgress['completed_hours'], 2, '.', ''), '0'), '.');
                                     $totalHours = rtrim(rtrim(number_format((float) $taskProgress['total_hours'], 2, '.', ''), '0'), '.');
                                 @endphp
@@ -111,9 +113,22 @@
                                                         @endif
                                                     </h4>
                                                 </a>
-                                                <p class="text-sm text-bgray-700 dark:text-bgray-300">
-                                                    Code: {{ $project->project_code ?? '--' }}
-                                                </p>
+                                                <div class="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-bgray-700 dark:text-bgray-300">
+                                                    <span>Code: {{ $project->project_code ?? '--' }}</span>
+                                                    <div class="relative inline-block" data-project-setup-completion x-data="{ open: false }" @click.outside="open = false" @keydown.escape.window="open = false">
+                                                        <button type="button" @click="open = !open" :aria-expanded="open.toString()" class="inline-flex items-center gap-1 px-1 py-0.5 text-[11px] font-semibold leading-none transition duration-200 {{ $isSetupComplete ? 'text-success-300 hover:text-success-700 dark:text-success-300' : 'text-bgray-700 hover:text-bgray-900 dark:text-bgray-200 dark:hover:text-white' }}" title="Project Setup Completion: {{ $setupCompletion['percentage'] }}%" aria-label="Project Setup Completion: {{ $setupCompletion['percentage'] }}%">
+                                                            <svg class="h-3 w-3 shrink-0 {{ $isSetupComplete ? 'text-success-300 dark:text-success-300' : 'text-bgray-700 dark:text-bgray-400' }}" viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
+                                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M10 12.25a2.25 2.25 0 100-4.5 2.25 2.25 0 000 4.5z" />
+                                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M16.12 12.1a1.35 1.35 0 00.27 1.49l.05.05a1.64 1.64 0 11-2.32 2.32l-.05-.05a1.35 1.35 0 00-1.49-.27 1.35 1.35 0 00-.82 1.24v.14a1.64 1.64 0 11-3.28 0v-.07a1.35 1.35 0 00-.88-1.24 1.35 1.35 0 00-1.49.27l-.05.05a1.64 1.64 0 11-2.32-2.32l.05-.05a1.35 1.35 0 00.27-1.49 1.35 1.35 0 00-1.24-.82H3.75a1.64 1.64 0 110-3.28h.07a1.35 1.35 0 001.24-.88 1.35 1.35 0 00-.27-1.49l-.05-.05a1.64 1.64 0 112.32-2.32l.05.05a1.35 1.35 0 001.49.27h.07a1.35 1.35 0 00.82-1.24V3.75a1.64 1.64 0 113.28 0v.07a1.35 1.35 0 00.82 1.24 1.35 1.35 0 001.49-.27l.05-.05a1.64 1.64 0 112.32 2.32l-.05.05a1.35 1.35 0 00-.27 1.49v.07a1.35 1.35 0 001.24.82h.14a1.64 1.64 0 110 3.28h-.07a1.35 1.35 0 00-1.24.82z" />
+                                                            </svg>
+                                                            <span>{{ $setupCompletion['percentage'] }}%</span>
+                                                        </button>
+
+                                                        <div class="absolute left-0 top-full z-30 mt-1.5 hidden w-72 overflow-hidden rounded-lg border border-bgray-200 bg-white text-left shadow-lg dark:border-darkblack-400 dark:bg-darkblack-500 sm:w-80" :class="{ 'hidden': !open }">
+                                                            @include('projects.partials.setup-completion-popover', ['setupCompletion' => $setupCompletion])
+                                                        </div>
+                                                    </div>
+                                                </div>
                                                 <div class="mt-3 w-full">
                                                     <div class="mb-1.5 flex items-center justify-between gap-3">
                                                         <span class="text-xs font-medium text-bgray-700 dark:text-bgray-300">Completion</span>
@@ -224,9 +239,7 @@
         $serviceTypesFilter = collect($serviceTypes)->map(
             fn($serviceType) => (object) [
                 'id' => $serviceType->id,
-                'name' => $serviceType->serviceGroup
-                    ? $serviceType->serviceGroup->name . ' · ' . $serviceType->name
-                    : $serviceType->name,
+                'name' => $serviceType->serviceGroup ? $serviceType->serviceGroup->name . ' · ' . $serviceType->name : $serviceType->name,
                 'code' => $serviceType->code,
             ],
         );

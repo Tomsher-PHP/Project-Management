@@ -314,7 +314,7 @@ class ProjectSetupCompletionServiceTest extends TestCase
         $this->assertSame(14, $results[$linear->id]['total_count']);
     }
 
-    public function test_project_detail_header_displays_setup_badge_and_popover_while_list_page_does_not(): void
+    public function test_project_detail_and_list_pages_display_consistent_setup_completion(): void
     {
         $deps = $this->seedDependencies();
         $project = $this->createFullyConfiguredProject($deps, 'agile');
@@ -330,6 +330,9 @@ class ProjectSetupCompletionServiceTest extends TestCase
 
         $listResponse = $this->get(route('projects.index'));
         $listResponse->assertOk();
-        $listResponse->assertDontSee('data-project-setup-completion', false);
+        $listResponse->assertSee('data-project-setup-completion', false);
+        $listResponse->assertSee('Project Setup Completion: 100%');
+        $listResponse->assertSee('16 of 16 configured');
+        $listResponse->assertDontSee('Setup: 100%');
     }
 }
