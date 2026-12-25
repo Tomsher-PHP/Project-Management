@@ -241,7 +241,7 @@
                     <div class="max-h-72 space-y-3 overflow-y-auto p-3.5">
                         @if (!empty($setupCompletion['missing_parameters']))
                             <div>
-                                <p class="mb-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-bgray-500 dark:text-bgray-400">
+                                <p class="mb-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-bgray-600 dark:text-bgray-400">
                                     Missing ({{ $setupCompletion['missing_count'] }})
                                 </p>
                                 <ul class="space-y-1">
@@ -260,7 +260,7 @@
 
                         @if (!empty($setupCompletion['completed_parameters']))
                             <div>
-                                <p class="mb-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-bgray-500 dark:text-bgray-400">
+                                <p class="mb-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-bgray-600 dark:text-bgray-400">
                                     Configured ({{ $setupCompletion['completed_count'] }})
                                 </p>
                                 <ul class="space-y-1">
