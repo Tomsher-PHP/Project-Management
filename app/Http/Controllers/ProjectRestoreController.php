@@ -30,6 +30,8 @@ class ProjectRestoreController extends Controller
      */
     public function index(Request $request, ProjectRestoreService $projectRestoreService)
     {
+        session(['projects_restore_return_url' => $request->fullUrl()]);
+
         $perPage = $request->input('per_page', config('constants.per_page_count'));
 
         $projects = $projectRestoreService->getDeletedProjects($perPage);

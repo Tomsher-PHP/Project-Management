@@ -102,7 +102,7 @@ class TaskReportService
             ->with([
                 'project' => fn($query) => $query
                     ->withTrashed()
-                    ->select('id', 'name', 'deleted_at'),
+                    ->select('id', 'name', 'project_code', 'deleted_at'),
                 'projectMilestone' => fn($query) => $query
                     ->withTrashed()
                     ->select('id', 'project_id', 'name', 'deleted_at'),
@@ -168,12 +168,166 @@ class TaskReportService
         return $tasks;
     }
 
-    public function exportTasks(Request $request): Collection
+    public function getExcelExportLimit(): int
     {
-        return $this->query($request)
-            ->get()
-            ->map(fn(Task $task) => $this->hydrateTask($task))
-            ->values();
+        return max(1, (int) config('constants.task_report_excel_export_limit', 2000));
+    }
+
+    public function hasMeaningfulFilters(Request $request): bool
+    {
+        $idFilterKeys = [
+            'project_id',
+            'project_ids',
+            'project_milestone_id',
+            'project_sprint_id',
+            'teams',
+            'current_assignee_id',
+            'status_id',
+            'task_type_id',
+            'task_mode_id',
+            'productivity_user_id',
+        ];
+
+        foreach ($idFilterKeys as $key) {
+            if ($this->normalizeIds($request->input($key, [])) !== []) {
+                return true;
+            }
+        }
+
+        $priorities = collect($request->input('priority', []))
+            ->flatten()
+            ->map(fn($value) => trim((string) $value))
+            ->filter()
+            ->values()
+            ->all();
+
+        if ($priorities !== []) {
+            return true;
+        }
+
+        $scalarFilterKeys = [
+            'start_date',
+            'end_date',
+            'due_date_start',
+            'due_date_end',
+            'completed_start_date',
+            'completed_end_date',
+            'completed_on',
+        ];
+
+        foreach ($scalarFilterKeys as $key) {
+            if (filled($request->input($key))) {
+                return true;
+            }
+        }
+
+        if (! empty($request->input('exclude_completed'))) {
+            return true;
+        }
+
+        if (filled($request->input('worked_on')) && filled($request->input('worked_by'))) {
+            return true;
+        }
+
+        return false;
+    }
+
+    public function countExportTasks(Request $request): int
+    {
+        $query = $this->baseVisibleQuery($request);
+        $this->applyFilters($query, $request->all());
+
+        return (int) $query->count();
+    }
+
+    public function exportQuery(Request $request, array $columns = []): Builder
+    {
+        $columnKeys = array_keys($columns);
+        $loadAllRelations = $columnKeys === [];
+
+        $relations = [];
+
+        if ($loadAllRelations || in_array('project', $columnKeys, true) || in_array('project_code', $columnKeys, true)) {
+            $relations['project'] = fn($query) => $query
+                ->withTrashed()
+                ->select('id', 'name', 'project_code', 'deleted_at');
+        }
+
+        if ($loadAllRelations || in_array('milestone', $columnKeys, true)) {
+            $relations['projectMilestone'] = fn($query) => $query
+                ->withTrashed()
+                ->select('id', 'project_id', 'name', 'deleted_at');
+        }
+
+        if ($loadAllRelations || in_array('sprint', $columnKeys, true)) {
+            $relations['projectSprint'] = fn($query) => $query
+                ->withTrashed()
+                ->select('id', 'project_id', 'project_milestone_id', 'name', 'deleted_at');
+        }
+
+        if ($loadAllRelations || in_array('parent_task', $columnKeys, true)) {
+            $relations['parentTask'] = fn($query) => $query
+                ->withTrashed()
+                ->select('id', 'name', 'deleted_at');
+        }
+
+        if ($loadAllRelations || in_array('assignee', $columnKeys, true)) {
+            $relations['currentAssignee'] = fn($query) => $query
+                ->withTrashed()
+                ->select('id', 'name', 'deleted_at');
+        }
+
+        if ($loadAllRelations || in_array('status', $columnKeys, true) || in_array('completed_at', $columnKeys, true)) {
+            $relations['status'] = fn($query) => $query
+                ->withTrashed()
+                ->select('id', 'name', 'color', 'type', 'is_completed');
+        }
+
+        if ($loadAllRelations || in_array('type', $columnKeys, true)) {
+            $relations['taskType'] = fn($query) => $query
+                ->withTrashed()
+                ->select('id', 'name', 'color');
+        }
+
+        if ($loadAllRelations || in_array('mode', $columnKeys, true)) {
+            $relations['taskMode'] = fn($query) => $query
+                ->withTrashed()
+                ->select('id', 'name', 'color');
+        }
+
+        $query = $this->baseVisibleQuery($request)
+            ->select([
+                'tasks.id',
+                'tasks.project_id',
+                'tasks.project_milestone_id',
+                'tasks.project_sprint_id',
+                'tasks.parent_task_id',
+                'tasks.current_assignee_id',
+                'tasks.status_id',
+                'tasks.task_type_id',
+                'tasks.task_mode_id',
+                'tasks.name',
+                'tasks.code',
+                'tasks.priority',
+                'tasks.due_date_time',
+                'tasks.completed_at',
+                'tasks.estimated_time_seconds',
+                'tasks.derived_time_seconds',
+                'tasks.actual_time_seconds',
+                'tasks.is_billable',
+                'tasks.created_at',
+            ])
+            ->with($relations);
+
+        $this->applyFilters($query, $request->all());
+        $this->applySorting($query, $request->all());
+
+        return $query;
+    }
+
+    public function exportTasks(Request $request, array $columns = []): Collection
+    {
+        return $this->exportQuery($request, $columns)->get();
     }
 
     public function getProjects(Request $request): Collection
@@ -370,6 +524,25 @@ class TaskReportService
         ];
     }
 
+    public function getExportColumnLabels(): array
+    {
+        $columns = [];
+
+        foreach ($this->getColumnLabels() as $key => $label) {
+            $columns[$key] = $label;
+
+            if ($key === 'task') {
+                $columns['task_code'] = 'Task Code';
+            }
+
+            if ($key === 'project') {
+                $columns['project_code'] = 'Project Code';
+            }
+        }
+
+        return $columns;
+    }
+
     public function resolveExportColumns(Request $request): array
     {
         return $this->resolveExportColumnsFromFilters($request->all());
@@ -377,7 +550,7 @@ class TaskReportService
 
     public function resolveExportColumnsFromFilters(array $filters): array
     {
-        $allowedColumns = $this->getColumnLabels();
+        $allowedColumns = $this->getExportColumnLabels();
         $requestedColumns = $filters['visible_columns'] ?? [];
 
         if (is_string($requestedColumns)) {
@@ -393,6 +566,14 @@ class TaskReportService
             ->filter()
             ->values()
             ->flip();
+
+        if ($requestedLookup->has('task')) {
+            $requestedLookup->put('task_code', true);
+        }
+
+        if ($requestedLookup->has('project')) {
+            $requestedLookup->put('project_code', true);
+        }
 
         $columns = collect($allowedColumns)
             ->filter(fn($_label, $key) => $requestedLookup->has($key))

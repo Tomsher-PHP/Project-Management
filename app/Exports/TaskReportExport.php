@@ -33,6 +33,7 @@ class TaskReportExport implements FromCollection, WithCustomStartCell, WithEvent
     protected array $filters;
     protected array $filterSummary;
     protected array $taskMetricCache = [];
+    protected array $maxColumnLengths = [];
     protected Carbon $generatedAt;
 
     public function __construct(
@@ -51,13 +52,38 @@ class TaskReportExport implements FromCollection, WithCustomStartCell, WithEvent
 
     public function collection(): Collection
     {
+        $this->maxColumnLengths = [];
+
+        foreach ($this->columns as $key => $label) {
+            $this->maxColumnLengths[$key] = mb_strlen(preg_replace('/\s+/', ' ', trim((string) $label)));
+        }
+
         return $this->tasks->map(function ($task) {
-            return collect($this->columns)
-                ->mapWithKeys(function ($label, $key) use ($task) {
-                    return [$label => $this->resolveColumnValue($task, $key)];
-                })
-                ->all();
+            $row = [];
+
+            foreach ($this->columns as $key => $label) {
+                $value = $this->resolveColumnValue($task, $key);
+                $row[$label] = $value;
+
+                $length = mb_strlen(preg_replace('/\s+/', ' ', trim($value)));
+                if ($length > ($this->maxColumnLengths[$key] ?? 0)) {
+                    $this->maxColumnLengths[$key] = $length;
+                }
+            }
+
+            return $row;
         });
+    }
+
+    public function resolveRowArray($task): array
+    {
+        $row = [];
+
+        foreach (array_keys($this->columns) as $key) {
+            $row[] = $this->resolveColumnValue($task, $key);
+        }
+
+        return $row;
     }
 
     public function headings(): array
@@ -93,8 +119,10 @@ class TaskReportExport implements FromCollection, WithCustomStartCell, WithEvent
 
         return match ($column) {
             'task' => $task->name ?? '-',
+            'task_code' => $task->code ?: '-',
             'parent_task' => $task->parentTask?->name ?? '-',
             'project' => $task->project?->name ?? '-',
+            'project_code' => $task->project?->project_code ?: '-',
             'milestone' => $task->projectMilestone?->name ?? '-',
             'sprint' => $task->projectSprint?->name ?? '-',
             'status' => $task->status?->name ?? '-',
@@ -714,13 +742,17 @@ class TaskReportExport implements FromCollection, WithCustomStartCell, WithEvent
 
     protected function resolveColumnWidth(string $columnKey, float $minWidth, float $maxWidth): float
     {
-        $values = $this->tasks->map(fn($task) => $this->resolveColumnValue($task, $columnKey))
-            ->push($this->columns[$columnKey] ?? '')
-            ->filter(fn($value) => is_string($value));
+        if (isset($this->maxColumnLengths[$columnKey])) {
+            $longestLength = $this->maxColumnLengths[$columnKey];
+        } else {
+            $values = $this->tasks->map(fn($task) => $this->resolveColumnValue($task, $columnKey))
+                ->push($this->columns[$columnKey] ?? '')
+                ->filter(fn($value) => is_string($value));
 
-        $longestLength = $values
-            ->map(fn(string $value) => mb_strlen(preg_replace('/\s+/', ' ', trim($value))))
-            ->max() ?? 0;
+            $longestLength = $values
+                ->map(fn(string $value) => mb_strlen(preg_replace('/\s+/', ' ', trim($value))))
+                ->max() ?? 0;
+        }
 
         $calculatedWidth = $longestLength + 2;
 

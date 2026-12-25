@@ -4,7 +4,7 @@
     $canCustomerEndDate = auth()->user()->can('project.customer_end_date');
     $canChangeProjectStatus = !$isDeletedProject && !$isProtectedSystemProject && auth()->user()->can('project.status_change');
     $hasStageRoadmap = $hasStageRoadmap ?? $project->stageRoadmaps->isNotEmpty();
-    $hasAssignedStageTemplate = $hasAssignedStageTemplate ?? ($project->stage_template_id !== null || $hasStageRoadmap);
+    $hasAssignedStageTemplate = $hasAssignedStageTemplate ?? $project->stage_template_id !== null || $hasStageRoadmap;
     $canChangeProjectStage = !$isDeletedProject && !$isProtectedSystemProject && $hasAssignedStageTemplate && auth()->user()->can('project.edit');
     $canEditProject = !$isDeletedProject && !$isProtectedSystemProject && auth()->user()->can('project.edit');
     $canAddProjectPayment = !$isDeletedProject && !$isProtectedSystemProject && auth()->user()->can('project.add_payment_status');
@@ -42,6 +42,7 @@
     $projectStatusColor = $project->projectStatus->color ?? '#6B7280';
     $projectStageColor = $project->projectStage->color ?? '#6B7280';
     $isExpanded = $initialExpanded ?? false;
+    $projectBackUrl = $isDeletedProject ? session('projects_restore_return_url', route('projects.restore.index')) : session('projects_return_url', route('projects.index'));
 @endphp
 
 <div class="mb-6 rounded-md bg-white p-5 dark:bg-darkblack-600" data-project-header-card data-project-id="{{ $project->id }}" data-initial-expanded="{{ $isExpanded ? 'true' : 'false' }}">
@@ -49,7 +50,7 @@
         <div class="min-w-0 flex-1">
             <div class="flex items-center gap-3">
                 <div class="shrink-0">
-                    <x-back-button />
+                    <x-back-button :url="$projectBackUrl" />
                 </div>
                 <div class="h-8 w-1 rounded {{ $priority['bg_class'] ?? 'bg-gray-300' }}"></div>
 
@@ -139,55 +140,55 @@
             </div>
 
             @if ($hasAssignedStageTemplate || $project->project_stage_id !== null)
-            <div class="flex items-center gap-2">
-                @php
-                    $headerStageName = $currentStageName ?? ($project->projectStage->name ?? 'Not Started');
-                    $headerStageColor = $currentStageColor ?? ($project->projectStage->color ?: '#9CA3AF');
-                    $hasStageRoadmap = $hasStageRoadmap ?? false;
-                @endphp
-                @if ($canChangeProjectStage)
-                    <div class="relative min-w-[142px] shrink-0 sm:min-w-[154px]" data-project-header-dropdown>
-                        <button type="button" class="relative flex h-9 w-[142px] items-center justify-between rounded-md px-3 text-xs font-semibold text-white shadow-sm transition duration-200 sm:w-[154px]" data-project-header-trigger style="border: 1px solid {{ $headerStageColor }}; background-color: {{ $headerStageColor }};">
-                            <span class="flex min-w-0 items-center gap-1.5">
-                                <span class="shrink-0 uppercase tracking-[0.12em] text-[10px]/none text-white/80">Stage :</span>
-                                <span class="truncate whitespace-nowrap">{{ $headerStageName }}</span>
-                            </span>
-                            <span>
-                                <svg width="18" height="18" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg" class="text-white">
-                                    <path d="M5.58203 8.3186L10.582 13.3186L15.582 8.3186" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                                </svg>
-                            </span>
-                        </button>
-                        <div class="absolute right-0 top-14 z-20 hidden w-full overflow-hidden rounded-md bg-white shadow-lg dark:bg-darkblack-500" data-project-header-menu>
-                            <ul class="max-h-72 overflow-y-auto">
-                                @if (!$hasStageRoadmap)
-                                    <li>
-                                        <button type="button" class="flex w-full items-center justify-between px-5 py-2 text-left text-sm font-semibold text-bgray-900 transition hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600" data-project-change-option data-url="{{ $projectStageUpdateUrl }}" data-field="project_stage_id" data-value="" data-item-name="Not Started" data-item-color="#9CA3AF" data-current-value="{{ $project->project_stage_id ?? '' }}" data-modal-title="Change Project Stage" data-modal-description="Add the effective date and an optional remark for this change." data-submit-label="Update Stage" data-min-date="{{ $stageChangeMinDate ?? '' }}" data-min-date-label="{{ $stageChangeMinDateLabel ?? '' }}">
-                                            <span @if (blank($project->project_stage_id)) class="text-success-400 dark:text-success-300" @endif>Not Started</span>
-                                        </button>
-                                    </li>
-                                @endif
-                                @foreach ($projectStages as $stageOption)
-                                    <li>
-                                        <button type="button" class="flex w-full items-center justify-between px-5 py-2 text-left text-sm font-semibold text-bgray-900 transition hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600" data-project-change-option data-url="{{ $projectStageUpdateUrl }}" data-field="project_stage_id" data-value="{{ $stageOption->id }}" data-item-name="{{ $stageOption->name }}" data-item-color="{{ $stageOption->color ?: '#9CA3AF' }}" data-current-value="{{ $project->project_stage_id ?? '' }}" data-modal-title="Change Project Stage" data-modal-description="{{ $stageOption->requires_remarks ?? false ? 'Add the effective date and a mandatory remark for this change.' : 'Add the effective date and an optional remark for this change.' }}" data-submit-label="Update Stage" data-min-date="{{ $stageChangeMinDate ?? '' }}" data-min-date-label="{{ $stageChangeMinDateLabel ?? '' }}" data-requires-remarks="{{ $stageOption->requires_remarks ?? false ? '1' : '0' }}" data-warning-message="{{ $stageOption->warning_message ?? '' }}">
-                                            <span class="flex items-center gap-2 @if ((int) $project->project_stage_id === (int) $stageOption->id) text-success-400 dark:text-success-300 @endif">
-                                                <span class="inline-flex h-3 w-3 rounded-md" style="background-color: {{ $stageOption->color ?: '#9CA3AF' }}"></span>
-                                                <span>{{ $stageOption->name }}</span>
-                                            </span>
-                                        </button>
+                <div class="flex items-center gap-2">
+                    @php
+                        $headerStageName = $currentStageName ?? ($project->projectStage->name ?? 'Not Started');
+                        $headerStageColor = $currentStageColor ?? ($project->projectStage->color ?: '#9CA3AF');
+                        $hasStageRoadmap = $hasStageRoadmap ?? false;
+                    @endphp
+                    @if ($canChangeProjectStage)
+                        <div class="relative min-w-[142px] shrink-0 sm:min-w-[154px]" data-project-header-dropdown>
+                            <button type="button" class="relative flex h-9 w-[142px] items-center justify-between rounded-md px-3 text-xs font-semibold text-white shadow-sm transition duration-200 sm:w-[154px]" data-project-header-trigger style="border: 1px solid {{ $headerStageColor }}; background-color: {{ $headerStageColor }};">
+                                <span class="flex min-w-0 items-center gap-1.5">
+                                    <span class="shrink-0 uppercase tracking-[0.12em] text-[10px]/none text-white/80">Stage :</span>
+                                    <span class="truncate whitespace-nowrap">{{ $headerStageName }}</span>
+                                </span>
+                                <span>
+                                    <svg width="18" height="18" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg" class="text-white">
+                                        <path d="M5.58203 8.3186L10.582 13.3186L15.582 8.3186" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                                    </svg>
+                                </span>
+                            </button>
+                            <div class="absolute right-0 top-14 z-20 hidden w-full overflow-hidden rounded-md bg-white shadow-lg dark:bg-darkblack-500" data-project-header-menu>
+                                <ul class="max-h-72 overflow-y-auto">
+                                    @if (!$hasStageRoadmap)
+                                        <li>
+                                            <button type="button" class="flex w-full items-center justify-between px-5 py-2 text-left text-sm font-semibold text-bgray-900 transition hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600" data-project-change-option data-url="{{ $projectStageUpdateUrl }}" data-field="project_stage_id" data-value="" data-item-name="Not Started" data-item-color="#9CA3AF" data-current-value="{{ $project->project_stage_id ?? '' }}" data-modal-title="Change Project Stage" data-modal-description="Add the effective date and an optional remark for this change." data-submit-label="Update Stage" data-min-date="{{ $stageChangeMinDate ?? '' }}" data-min-date-label="{{ $stageChangeMinDateLabel ?? '' }}">
+                                                <span @if (blank($project->project_stage_id)) class="text-success-400 dark:text-success-300" @endif>Not Started</span>
+                                            </button>
+                                        </li>
+                                    @endif
+                                    @foreach ($projectStages as $stageOption)
+                                        <li>
+                                            <button type="button" class="flex w-full items-center justify-between px-5 py-2 text-left text-sm font-semibold text-bgray-900 transition hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600" data-project-change-option data-url="{{ $projectStageUpdateUrl }}" data-field="project_stage_id" data-value="{{ $stageOption->id }}" data-item-name="{{ $stageOption->name }}" data-item-color="{{ $stageOption->color ?: '#9CA3AF' }}" data-current-value="{{ $project->project_stage_id ?? '' }}" data-modal-title="Change Project Stage" data-modal-description="{{ $stageOption->requires_remarks ?? false ? 'Add the effective date and a mandatory remark for this change.' : 'Add the effective date and an optional remark for this change.' }}" data-submit-label="Update Stage" data-min-date="{{ $stageChangeMinDate ?? '' }}" data-min-date-label="{{ $stageChangeMinDateLabel ?? '' }}" data-requires-remarks="{{ $stageOption->requires_remarks ?? false ? '1' : '0' }}" data-warning-message="{{ $stageOption->warning_message ?? '' }}">
+                                                <span class="flex items-center gap-2 @if ((int) $project->project_stage_id === (int) $stageOption->id) text-success-400 dark:text-success-300 @endif">
+                                                    <span class="inline-flex h-3 w-3 rounded-md" style="background-color: {{ $stageOption->color ?: '#9CA3AF' }}"></span>
+                                                    <span>{{ $stageOption->name }}</span>
+                                                </span>
+                                            </button>
 
-                                    </li>
-                                @endforeach
-                            </ul>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            </div>
                         </div>
-                    </div>
-                @else
-                    <span class="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-xs font-semibold text-white" style="border: 1px solid {{ $headerStageColor }}; background-color: {{ $headerStageColor }};">
-                        <span class="uppercase tracking-[0.12em] text-[10px]/none text-white/80">Stage :</span>
-                        <span>{{ $headerStageName }}</span>
-                    </span>
-                @endif
-            </div>
+                    @else
+                        <span class="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-xs font-semibold text-white" style="border: 1px solid {{ $headerStageColor }}; background-color: {{ $headerStageColor }};">
+                            <span class="uppercase tracking-[0.12em] text-[10px]/none text-white/80">Stage :</span>
+                            <span>{{ $headerStageName }}</span>
+                        </span>
+                    @endif
+                </div>
             @endif
 
             @if ($project->is_linear && ($canAddProjectPayment || $canViewProjectPayment))

@@ -89,6 +89,7 @@ class SprintReportExport implements FromCollection, WithCustomStartCell, WithEve
         return match ($column) {
             'sprint' => $sprint->name ?? '-',
             'project' => $sprint->project?->name ?? '-',
+            'project_code' => $sprint->project?->project_code ?: '-',
             'milestone' => $sprint->projectMilestone?->name ?? '-',
             'start' => AppServiceProvider::formatAppDate($sprint->start_date, '-'),
             'end' => AppServiceProvider::formatAppDate($sprint->end_date, '-'),

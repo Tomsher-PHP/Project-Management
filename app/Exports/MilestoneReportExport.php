@@ -89,6 +89,7 @@ class MilestoneReportExport implements FromCollection, WithCustomStartCell, With
         return match ($column) {
             'milestone' => $milestone->name ?? '-',
             'project' => $milestone->project?->name ?? '-',
+            'project_code' => $milestone->project?->project_code ?: '-',
             'owner' => $milestone->owner?->name ?? '-',
             'start' => AppServiceProvider::formatAppDate($milestone->start_date, '-'),
             'end' => AppServiceProvider::formatAppDate($milestone->end_date, '-'),

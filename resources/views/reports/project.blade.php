@@ -253,13 +253,20 @@
                                         <span class="inline-block h-7 w-1 shrink-0" aria-hidden="true"></span>
                                     @endif
 
-                                    @if ($projectUrl)
-                                        <a href="{{ $projectUrl }}" class="transition hover:text-success-300 dark:hover:text-success-300">
-                                            {{ $project?->name ?? '-' }}
-                                        </a>
-                                    @else
-                                        <span>{{ $project?->name ?? '-' }}</span>
-                                    @endif
+                                    <div class="min-w-0">
+                                        @if ($projectUrl)
+                                            <a href="{{ $projectUrl }}" class="transition hover:text-success-300 dark:hover:text-success-300">
+                                                {{ $project?->name ?? '-' }}
+                                            </a>
+                                        @else
+                                            <span>{{ $project?->name ?? '-' }}</span>
+                                        @endif
+                                        @if (filled($project?->project_code))
+                                            <div class="mt-0.5 text-xs font-normal text-bgray-600 dark:text-bgray-300">
+                                                {{ $project->project_code }}
+                                            </div>
+                                        @endif
+                                    </div>
                                 </div>
                             </td>
 

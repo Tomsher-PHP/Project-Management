@@ -190,4 +190,7 @@ return [
         47 => '47',
         48 => '48',
     ],
+
+    // Maximum number of records allowed for synchronous Task Report Excel export
+    'task_report_excel_export_limit' => (int) env('TASK_REPORT_EXCEL_EXPORT_LIMIT', 2000),
 ];
