@@ -1,6 +1,7 @@
 @php
     $priorityBarClass = $taskPriorityConfig['bg_class'] ?? 'bg-primary';
     $customer = $project?->customer;
+    $taskBackUrl = session('tasks_return_url', route('tasks.index'));
 @endphp
 
 <div class="rounded-lg bg-white p-5 dark:bg-darkblack-600">
@@ -8,7 +9,7 @@
         <div class="min-w-0 flex-1">
             <div class="flex items-start gap-3">
                 <div class="shrink-0 mt-1">
-                    <x-back-button />
+                    <x-back-button :url="$taskBackUrl" />
                 </div>
                 <div class="mt-1 h-10 w-1 shrink-0 rounded {{ $priorityBarClass }}"></div>
 
