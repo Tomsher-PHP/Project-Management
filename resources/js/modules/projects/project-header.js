@@ -713,13 +713,22 @@ const initializeProjectHeader = () => {
 
             if (typeof result.overview_roadmap === 'string') {
                 const currentRoadmapEl = document.querySelector('[data-project-overview-roadmap]');
-                if (currentRoadmapEl && result.overview_roadmap.trim() !== '') {
-                    currentRoadmapEl.outerHTML = result.overview_roadmap;
-                    scrollCurrentRoadmapStageIntoView();
-                } else {
-                    document.dispatchEvent(new CustomEvent('project-tab:invalidate', {
-                        detail: { tab: 'overview' },
-                    }));
+                const nextRoadmapHtml = result.overview_roadmap.trim();
+
+                if (nextRoadmapHtml !== '') {
+                    if (currentRoadmapEl) {
+                        currentRoadmapEl.outerHTML = result.overview_roadmap;
+                        scrollCurrentRoadmapStageIntoView();
+                    } else {
+                        const overviewPanel = document.querySelector('[data-project-tab-panel="overview"]');
+                        if (overviewPanel?.dataset.loaded === 'true') {
+                            document.dispatchEvent(new CustomEvent('project-tab:reload', {
+                                detail: { tab: 'overview' },
+                            }));
+                        }
+                    }
+                } else if (currentRoadmapEl) {
+                    currentRoadmapEl.remove();
                 }
             }
 
