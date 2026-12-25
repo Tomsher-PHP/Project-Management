@@ -313,7 +313,7 @@ class ProjectController extends Controller
             'success' => true,
             'message' => 'Project updated successfully.',
             'project' => $project,
-            'project_header' => $this->renderProjectHeader($project, $service),
+            'project_header' => $this->renderProjectHeader($project),
         ], Response::HTTP_OK);
     }
 
@@ -345,7 +345,7 @@ class ProjectController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Project status updated successfully.',
-            'project_header' => $this->renderProjectHeader($project, $service),
+            'project_header' => $this->renderProjectHeader($project),
             'overview_roadmap' => $this->renderOverviewRoadmap($project),
             'history_tab' => $this->renderHistoryTab($project),
         ], Response::HTTP_OK);
@@ -393,7 +393,7 @@ class ProjectController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Project stage updated successfully.',
-            'project_header' => $this->renderProjectHeader($project, $service),
+            'project_header' => $this->renderProjectHeader($project),
             'overview_roadmap' => $this->renderOverviewRoadmap($project),
             'history_tab' => $this->renderHistoryTab($project),
         ], Response::HTTP_OK);
@@ -1261,7 +1261,7 @@ class ProjectController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Project payment status updated successfully.',
-            'project_header' => $this->renderProjectHeader($project, $service),
+            'project_header' => $this->renderProjectHeader($project),
         ], Response::HTTP_OK);
     }
 
