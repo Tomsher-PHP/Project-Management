@@ -8,6 +8,7 @@ use App\Mail\MeetingExternalParticipantAssignedMail;
 use App\Mail\MeetingExternalParticipantRemovedMail;
 use App\Mail\MeetingExternalParticipantRescheduledMail;
 use App\Mail\PasswordResetOtpMail;
+use App\Mail\TaskContinuousRunningAlertMail;
 use App\Mail\WelcomeUserMail;
 use App\Notifications\DailyShiftHoursShortNotification;
 use App\Notifications\LeaveExternalRecipientNotification;
@@ -41,6 +42,7 @@ class NotificationThemeService
     /** @var array<class-string, string> */
     private const NOTIFICATION_CLASS_THEMES = [
         DailyShiftHoursShortNotification::class => 'daily_shift_hours_short',
+        TaskContinuousRunningAlertMail::class => 'task_continuous_running_alert',
         LeaveExternalRecipientNotification::class => 'leave_request',
         TaskAssignedNotification::class => 'default',
         ProjectNotification::class => 'default',
