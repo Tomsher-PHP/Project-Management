@@ -967,18 +967,21 @@ class ProjectServices
         $this->ensureAgileProject($project);
         $this->ensureProjectMilestoneBelongsToProject($project, $milestone);
 
-        if (! $milestone->is_backlog) {
-            throw new InvalidArgumentException('Backlog sprint must belong to a backlog project milestone.');
-        }
-
         return DB::transaction(function () use ($project, $milestone) {
             Project::query()
                 ->whereKey($project->id)
                 ->lockForUpdate()
                 ->first();
 
+            ProjectMilestone::query()
+                ->where('project_id', $project->id)
+                ->whereKey($milestone->id)
+                ->lockForUpdate()
+                ->first();
+
             $projectSprint = ProjectSprint::query()
                 ->where('project_id', $project->id)
+                ->where('project_milestone_id', $milestone->id)
                 ->where('is_backlog', true)
                 ->orderBy('id')
                 ->first();
@@ -986,6 +989,7 @@ class ProjectServices
             if (! $projectSprint) {
                 $projectSprint = ProjectSprint::onlyTrashed()
                     ->where('project_id', $project->id)
+                    ->where('project_milestone_id', $milestone->id)
                     ->where('is_backlog', true)
                     ->orderBy('id')
                     ->first();
@@ -1049,14 +1053,41 @@ class ProjectServices
                 throw new InvalidArgumentException('The selected sprint is invalid.');
             }
 
+            if ($projectMilestoneId && (int) $projectSprint->project_milestone_id !== $projectMilestoneId) {
+                throw new InvalidArgumentException('The selected sprint does not belong to the selected milestone.');
+            }
+
             $projectMilestone = ProjectMilestone::query()
                 ->where('project_id', $project->id)
                 ->find($projectSprint->project_milestone_id);
 
+            if (! $projectMilestone) {
+                throw new InvalidArgumentException('The selected milestone is invalid.');
+            }
+
             return [
                 'project_milestone' => $projectMilestone,
                 'project_sprint' => $projectSprint,
-                'project_milestone_id' => $projectSprint->project_milestone_id,
+                'project_milestone_id' => $projectMilestone->id,
+                'project_sprint_id' => $projectSprint->id,
+            ];
+        }
+
+        if ($projectMilestoneId) {
+            $projectMilestone = ProjectMilestone::query()
+                ->where('project_id', $project->id)
+                ->find($projectMilestoneId);
+
+            if (! $projectMilestone) {
+                throw new InvalidArgumentException('The selected milestone is invalid.');
+            }
+
+            $projectSprint = $this->findOrCreateBacklogSprint($project, $projectMilestone);
+
+            return [
+                'project_milestone' => $projectMilestone,
+                'project_sprint' => $projectSprint,
+                'project_milestone_id' => $projectMilestone->id,
                 'project_sprint_id' => $projectSprint->id,
             ];
         }

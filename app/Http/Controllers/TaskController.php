@@ -10,6 +10,7 @@ use App\Http\Requests\TaskNoteRequest;
 use App\Http\Requests\TaskQuickStoreRequest;
 use App\Models\Attachment;
 use App\Models\Project;
+use App\Models\ProjectMilestone;
 use App\Models\ProjectSprint;
 use App\Models\Task;
 use App\Models\TaskComment;
@@ -436,14 +437,33 @@ class TaskController extends Controller
 
             $query->where('project_sprint_id', $sprintId);
         } elseif ($milestoneId) {
-            return response()->json([
-                'status' => true,
-                'options' => [],
-            ], Response::HTTP_OK);
+            abort_unless(
+                ProjectMilestone::query()
+                    ->where('project_id', $project->id)
+                    ->whereKey($milestoneId)
+                    ->exists(),
+                Response::HTTP_NOT_FOUND
+            );
+
+            $backlogSprintId = ProjectSprint::query()
+                ->where('project_id', $project->id)
+                ->where('project_milestone_id', $milestoneId)
+                ->where('is_backlog', true)
+                ->value('id');
+
+            if (! $backlogSprintId) {
+                return response()->json([
+                    'status' => true,
+                    'options' => [],
+                ], Response::HTTP_OK);
+            }
+
+            $query->where('project_sprint_id', $backlogSprintId);
         } else {
             $backlogSprintId = ProjectSprint::query()
                 ->where('project_id', $project->id)
                 ->where('is_backlog', true)
+                ->whereHas('projectMilestone', fn ($milestoneQuery) => $milestoneQuery->where('is_backlog', true))
                 ->value('id');
 
             if (! $backlogSprintId) {

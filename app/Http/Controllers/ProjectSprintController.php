@@ -334,7 +334,7 @@ class ProjectSprintController extends Controller
         if ($projectSprint?->is_backlog && (int) $projectSprint->project_milestone_id !== (int) $targetProjectMilestone->id) {
             return response()->json([
                 'status' => false,
-                'message' => 'The project backlog sprint must remain in the project backlog milestone.',
+                'message' => 'A backlog sprint must remain in its assigned milestone.',
             ], 422);
         }
 

@@ -86,6 +86,7 @@ class ProjectTaskController extends Controller
 
     public function taskParentOptions(Request $request, Project $project): JsonResponse
     {
+        $milestoneId = $request->filled('project_milestone_id') ? (int) $request->input('project_milestone_id') : null;
         $sprintId = $request->filled('project_sprint_id') ? (int) $request->input('project_sprint_id') : null;
         $currentTaskId = $request->filled('task_id') ? (int) $request->input('task_id') : null;
         $selectedParentTaskId = $request->filled('parent_task_id') ? (int) $request->input('parent_task_id') : null;
@@ -119,8 +120,38 @@ class ProjectTaskController extends Controller
             );
 
             $query->where('project_sprint_id', $sprintId);
+        } elseif ($milestoneId) {
+            abort_unless(
+                ProjectMilestone::query()
+                    ->where('project_id', $project->id)
+                    ->whereKey($milestoneId)
+                    ->exists(),
+                Response::HTTP_NOT_FOUND
+            );
+
+            $backlogSprintId = ProjectSprint::query()
+                ->where('project_id', $project->id)
+                ->where('project_milestone_id', $milestoneId)
+                ->where('is_backlog', true)
+                ->value('id');
+
+            if ($backlogSprintId) {
+                $query->where('project_sprint_id', $backlogSprintId);
+            } else {
+                $query->whereRaw('1 = 0');
+            }
         } else {
-            $query->whereNull('project_sprint_id');
+            $backlogSprintId = ProjectSprint::query()
+                ->where('project_id', $project->id)
+                ->where('is_backlog', true)
+                ->whereHas('projectMilestone', fn ($milestoneQuery) => $milestoneQuery->where('is_backlog', true))
+                ->value('id');
+
+            if ($backlogSprintId) {
+                $query->where('project_sprint_id', $backlogSprintId);
+            } else {
+                $query->whereRaw('1 = 0');
+            }
         }
 
         $tasks = $query->get(['id', 'name', 'code']);

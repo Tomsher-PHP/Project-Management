@@ -138,14 +138,12 @@ const setTaskSettingsPlacementHint = (form, { selectedMilestoneId = '', selected
         return;
     }
 
-    let message = 'Leave both milestone and sprint empty to move this task into the project backlog.';
+    let message = 'Task will be added to the project backlog.';
 
-    if (selectedMilestoneId && !selectedSprintId) {
-        message = 'Select a sprint for the chosen milestone, or clear the milestone to use the project backlog.';
-    } else if (selectedSprintId && !selectedMilestoneId) {
-        message = 'This sprint can be saved without choosing a milestone. The backend will match the milestone automatically.';
-    } else if (selectedSprintId) {
-        message = '';
+    if (selectedSprintId) {
+        message = 'Task will be added to the selected sprint.';
+    } else if (selectedMilestoneId) {
+        message = "Task will be added to the selected milestone's backlog.";
     }
 
     hintNode.textContent = message;
@@ -183,9 +181,7 @@ const syncTaskSettingsPlacement = (
     const resolvedSprintId = availableSprints.some((option) => option.value === sprintId) ? sprintId : '';
 
     setPlacementSelectOptions(sprintField, availableSprints, {
-        placeholder: milestoneId
-            ? (availableSprints.length ? 'Select sprint' : 'No sprints in selected milestone')
-            : (placement.sprints.length ? 'Select sprint or leave empty for backlog' : 'No sprints available'),
+        placeholder: 'Select Sprint (Optional)',
         disabled: false,
         value: resolvedSprintId,
     });
@@ -260,7 +256,7 @@ const setParentTaskOptions = (selectField, options = [], selectedValue = '', { p
     selectField.disabled = disabled;
 };
 
-const loadParentTaskOptions = async (form) => {
+const loadParentTaskOptions = async (form, { selectedParentTaskId: selectedParentTaskIdOverride = null } = {}) => {
     if (!form) {
         return;
     }
@@ -271,20 +267,16 @@ const loadParentTaskOptions = async (form) => {
         return;
     }
 
+    const milestoneField = form.querySelector('[data-task-settings-milestone-select]');
     const sprintField = form.querySelector('[data-task-settings-sprint-select]');
     const loadUrl = form.dataset.parentTaskUrl || '';
-    const selectedParentTaskId = parentTaskField.value || '';
+    const selectedParentTaskId = selectedParentTaskIdOverride === null
+        ? (parentTaskField.value || '')
+        : String(selectedParentTaskIdOverride || '');
+    const milestoneId = milestoneField?.value || '';
     const sprintId = sprintField?.value || '';
 
     if (!loadUrl) {
-        return;
-    }
-
-    if (sprintField && !sprintId) {
-        setParentTaskOptions(parentTaskField, [], selectedParentTaskId, {
-            placeholder: 'Choose sprint to enable parent tasks',
-            disabled: true,
-        });
         return;
     }
 
@@ -294,6 +286,10 @@ const loadParentTaskOptions = async (form) => {
     });
 
     const requestUrl = new URL(loadUrl, window.location.origin);
+
+    if (milestoneId) {
+        requestUrl.searchParams.set('project_milestone_id', milestoneId);
+    }
 
     if (sprintId) {
         requestUrl.searchParams.set('project_sprint_id', sprintId);
@@ -367,7 +363,7 @@ const initializeTaskSettings = (root = document) => {
                 selectedSprintId: sprintField.value || '',
             });
 
-            loadParentTaskOptions(form).catch((error) => {
+            loadParentTaskOptions(form, { selectedParentTaskId: '' }).catch((error) => {
                 Alert.error(error.message || 'Unable to load parent tasks.');
             });
         });

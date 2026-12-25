@@ -192,15 +192,6 @@ class TaskMoveRequest extends FormRequest
                     ? (int) $this->input('target_sprint_id')
                     : ($this->filled('project_sprint_id') ? (int) $this->input('project_sprint_id') : null);
 
-                if ($targetMilestoneId && ! $targetSprintId) {
-                    $validator->errors()->add(
-                        'project_sprint_id',
-                        'Please choose a sprint for the selected milestone.'
-                    );
-
-                    return;
-                }
-
                 if ($targetMilestoneId) {
                     $milestone = ProjectMilestone::query()
                         ->where('project_id', $targetProject->id)

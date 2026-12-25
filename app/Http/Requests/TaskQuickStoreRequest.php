@@ -104,14 +104,14 @@ class TaskQuickStoreRequest extends FormRequest
                 'nullable',
                 'integer',
                 Rule::exists('project_milestones', 'id')->where(
-                    fn($query) => $query->where('project_id', $projectId)
+                    fn($query) => $query->where('project_id', $projectId)->whereNull('deleted_at')
                 ),
             ],
             'project_sprint_id' => [
                 'nullable',
                 'integer',
                 Rule::exists('project_sprints', 'id')->where(
-                    fn($query) => $query->where('project_id', $projectId)
+                    fn($query) => $query->where('project_id', $projectId)->whereNull('deleted_at')
                 ),
             ],
             'parent_task_id' => [
@@ -249,8 +249,26 @@ class TaskQuickStoreRequest extends FormRequest
                     return;
                 }
 
-                if ($selectedSprintId && (int) $parentTask->project_sprint_id !== $selectedSprintId) {
-                    $validator->errors()->add('parent_task_id', 'Please choose a parent task from the selected sprint.');
+                if ($selectedSprintId) {
+                    if ((int) $parentTask->project_sprint_id !== $selectedSprintId) {
+                        $validator->errors()->add('parent_task_id', 'Please choose a parent task from the selected sprint.');
+                    }
+
+                    return;
+                }
+
+                $parentTask->loadMissing(['projectMilestone:id,is_backlog', 'projectSprint:id,is_backlog']);
+
+                if ($projectMilestoneId) {
+                    if ((int) $parentTask->project_milestone_id !== $projectMilestoneId || ! $parentTask->projectSprint?->is_backlog) {
+                        $validator->errors()->add('parent_task_id', "Please choose a parent task from the selected milestone's backlog.");
+                    }
+
+                    return;
+                }
+
+                if (! $parentTask->projectMilestone?->is_backlog || ! $parentTask->projectSprint?->is_backlog) {
+                    $validator->errors()->add('parent_task_id', 'Please choose a parent task from the project backlog.');
                 }
             },
         ];
