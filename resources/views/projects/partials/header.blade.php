@@ -215,13 +215,7 @@
             @endif
 
             <div class="relative shrink-0" data-project-header-dropdown data-project-setup-completion>
-                <button
-                    type="button"
-                    class="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-semibold shadow-xs transition duration-200 {{ $isSetupComplete ? 'border-success-300 bg-success-50 text-success-600 hover:border-success-400 dark:border-success-500/40 dark:bg-success-900/20 dark:text-success-300' : 'border-bgray-300 bg-bgray-50 text-bgray-700 hover:border-bgray-400 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-200 dark:hover:border-darkblack-300' }}"
-                    data-project-header-trigger
-                    title="Project setup completeness, not actual project work progress."
-                    aria-label="Project setup completeness, not actual project work progress."
-                >
+                <button type="button" class="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-semibold shadow-xs transition duration-200 {{ $isSetupComplete ? 'border-success-300 bg-success-50 text-success-600 hover:border-success-400 dark:border-success-500/40 dark:bg-success-900/20 dark:text-success-300' : 'border-bgray-300 bg-bgray-50 text-bgray-700 hover:border-bgray-400 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-300 dark:hover:border-darkblack-300' }}" data-project-header-trigger title="Project setup completeness, not actual project work progress." aria-label="Project setup completeness, not actual project work progress.">
                     <svg class="h-3.5 w-3.5 shrink-0 {{ $isSetupComplete ? 'text-success-500 dark:text-success-300' : 'text-bgray-500 dark:text-bgray-400' }}" viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 5H7a2 2 0 00-2 2v8a2 2 0 002 2h6a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h0a2 2 0 002-2M9 5a2 2 0 012-2h0a2 2 0 012 2m-6 6l1.5 1.5L13 9.5" />
                     </svg>
@@ -239,7 +233,7 @@
                                 {{ $setupCompletion['completed_count'] }} of {{ $setupCompletion['total_count'] }} configured
                             </p>
                         </div>
-                        <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold {{ $isSetupComplete ? 'bg-success-50 text-success-600 dark:bg-success-900/30 dark:text-success-300' : 'bg-bgray-100 text-bgray-700 dark:bg-darkblack-600 dark:text-bgray-200' }}">
+                        <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold {{ $isSetupComplete ? 'bg-success-50 text-success-600 dark:bg-success-900/30 dark:text-success-300' : 'bg-bgray-100 text-bgray-700 dark:bg-darkblack-600 dark:text-bgray-300' }}">
                             {{ $setupCompletion['percentage'] }}%
                         </span>
                     </div>
@@ -252,7 +246,7 @@
                                 </p>
                                 <ul class="space-y-1">
                                     @foreach ($setupCompletion['missing_parameters'] as $parameter)
-                                        <li class="flex items-center gap-2 text-xs text-bgray-700 dark:text-bgray-200">
+                                        <li class="flex items-center gap-2 text-xs text-bgray-700 dark:text-bgray-300">
                                             <svg class="h-3.5 w-3.5 shrink-0 text-warning-400 dark:text-warning-300" viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
                                                 <circle cx="10" cy="10" r="7" stroke-width="1.8" />
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10 6.75v3.5m0 2.5h.01" />
@@ -271,7 +265,7 @@
                                 </p>
                                 <ul class="space-y-1">
                                     @foreach ($setupCompletion['completed_parameters'] as $parameter)
-                                        <li class="flex items-center gap-2 text-xs text-bgray-700 dark:text-bgray-200">
+                                        <li class="flex items-center gap-2 text-xs text-bgray-700 dark:text-bgray-300">
                                             <svg class="h-3.5 w-3.5 shrink-0 text-success-400 dark:text-success-300" viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 10.5l3 3 7-7" />
                                             </svg>
