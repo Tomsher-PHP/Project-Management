@@ -68,6 +68,8 @@ class ProjectController extends Controller
 
     public function index(Request $request, ProjectServices $service)
     {
+        session(['projects_return_url' => $request->fullUrl()]);
+
         $perPage = $request->input(
             'per_page',
             config('constants.per_page_count')
