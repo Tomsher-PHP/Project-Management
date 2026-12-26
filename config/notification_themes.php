@@ -288,11 +288,11 @@ return [
     ],
     'task_continuous_running_alert' => [
         'module' => 'Task Management',
-        'title' => 'Extended Continuous Working Session',
+        'title' => 'Extended Task Timer Alert',
         'icon' => '⏱️',
         'color' => '#EA580C',
         'background_color' => '#FFF7ED',
-        'subject_prefix' => 'Continuous Task Alert',
+        'subject_prefix' => 'Continuous Task Timer Alert',
         'action_required' => true,
     ],
 

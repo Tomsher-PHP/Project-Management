@@ -18,19 +18,6 @@ use Illuminate\Support\Facades\Route;
 
 class TaskContinuousNotificationService
 {
-    /**
-     * Maximum gap in seconds between consecutive TaskTimeLogs to still be
-     * considered a direct task switch (e.g. TaskServices::switchTimer) rather
-     * than an explicit stop/break.
-     */
-    public const TASK_SWITCH_TOLERANCE_SECONDS = 5;
-
-    /**
-     * Lookback window (in days) for closed task time logs when reconstructing
-     * an employee's continuous working session.
-     */
-    private const HISTORY_LOOKBACK_DAYS = 7;
-
     public function getThresholdMinutes(): int
     {
         return (int) config('constants.task_continuous_notification_min', 0);
@@ -42,8 +29,8 @@ class TaskContinuousNotificationService
     }
 
     /**
-     * Evaluate all active employees with a currently running task and dispatch
-     * continuous-running alerts where eligible.
+     * Evaluate all individual active TaskTimeLog entries for active, non-deleted
+     * employees and dispatch alerts for timers exceeding the configured threshold.
      *
      * @return array{enabled: bool, threshold_minutes: int, checked_count: int, sent_count: int, failed_count: int}
      */
@@ -62,58 +49,42 @@ class TaskContinuousNotificationService
         }
 
         $nowUtc = $now ? Carbon::instance($now)->utc() : Carbon::now('UTC');
-        $lookbackStartUtc = $nowUtc->copy()->subDays(self::HISTORY_LOOKBACK_DAYS);
 
         $checkedCount = 0;
         $sentCount = 0;
         $failedCount = 0;
 
-        User::query()
-            ->active()
-            ->where('delete_status', false)
-            ->whereHas('taskTimeLogs', function ($query) {
-                $query->where('is_running', true)
-                    ->whereNull('ended_at');
+        TaskTimeLog::query()
+            ->where('is_running', true)
+            ->whereNull('ended_at')
+            ->whereNotNull('started_at')
+            ->whereHas('user', function ($query) {
+                $query->where('is_active', true)
+                    ->where('delete_status', false);
             })
-            ->with(['details.reporter', 'details.manager'])
-            ->chunkById(100, function (Collection $employees) use ($nowUtc, $lookbackStartUtc, $thresholdMinutes, &$checkedCount, &$sentCount, &$failedCount) {
-                $userIds = $employees->pluck('id')->all();
-
-                $logsByUser = TaskTimeLog::query()
-                    ->with([
-                        'task:id,name,project_id',
-                        'task.project:id,name',
-                    ])
-                    ->whereIn('user_id', $userIds)
-                    ->where(function ($query) use ($lookbackStartUtc) {
-                        $query->where(function ($runningQuery) {
-                            $runningQuery->where('is_running', true)
-                                ->whereNull('ended_at');
-                        })->orWhere('started_at', '>=', $lookbackStartUtc);
-                    })
-                    ->orderBy('started_at')
-                    ->orderBy('id')
-                    ->get()
-                    ->groupBy('user_id');
-
-                foreach ($employees as $employee) {
+            ->with([
+                'user:id,name,email,is_active,delete_status',
+                'user.details.reporter',
+                'user.details.manager',
+                'task:id,name,code,project_id',
+                'task.project:id,name',
+            ])
+            ->chunkById(100, function (Collection $timeLogs) use ($nowUtc, $thresholdMinutes, &$checkedCount, &$sentCount, &$failedCount) {
+                /** @var TaskTimeLog $timeLog */
+                foreach ($timeLogs as $timeLog) {
                     $checkedCount++;
 
                     try {
-                        $dispatched = $this->processEmployee(
-                            $employee,
-                            $logsByUser->get($employee->id, collect()),
-                            $thresholdMinutes,
-                            $nowUtc
-                        );
+                        $dispatched = $this->processActiveTimeLog($timeLog, $thresholdMinutes, $nowUtc);
 
                         if ($dispatched) {
                             $sentCount++;
                         }
                     } catch (\Throwable $e) {
                         $failedCount++;
-                        Log::error('Failed processing continuous task alert for employee.', [
-                            'user_id' => $employee->id,
+                        Log::error('Failed processing continuous task timer alert.', [
+                            'task_time_log_id' => $timeLog->id,
+                            'user_id' => $timeLog->user_id,
                             'error' => $e->getMessage(),
                         ]);
                     }
@@ -130,11 +101,10 @@ class TaskContinuousNotificationService
     }
 
     /**
-     * Evaluate and dispatch notification for a single employee if eligible.
+     * Evaluate and dispatch notification for a single active TaskTimeLog.
      */
-    public function processEmployee(
-        User $employee,
-        ?Collection $preloadedLogs = null,
+    public function processActiveTimeLog(
+        TaskTimeLog $timeLog,
         ?int $thresholdMinutes = null,
         ?CarbonInterface $now = null
     ): bool {
@@ -144,7 +114,13 @@ class TaskContinuousNotificationService
             return false;
         }
 
-        if (! $employee->is_active || $employee->delete_status) {
+        if (! $timeLog->is_running || $timeLog->ended_at !== null || $timeLog->started_at === null) {
+            return false;
+        }
+
+        $employee = $timeLog->user;
+
+        if (! $employee || ! $employee->is_active || $employee->delete_status) {
             return false;
         }
 
@@ -153,159 +129,25 @@ class TaskContinuousNotificationService
         }
 
         $nowUtc = $now ? Carbon::instance($now)->utc() : Carbon::now('UTC');
-        $logs = $preloadedLogs ?? $this->loadEmployeeLogs($employee->id, $nowUtc);
+        $startedAtUtc = $timeLog->started_at->copy()->utc();
+        $elapsedSeconds = max(0, $nowUtc->getTimestamp() - $startedAtUtc->getTimestamp());
 
-        $session = $this->calculateContinuousSession($logs, $nowUtc);
-
-        if ($session === null) {
+        if ($elapsedSeconds <= ($thresholdMinutes * 60)) {
             return false;
         }
 
-        $thresholdSeconds = $thresholdMinutes * 60;
-
-        if ($session['continuous_seconds'] <= $thresholdSeconds) {
+        // Revalidate that this exact TaskTimeLog is still actively running before sending.
+        if (! $this->isTimeLogStillRunning($timeLog->id, $employee->id)) {
             return false;
         }
 
-        // Revalidate live running state right before dispatching to avoid stale chunk data.
-        if (! $this->hasActiveRunningTask($employee->id)) {
-            return false;
-        }
-
-        $sessionKey = $this->buildSessionKey($employee->id, $session['session_started_at']);
+        $sessionKey = $this->buildSessionKey($timeLog->id);
 
         if ($this->hasAlreadySentNotification($employee->id, $sessionKey)) {
             return false;
         }
 
-        return $this->claimAndDispatch($employee, $session, $sessionKey, $thresholdMinutes);
-    }
-
-    /**
-     * Calculate the active continuous working session for an employee.
-     *
-     * Returns null when the employee has no actively running task.
-     *
-     * @return array{
-     *     session_started_at: Carbon,
-     *     continuous_seconds: int,
-     *     running_log: TaskTimeLog,
-     *     task: ?Task
-     * }|null
-     */
-    public function calculateContinuousSession(Collection $logs, ?CarbonInterface $now = null): ?array
-    {
-        $nowUtc = $now ? Carbon::instance($now)->utc() : Carbon::now('UTC');
-
-        $runningLogs = $logs
-            ->filter(fn (TaskTimeLog $log) => $log->is_running && $log->ended_at === null && $log->started_at !== null)
-            ->sortByDesc(fn (TaskTimeLog $log) => [$log->started_at->getTimestamp(), $log->id])
-            ->values();
-
-        if ($runningLogs->isEmpty()) {
-            return null;
-        }
-
-        /** @var TaskTimeLog $primaryRunningLog */
-        $primaryRunningLog = $runningLogs->first();
-
-        $intervals = $logs
-            ->filter(fn (TaskTimeLog $log) => $log->started_at !== null)
-            ->map(function (TaskTimeLog $log) use ($nowUtc) {
-                $startTs = $log->started_at->copy()->utc()->getTimestamp();
-                $endTs = ($log->is_running && $log->ended_at === null)
-                    ? $nowUtc->getTimestamp()
-                    : ($log->ended_at ? $log->ended_at->copy()->utc()->getTimestamp() : $startTs);
-
-                if ($endTs < $startTs) {
-                    return null;
-                }
-
-                return [
-                    'start' => $startTs,
-                    'end' => $endTs,
-                    'is_running' => $log->is_running && $log->ended_at === null,
-                ];
-            })
-            ->filter()
-            ->sort(function (array $a, array $b) {
-                if ($a['start'] !== $b['start']) {
-                    return $a['start'] <=> $b['start'];
-                }
-
-                return $a['end'] <=> $b['end'];
-            })
-            ->values();
-
-        if ($intervals->isEmpty()) {
-            return null;
-        }
-
-        // Group intervals into continuous sessions separated by gaps > TASK_SWITCH_TOLERANCE_SECONDS,
-        // merging overlapping intervals so overlapping logs are never double-counted.
-        $sessions = [];
-        $currentSession = null;
-
-        foreach ($intervals as $interval) {
-            if ($currentSession === null) {
-                $currentSession = [
-                    'session_start' => $interval['start'],
-                    'last_end' => $interval['end'],
-                    'merged_intervals' => [['start' => $interval['start'], 'end' => $interval['end']]],
-                    'has_running' => $interval['is_running'],
-                ];
-                continue;
-            }
-
-            if ($interval['start'] <= ($currentSession['last_end'] + self::TASK_SWITCH_TOLERANCE_SECONDS)) {
-                $lastIdx = count($currentSession['merged_intervals']) - 1;
-                $lastMerged = $currentSession['merged_intervals'][$lastIdx];
-
-                if ($interval['start'] <= $lastMerged['end']) {
-                    // Overlapping or contiguous: extend union end without double-counting
-                    $currentSession['merged_intervals'][$lastIdx]['end'] = max($lastMerged['end'], $interval['end']);
-                } else {
-                    // Direct switch within tolerance: append non-overlapping worked interval
-                    $currentSession['merged_intervals'][] = [
-                        'start' => $interval['start'],
-                        'end' => $interval['end'],
-                    ];
-                }
-
-                $currentSession['last_end'] = max($currentSession['last_end'], $interval['end']);
-                $currentSession['has_running'] = $currentSession['has_running'] || $interval['is_running'];
-            } else {
-                $sessions[] = $currentSession;
-                $currentSession = [
-                    'session_start' => $interval['start'],
-                    'last_end' => $interval['end'],
-                    'merged_intervals' => [['start' => $interval['start'], 'end' => $interval['end']]],
-                    'has_running' => $interval['is_running'],
-                ];
-            }
-        }
-
-        if ($currentSession !== null) {
-            $sessions[] = $currentSession;
-        }
-
-        $activeSession = collect($sessions)
-            ->reverse()
-            ->first(fn (array $session) => $session['has_running'] === true);
-
-        if ($activeSession === null) {
-            return null;
-        }
-
-        $continuousSeconds = (int) collect($activeSession['merged_intervals'])
-            ->sum(fn (array $merged) => max(0, $merged['end'] - $merged['start']));
-
-        return [
-            'session_started_at' => Carbon::createFromTimestampUTC($activeSession['session_start']),
-            'continuous_seconds' => $continuousSeconds,
-            'running_log' => $primaryRunningLog,
-            'task' => $primaryRunningLog->task,
-        ];
+        return $this->claimAndDispatch($employee, $timeLog, $startedAtUtc, $elapsedSeconds, $sessionKey, $thresholdMinutes);
     }
 
     /**
@@ -353,9 +195,9 @@ class TaskContinuousNotificationService
         return $emails;
     }
 
-    public function buildSessionKey(int $userId, CarbonInterface $sessionStartedAt): string
+    public function buildSessionKey(int $taskTimeLogId): string
     {
-        return hash('sha256', $userId . '|' . $sessionStartedAt->copy()->utc()->toIso8601String());
+        return 'task_time_log:' . $taskTimeLogId;
     }
 
     public function hasAlreadySentNotification(int $userId, string $sessionKey): bool
@@ -369,39 +211,43 @@ class TaskContinuousNotificationService
 
     private function claimAndDispatch(
         User $employee,
-        array $session,
+        TaskTimeLog $timeLog,
+        Carbon $startedAtUtc,
+        int $elapsedSeconds,
         string $sessionKey,
         int $thresholdMinutes
     ): bool {
+        $task = $timeLog->task;
+
         try {
             $notificationRecord = TaskContinuousNotification::create([
                 'user_id' => $employee->id,
                 'notification_type' => TaskContinuousNotification::TYPE_CONTINUOUS_RUNNING_ALERT,
                 'session_key' => $sessionKey,
-                'session_started_at' => $session['session_started_at'],
-                'task_id' => $session['task']?->id,
-                'task_time_log_id' => $session['running_log']->id,
-                'continuous_seconds' => $session['continuous_seconds'],
+                'session_started_at' => $startedAtUtc,
+                'task_id' => $task?->id ?? $timeLog->task_id,
+                'task_time_log_id' => $timeLog->id,
+                'continuous_seconds' => $elapsedSeconds,
                 'threshold_minutes' => $thresholdMinutes,
                 'sent_at' => null,
             ]);
         } catch (QueryException $e) {
-            // Another concurrent execution already claimed this session.
+            // Another concurrent execution already claimed this time log.
             return false;
         }
 
         try {
             $ccEmails = $this->resolveReportingManagerEmails($employee);
-            $actionUrl = $this->resolveTaskUrl($session['task']);
+            $actionUrl = $this->resolveTaskUrl($task);
 
             $timezone = AppServiceProvider::getTimezone();
-            $sessionStartedInAppTz = $session['session_started_at']->copy()->timezone($timezone);
+            $startedInAppTz = $startedAtUtc->copy()->timezone($timezone);
 
             $mailable = new TaskContinuousRunningAlertMail(
                 employee: $employee,
-                task: $session['task'],
-                sessionStartedAt: $sessionStartedInAppTz,
-                continuousSeconds: $session['continuous_seconds'],
+                task: $task,
+                sessionStartedAt: $startedInAppTz,
+                continuousSeconds: $elapsedSeconds,
                 thresholdMinutes: $thresholdMinutes,
                 actionUrl: $actionUrl,
             );
@@ -424,7 +270,8 @@ class TaskContinuousNotificationService
 
             Log::error('Failed to send TaskContinuousRunningAlertMail.', [
                 'user_id' => $employee->id,
-                'task_id' => $session['task']?->id,
+                'task_id' => $task?->id ?? $timeLog->task_id,
+                'task_time_log_id' => $timeLog->id,
                 'session_key' => $sessionKey,
                 'error' => $e->getMessage(),
             ]);
@@ -433,30 +280,10 @@ class TaskContinuousNotificationService
         }
     }
 
-    private function loadEmployeeLogs(int $userId, Carbon $nowUtc): Collection
-    {
-        $lookbackStartUtc = $nowUtc->copy()->subDays(self::HISTORY_LOOKBACK_DAYS);
-
-        return TaskTimeLog::query()
-            ->with([
-                'task:id,name,project_id',
-                'task.project:id,name',
-            ])
-            ->where('user_id', $userId)
-            ->where(function ($query) use ($lookbackStartUtc) {
-                $query->where(function ($runningQuery) {
-                    $runningQuery->where('is_running', true)
-                        ->whereNull('ended_at');
-                })->orWhere('started_at', '>=', $lookbackStartUtc);
-            })
-            ->orderBy('started_at')
-            ->orderBy('id')
-            ->get();
-    }
-
-    private function hasActiveRunningTask(int $userId): bool
+    private function isTimeLogStillRunning(int $taskTimeLogId, int $userId): bool
     {
         return TaskTimeLog::query()
+            ->whereKey($taskTimeLogId)
             ->where('user_id', $userId)
             ->where('is_running', true)
             ->whereNull('ended_at')

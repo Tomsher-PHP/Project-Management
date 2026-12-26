@@ -22,6 +22,8 @@ class TaskContinuousRunningAlertMail extends Mailable
 
     public string $taskName;
 
+    public string $taskCode;
+
     public string $projectName;
 
     public string $sessionStartedAtFormatted;
@@ -47,6 +49,7 @@ class TaskContinuousRunningAlertMail extends Mailable
         $this->employee = $employee;
         $this->task = $task;
         $this->taskName = $task?->name ?? 'Active Task';
+        $this->taskCode = $task?->code ?? 'N/A';
         $this->projectName = $task?->project?->name ?? 'N/A';
         $this->continuousSeconds = max(0, $continuousSeconds);
         $this->thresholdMinutes = max(0, $thresholdMinutes);
@@ -60,7 +63,7 @@ class TaskContinuousRunningAlertMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: $this->themedSubject("{$this->employee->name} - {$this->taskName}"),
+            subject: $this->themedSubject($this->employee->name),
         );
     }
 
