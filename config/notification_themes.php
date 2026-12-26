@@ -286,6 +286,15 @@ return [
         'subject_prefix' => 'Task Start Reminder',
         'action_required' => true,
     ],
+    'task_continuous_running_alert' => [
+        'module' => 'Task Management',
+        'title' => 'Extended Task Timer Alert',
+        'icon' => '⏱️',
+        'color' => '#EA580C',
+        'background_color' => '#FFF7ED',
+        'subject_prefix' => 'Continuous Task Timer Alert',
+        'action_required' => true,
+    ],
 
     // Requests and Approvals
     'task_request' => [

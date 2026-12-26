@@ -193,4 +193,7 @@ return [
 
     // Maximum number of records allowed for synchronous Task Report Excel export
     'task_report_excel_export_limit' => (int) env('TASK_REPORT_EXCEL_EXPORT_LIMIT', 2000),
+
+    // task continous notification alert interval in minutes
+    'task_continuous_notification_min' => 240, //4hrs
 ];

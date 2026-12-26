@@ -66,6 +66,7 @@ class ProjectSprintController extends Controller
             ],
             'count' => $totalCount,
             'sprints' => $projectSprints
+                ->reject(fn(ProjectSprint $projectSprint) => (bool) ($projectSprint->is_backlog || $projectSprint->is_system))
                 ->map(fn(ProjectSprint $projectSprint) => $this->serializeSprint($projectSprint))
                 ->values(),
             'pagination' => $pagination,
@@ -334,7 +335,7 @@ class ProjectSprintController extends Controller
         if ($projectSprint?->is_backlog && (int) $projectSprint->project_milestone_id !== (int) $targetProjectMilestone->id) {
             return response()->json([
                 'status' => false,
-                'message' => 'The project backlog sprint must remain in the project backlog milestone.',
+                'message' => 'A backlog sprint must remain in its assigned milestone.',
             ], 422);
         }
 

@@ -31,6 +31,7 @@ use App\Services\AttachmentService;
 use App\Services\ProjectAnalyticsService;
 use App\Services\ProjectPaymentServices;
 use App\Services\ProjectServices;
+use App\Services\ProjectSetupCompletionService;
 use App\Services\ProjectSmoViewService;
 use App\Services\ProjectStageRoadmapService;
 use App\Services\TaskFormService;
@@ -66,7 +67,7 @@ class ProjectController extends Controller
         view()->share(['pageTitle' => $this->pageTitle]);
     }
 
-    public function index(Request $request, ProjectServices $service)
+    public function index(Request $request, ProjectServices $service, ProjectSetupCompletionService $setupCompletionService)
     {
         session(['projects_return_url' => $request->fullUrl()]);
 
@@ -84,8 +85,11 @@ class ProjectController extends Controller
             ->withQueryString();
 
 
-        $projects->getCollection()->transform(function ($project) use ($service) {
+        $setupCompletions = $setupCompletionService->calculateForCollection($projects->getCollection());
+
+        $projects->getCollection()->transform(function ($project) use ($service, $setupCompletions) {
             $project->task_progress = $service->getTaskProgress($project);
+            $project->setup_completion = $setupCompletions->get($project->id);
 
             return $project;
         });
@@ -309,7 +313,7 @@ class ProjectController extends Controller
             'success' => true,
             'message' => 'Project updated successfully.',
             'project' => $project,
-            'project_header' => $this->renderProjectHeader($project, $service),
+            'project_header' => $this->renderProjectHeader($project),
         ], Response::HTTP_OK);
     }
 
@@ -341,7 +345,7 @@ class ProjectController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Project status updated successfully.',
-            'project_header' => $this->renderProjectHeader($project, $service),
+            'project_header' => $this->renderProjectHeader($project),
             'overview_roadmap' => $this->renderOverviewRoadmap($project),
             'history_tab' => $this->renderHistoryTab($project),
         ], Response::HTTP_OK);
@@ -389,7 +393,7 @@ class ProjectController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Project stage updated successfully.',
-            'project_header' => $this->renderProjectHeader($project, $service),
+            'project_header' => $this->renderProjectHeader($project),
             'overview_roadmap' => $this->renderOverviewRoadmap($project),
             'history_tab' => $this->renderHistoryTab($project),
         ], Response::HTTP_OK);
@@ -1257,7 +1261,7 @@ class ProjectController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Project payment status updated successfully.',
-            'project_header' => $this->renderProjectHeader($project, $service),
+            'project_header' => $this->renderProjectHeader($project),
         ], Response::HTTP_OK);
     }
 

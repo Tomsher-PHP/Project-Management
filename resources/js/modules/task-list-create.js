@@ -180,10 +180,7 @@ const setTaskCreateRequiredIndicators = (form, isAgile, hasSelectedModule = fals
     }
 
     form.querySelectorAll('[data-task-create-required-star]').forEach((node) => {
-        const fieldName = node.dataset.taskCreateRequiredStar || '';
-        const shouldShow = isAgile && hasSelectedModule && fieldName === 'project_sprint_id';
-
-        node.classList.toggle('hidden', !shouldShow);
+        node.classList.add('hidden');
     });
 };
 
@@ -200,14 +197,12 @@ const setTaskCreatePlacementHint = (form, projectMeta, { selectedMilestoneId = '
         return;
     }
 
-    let message = 'Leave both milestone and sprint empty to place this task in the project backlog.';
+    let message = 'Task will be added to the project backlog.';
 
-    if (selectedMilestoneId && !selectedSprintId) {
-        message = 'Select a sprint for the chosen milestone, or clear the milestone to use the project backlog.';
-    } else if (selectedSprintId && !selectedMilestoneId) {
-        message = 'This sprint can be saved without choosing a milestone. The backend will match the milestone automatically.';
-    } else if (selectedSprintId) {
-        message = '';
+    if (selectedSprintId) {
+        message = 'Task will be added to the selected sprint.';
+    } else if (selectedMilestoneId) {
+        message = "Task will be added to the selected milestone's backlog.";
     }
 
     hintNode.textContent = message;
@@ -463,9 +458,7 @@ const updateSprintOptions = (form, dependencies, { selectedSprintId = '', select
         : '';
 
     setSelectOptions(sprintField, availableSprints, {
-        placeholder: normalizedMilestoneId
-            ? (availableSprints.length ? 'Select sprint' : 'No sprints in selected milestone')
-            : (availableSprints.length ? 'Select sprint or leave empty for backlog' : 'No sprints available'),
+        placeholder: 'Select Sprint (Optional)',
         disabled: false,
         value: resolvedSprintId,
     });
@@ -747,14 +740,6 @@ const loadParentTaskOptions = async (form, dependencies) => {
     if (!projectMeta) {
         setSelectOptions(parentField, [], {
             placeholder: 'Select project first',
-            disabled: true,
-        });
-        return;
-    }
-
-    if (projectMeta.flow === 'agile' && milestoneField?.value && !sprintField?.value) {
-        setSelectOptions(parentField, [], {
-            placeholder: 'Select sprint first',
             disabled: true,
         });
         return;
@@ -1136,6 +1121,11 @@ const initializeTaskCreateRoot = (root, dependencies) => {
             updateSprintOptions(form, dependencies, {
                 selectedMilestoneId: milestoneField.value || '',
                 selectedSprintId: form.querySelector('[name="project_sprint_id"]')?.value || '',
+            });
+            setSelectOptions(form.querySelector('[data-task-create-parent-select]'), [], {
+                placeholder: 'Select parent task',
+                disabled: true,
+                value: '',
             });
 
             try {

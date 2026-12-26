@@ -9,6 +9,7 @@ use App\Models\ProjectStatus;
 use App\Providers\AppServiceProvider;
 use App\Services\ProjectPaymentServices;
 use App\Services\ProjectServices;
+use App\Services\ProjectSetupCompletionService;
 use App\Services\ProjectStageRoadmapService;
 use Illuminate\Support\Carbon;
 
@@ -97,6 +98,7 @@ trait ProjectHeaderTrait
             'priority' => config('project_constants.project_priorities')[$project->priority] ?? null,
             'projectTimeline' => $timelines['projectTimeline'],
             'customerTimeline' => $timelines['customerTimeline'],
+            'setupCompletion' => app(ProjectSetupCompletionService::class)->calculate($project),
             'paymentSummary' => $paymentSummary,
             'projectPaymentColor' => $projectPaymentColor,
             'paymentCoverageText' => $paymentCoverageText,

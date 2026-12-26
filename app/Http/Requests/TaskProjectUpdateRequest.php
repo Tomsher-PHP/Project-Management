@@ -39,14 +39,14 @@ class TaskProjectUpdateRequest extends FormRequest
                 'nullable',
                 'integer',
                 Rule::exists('project_milestones', 'id')->where(
-                    fn ($query) => $query->where('project_id', $projectId)
+                    fn ($query) => $query->where('project_id', $projectId)->whereNull('deleted_at')
                 ),
             ],
             'project_sprint_id' => [
                 'nullable',
                 'integer',
                 Rule::exists('project_sprints', 'id')->where(
-                    fn ($query) => $query->where('project_id', $projectId)
+                    fn ($query) => $query->where('project_id', $projectId)->whereNull('deleted_at')
                 ),
             ],
             'parent_task_id' => [

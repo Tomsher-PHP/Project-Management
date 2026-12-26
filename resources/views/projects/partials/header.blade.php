@@ -39,6 +39,8 @@
     ];
     $isAgileFlow = $project->project_flow === 'agile';
     $flowLabel = ucfirst($project->project_flow ?? 'linear');
+    $setupCompletion = $setupCompletion ?? app(\App\Services\ProjectSetupCompletionService::class)->calculate($project);
+    $isSetupComplete = (bool) ($setupCompletion['is_complete'] ?? false);
     $projectStatusColor = $project->projectStatus->color ?? '#6B7280';
     $projectStageColor = $project->projectStage->color ?? '#6B7280';
     $isExpanded = $initialExpanded ?? false;
@@ -211,6 +213,22 @@
                     @endif
                 </div>
             @endif
+
+            <div class="relative shrink-0" data-project-header-dropdown data-project-setup-completion>
+                <button type="button" class="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-semibold shadow-xs transition duration-200 {{ $isSetupComplete ? 'border-success-300 bg-success-50 text-success-600 hover:border-success-400 dark:border-success-500/40 dark:bg-success-900/20 dark:text-success-300' : 'border-bgray-300 bg-bgray-50 text-bgray-700 hover:border-bgray-400 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-300 dark:hover:border-darkblack-300' }}" data-project-header-trigger title="Project setup completeness, not actual project work progress." aria-label="Project setup completeness, not actual project work progress.">
+                    <svg class="h-3.5 w-3.5 shrink-0 {{ $isSetupComplete ? 'text-success-500 dark:text-success-300' : 'text-bgray-500 dark:text-bgray-400' }}" viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 5H7a2 2 0 00-2 2v8a2 2 0 002 2h6a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h0a2 2 0 002-2M9 5a2 2 0 012-2h0a2 2 0 012 2m-6 6l1.5 1.5L13 9.5" />
+                    </svg>
+                    <span>Setup: {{ $setupCompletion['percentage'] }}%</span>
+                    @if ($isSetupComplete)
+                        <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-success-400 dark:bg-success-300" aria-hidden="true"></span>
+                    @endif
+                </button>
+
+                <div class="absolute right-0 top-11 z-30 hidden w-72 overflow-hidden rounded-lg border border-bgray-200 bg-white shadow-lg dark:border-darkblack-400 dark:bg-darkblack-500 sm:w-80" data-project-header-menu>
+                    @include('projects.partials.setup-completion-popover', ['setupCompletion' => $setupCompletion])
+                </div>
+            </div>
 
             <div class="flex items-center gap-2">
                 @if ($canEditProject)

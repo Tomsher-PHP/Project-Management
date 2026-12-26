@@ -222,14 +222,12 @@ const setTaskPlacementHint = (form, selector, { selectedMilestoneId = '', select
         return;
     }
 
-    let message = 'Leave both milestone and sprint empty to use the project backlog.';
+    let message = 'Task will be added to the project backlog.';
 
-    if (selectedMilestoneId && !selectedSprintId) {
-        message = 'Select a sprint for the chosen milestone, or clear the milestone to use the project backlog.';
-    } else if (selectedSprintId && !selectedMilestoneId) {
-        message = 'This sprint can be saved without choosing a milestone. The backend will match the milestone automatically.';
-    } else if (selectedSprintId) {
-        message = '';
+    if (selectedSprintId) {
+        message = 'Task will be added to the selected sprint.';
+    } else if (selectedMilestoneId) {
+        message = "Task will be added to the selected milestone's backlog.";
     }
 
     hintNode.textContent = message;
@@ -238,10 +236,7 @@ const setTaskPlacementHint = (form, selector, { selectedMilestoneId = '', select
 
 const setTaskRequiredIndicators = (form, hasSelectedModule) => {
     form?.querySelectorAll('[data-project-task-required-star]').forEach((node) => {
-        const fieldName = node.dataset.projectTaskRequiredStar || '';
-        const shouldShow = fieldName === 'project_sprint_id' && Boolean(hasSelectedModule);
-
-        node.classList.toggle('hidden', !shouldShow);
+        node.classList.add('hidden');
     });
 };
 
@@ -282,9 +277,7 @@ const syncProjectTaskPlacement = (
     const resolvedSprintId = availableSprints.some((option) => option.value === sprintId) ? sprintId : '';
 
     setPlacementSelectOptions(sprintField, availableSprints, {
-        placeholder: milestoneId
-            ? (availableSprints.length ? 'Select sprint' : 'No sprints in selected milestone')
-            : (placement.sprints.length ? 'Select sprint or leave empty for backlog' : 'No sprints available'),
+        placeholder: 'Select Sprint (Optional)',
         disabled: false,
         value: resolvedSprintId,
     });
@@ -512,12 +505,14 @@ const loadParentTaskOptions = async (form, {
         return;
     }
 
+    const milestoneField = form.querySelector('[name="project_milestone_id"]');
     const sprintField = form.querySelector('[name="project_sprint_id"]');
     const loadUrl = parentTaskField.dataset.parentTaskUrl || form.dataset.parentTaskUrl || '';
     const currentTaskId = form.dataset.currentTaskId || '';
     const selectedParentTaskId = selectedParentTaskIdOverride === null
         ? (parentTaskField.value || '')
         : String(selectedParentTaskIdOverride || '');
+    const milestoneId = milestoneField?.value || '';
     const sprintId = sprintIdOverride === null
         ? (sprintField?.value || '')
         : String(sprintIdOverride || '');
@@ -533,6 +528,10 @@ const loadParentTaskOptions = async (form, {
     });
 
     const requestUrl = new URL(loadUrl, window.location.origin);
+
+    if (milestoneId) {
+        requestUrl.searchParams.set('project_milestone_id', milestoneId);
+    }
 
     if (sprintId) {
         requestUrl.searchParams.set('project_sprint_id', sprintId);
@@ -1588,7 +1587,7 @@ const initializeTasksRoot = (root) => {
                 selectedSprintId: form.querySelector('[name="project_sprint_id"]')?.value || '',
             });
 
-            loadParentTaskOptions(form).catch((error) => {
+            loadParentTaskOptions(form, { selectedParentTaskId: '' }).catch((error) => {
                 Alert.errorModal(error.message || 'Unable to load parent tasks.');
             });
             return;

@@ -101,7 +101,7 @@ class ProjectMilestoneController extends Controller
                 ->with('error', $message);
         }
 
-        if ($this->milestoneHasSprints($projectMilestone)) {
+        if ($this->milestoneHasRegularSprints($projectMilestone)) {
             if ($request->expectsJson()) {
                 return response()->json([
                     'status' => false,
@@ -114,7 +114,29 @@ class ProjectMilestoneController extends Controller
                 ->with('error', 'This milestone cannot be deleted because it already has sprints.');
         }
 
+        if ($this->milestoneBacklogHasTasks($projectMilestone)) {
+            $message = 'This milestone cannot be deleted because its backlog already has tasks.';
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'status' => false,
+                    'message' => $message,
+                ], 422);
+            }
+
+            return redirect()
+                ->route('projects.edit', $project)
+                ->with('error', $message);
+        }
+
         DB::transaction(function () use ($project, $projectMilestone) {
+            ProjectSprint::query()
+                ->where('project_id', $project->id)
+                ->where('project_milestone_id', $projectMilestone->id)
+                ->where('is_backlog', true)
+                ->get()
+                ->each(fn (ProjectSprint $backlogSprint) => $backlogSprint->delete());
+
             $projectMilestone->delete();
             $this->normalizeProjectMilestoneOrder($project);
         });
@@ -287,20 +309,46 @@ class ProjectMilestoneController extends Controller
         ])->render();
     }
 
-    private function milestoneHasSprints(ProjectMilestone $projectMilestone): bool
+    private function milestoneHasRegularSprints(ProjectMilestone $projectMilestone): bool
     {
         if (!Schema::hasTable('project_sprints')) {
             return false;
         }
 
         $query = DB::table('project_sprints')
-            ->where('project_milestone_id', $projectMilestone->id);
+            ->where('project_milestone_id', $projectMilestone->id)
+            ->where('is_backlog', false);
 
         if (Schema::hasColumn('project_sprints', 'deleted_at')) {
             $query->whereNull('deleted_at');
         }
 
         return $query->exists();
+    }
+
+    private function milestoneBacklogHasTasks(ProjectMilestone $projectMilestone): bool
+    {
+        if (!Schema::hasTable('tasks')) {
+            return false;
+        }
+
+        $backlogSprintIds = ProjectSprint::query()
+            ->where('project_milestone_id', $projectMilestone->id)
+            ->where('is_backlog', true)
+            ->pluck('id');
+
+        if ($backlogSprintIds->isEmpty()) {
+            return DB::table('tasks')
+                ->where('project_milestone_id', $projectMilestone->id)
+                ->exists();
+        }
+
+        return DB::table('tasks')
+            ->where(function ($query) use ($projectMilestone, $backlogSprintIds) {
+                $query->whereIn('project_sprint_id', $backlogSprintIds)
+                    ->orWhere('project_milestone_id', $projectMilestone->id);
+            })
+            ->exists();
     }
 
     private function isProtectedProjectMilestone(ProjectMilestone $projectMilestone): bool

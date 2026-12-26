@@ -523,12 +523,10 @@ const syncTaskMoveUI = async (
 
         const resolvedSprintId = availableSprints.some(s => s.value === sprintId) ? sprintId : '';
 
-        const isSprintRequired = Boolean(milestoneId);
+        const isSprintRequired = false;
 
         setPlacementSelectOptions(sprintField, availableSprints, {
-            placeholder: milestoneId
-                ? (availableSprints.length ? 'Select sprint (* Required)' : 'No sprints in selected milestone')
-                : (allSprints.length ? 'Select sprint or leave empty for backlog' : 'No sprints available'),
+            placeholder: 'Select Sprint (Optional)',
             disabled: false,
             value: resolvedSprintId,
         });
@@ -538,19 +536,18 @@ const syncTaskMoveUI = async (
         }
 
         if (milestoneHintNode) {
-            milestoneHintNode.textContent = milestoneId
-                ? 'Sprint is required when a milestone is selected.'
-                : 'Optional. Choose a milestone to narrow the sprint list, or leave empty for backlog.';
+            if (resolvedSprintId) {
+                milestoneHintNode.textContent = 'Task will be added to the selected sprint.';
+            } else if (milestoneId) {
+                milestoneHintNode.textContent = "Task will be added to the selected milestone's backlog.";
+            } else {
+                milestoneHintNode.textContent = 'Task will be added to the project backlog.';
+            }
             milestoneHintNode.classList.remove('hidden');
         }
 
         if (sprintHintNode) {
-            if (!milestoneId) {
-                sprintHintNode.textContent = 'If left empty, task will be placed into the target project backlog.';
-                sprintHintNode.classList.remove('hidden');
-            } else {
-                sprintHintNode.classList.add('hidden');
-            }
+            sprintHintNode.classList.add('hidden');
         }
     } catch (error) {
         Alert.errorModal(error.message || 'Unable to load project options.');
